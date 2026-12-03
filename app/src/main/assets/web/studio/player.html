@@ -1,0 +1,57 @@
+<!doctype html>
+<html>
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no">
+<title>Play</title>
+<style>
+  html, body { margin: 0; height: 100%; background: #000; overflow: hidden; touch-action: none; }
+  #wrap { position: absolute; inset: 0; display: flex; align-items: center; justify-content: center; }
+  #box { position: relative; }
+  #box canvas { position: absolute; left: 0; top: 0; width: 100%; height: 100%; outline: none; }
+  #box.pixel canvas { image-rendering: pixelated; }
+</style>
+</head>
+<body>
+<div id="wrap"><div id="box"><canvas id="c" tabindex="0"></canvas></div></div>
+<script src="../lib/three.min.js"></script>
+<script src="runtime.js"></script>
+<script>
+/* The editor's Play button: this page runs in a sandboxed frame (no access to
+   the app), gets the game by postMessage and sends back what it logs. */
+(function () {
+  var game = null, run = null, box = document.getElementById('box'), canvas = document.getElementById('c');
+  function say(type, data) { var m = data || {}; m.studio = type; try { parent.postMessage(m, '*'); } catch (e) {} }
+  function fit() {
+    if (!game) return;
+    var s = Math.min(innerWidth / game.width, innerHeight / game.height);
+    box.style.width = Math.floor(game.width * s) + 'px'; box.style.height = Math.floor(game.height * s) + 'px';
+  }
+  function play(g, scene) {
+    if (run) { try { run.stop(); } catch (e) {} run = null; }
+    if (!g || !g.scenes || !g.scenes.length) { say('log', { text: 'this game has no scene to play', kind: 'error' }); return; }
+    game = g; box.className = g.settings && g.settings.pixelArt ? 'pixel' : '';
+    if (g.mode === '3d' && !window.THREE) say('log', { text: '3D needs three.js, which did not load', kind: 'error' });
+    var gm = null;
+    try {
+      gm = new PyStudio.Game(canvas, g, { onLog: function (t, k) { say('log', { text: t, kind: k }); } });
+      gm.start(scene); run = gm;
+    } catch (e) {
+      if (gm) { try { gm.stop(); } catch (x) {} }   // do not leave its key and pointer listeners behind
+      run = null; say('log', { text: String(e && e.message || e), kind: 'error' });
+    }
+    fit(); canvas.focus();
+  }
+  addEventListener('message', function (e) {
+    var d = e.data || {};
+    if (d.studio === 'play') play(d.game, d.scene);
+    else if (d.studio === 'stop') { if (run) { try { run.stop(); } catch (x) {} } run = null; }
+    else if (d.studio === 'key' && run) run.onKey({ key: d.key, type: d.down ? 'keydown' : 'keyup', preventDefault: function () {} });
+  });
+  addEventListener('resize', fit);
+  window.onerror = function (m, src, line) { say('log', { text: m + ' (line ' + line + ')', kind: 'error' }); };
+  say('ready');
+}());
+</script>
+</body>
+</html>

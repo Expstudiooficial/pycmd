@@ -41,6 +41,33 @@ object ReleaseNotes {
 
     val ALL: List<ReleaseNote> = listOf(
         ReleaseNote(
+            versionCode = 41,
+            versionName = "4.1.0",
+            headline = "Creator is built in, with a new Advanced mode: make 2D and 3D games and animate them.",
+            added = listOf(
+                "Creator is part of PyCmd now (More > Creator), like Notes - the plugin is gone and " +
+                    "your block projects moved over by themselves.",
+                "Two modes. Basic is the blocks you know: real code in eleven languages. Advanced " +
+                    "(Studio) makes games: scenes, objects, pictures and sounds, in 2D or in 3D.",
+                "Events: Scratch-style blocks for every object - when a key is pressed, when it " +
+                    "touches something, every second, when it is tapped - with 90 action blocks and " +
+                    "ready-made behaviours (platformer player, coins, enemies, shooting, spawners).",
+                "The Animator: animate many objects at once on one timeline. Key them all with one " +
+                    "tap, or turn on Record and just move things. Easing, loops, onion skin, " +
+                    "copy and paste keys, and frame-by-frame pictures.",
+                "Behaviours without code: solid walls, gravity and bounce, run-and-jump players, " +
+                    "top-down movement, bullets, dragging, wrap-around and touch buttons on phones.",
+                "3D: boxes, spheres, rings, lights and more, with shadows, fog, a sky, and a " +
+                    "third-person, first-person or top-down camera.",
+                "Nine templates to start from, a pixel painter for your own sprites, layers, " +
+                    "folders, smart guides, undo, and Play right in the app.",
+                "Games save on the phone (Files > creator) by default. You can save to your " +
+                    "cloud too - Creator warns first, because cloud storage holds only 800 KB.",
+                "Export a game as one web page that runs in any browser.",
+            ),
+            fixed = listOf(),
+        ),
+        ReleaseNote(
             versionCode = 40,
             versionName = "4.0.0",
             headline = "PyCmd 2: the language gets its own fast engine, packages and more.",

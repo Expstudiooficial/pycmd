@@ -11,7 +11,7 @@ const { execFileSync } = require('child_process');
 const { chromium } = require('playwright');
 
 const ROOT = path.resolve(__dirname, '..');
-const PANEL = path.join(ROOT, 'app/src/main/assets/plugins/creator/ui.html');
+const PANEL = path.join(ROOT, 'app/src/main/assets/web/creator.html');
 const BRIDGE = path.join(__dirname, 'creator_bridge.py');
 const STATE = fs.mkdtempSync(path.join(require('os').tmpdir(), 'creator-ui-'));
 let failures = 0;
@@ -28,9 +28,10 @@ const check = (name, ok, detail) => {
   await page.exposeFunction('__creatorCall', (name, payload) =>
     execFileSync(process.env.PYTHON || 'python3', [BRIDGE, STATE, name], { input: payload, encoding: 'utf-8' }));
   await page.addInitScript(() => {
-    window.pycmd = {
+    try { localStorage.setItem('pc.mode', 'basic'); } catch (e) {}
+    window.PyCreator = {
       call: (name, payload) => window.__creatorCall(name, JSON.stringify(payload || {})).then(JSON.parse),
-      toast: () => {}, log: () => {}, on: () => {}, theme: () => ({}),
+      open: () => {},
     };
   });
   await page.goto('file://' + PANEL);
@@ -77,6 +78,18 @@ const check = (name, ok, detail) => {
   await page.waitForFunction(() => /finished|stopped/.test((document.getElementById('out') || {}).innerText || ''));
   check('JavaScript runs in the panel', await q(() => /Hello from PyCmd/.test(document.getElementById('out').innerText)));
 
+  // Projects: Delete asks twice (confirm() is not shown by every WebView), and the open project stays
+  await q(() => document.getElementById('bProjects').click());
+  await page.waitForFunction(() => document.querySelectorAll('#sheetBody .item').length >= 1);
+  const rowsBefore = await q(() => document.querySelectorAll('#sheetBody .item').length);
+  await q(() => [...document.querySelectorAll('#sheetBody .item button')].find((b) => b.textContent === 'Delete').click());
+  check('Delete asks again first', await q(() => document.querySelectorAll('#sheetBody .item').length) === rowsBefore &&
+    await q(() => /again/.test([...document.querySelectorAll('#sheetBody .item button')].map((b) => b.textContent).join())));
+  await q(() => [...document.querySelectorAll('#sheetBody .item button')].find((b) => /again/.test(b.textContent)).click());
+  await page.waitForFunction((n) => document.querySelectorAll('#sheetBody .item').length === n - 1 || /Nothing saved/.test(document.getElementById('sheetBody').innerText), rowsBefore);
+  check('and the second press deletes', true);
+  await q(() => document.getElementById('sheetClose').click());
+
   await page.setViewportSize({ width: 400, height: 780 });
   check('a phone gets the tab bar', await q(() => getComputedStyle(document.getElementById('nav')).display) === 'flex');
   check('no page errors', errors.length === 0, errors);
@@ -87,8 +100,8 @@ const check = (name, ok, detail) => {
   await phone.exposeFunction('__creatorCall', (name, payload) =>
     execFileSync(process.env.PYTHON || 'python3', [BRIDGE, STATE, name], { input: payload, encoding: 'utf-8' }));
   await phone.addInitScript(() => {
-    window.pycmd = { call: (n, p) => window.__creatorCall(n, JSON.stringify(p || {})).then(JSON.parse),
-      toast: () => {}, log: () => {}, on: () => {}, theme: () => ({}) };
+    try { localStorage.setItem('pc.mode', 'basic'); } catch (e) {}
+    window.PyCreator = { call: (n, p) => window.__creatorCall(n, JSON.stringify(p || {})).then(JSON.parse), open: () => {} };
   });
   await phone.goto('file://' + PANEL);
   await phone.waitForFunction(() => document.querySelectorAll('.blk').length > 0, null, { timeout: 20000 });

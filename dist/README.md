@@ -1,17 +1,28 @@
 # Prebuilt APK
 
-`PyCmd-4.0.0.apk` — ready to install, nothing else needed.
+`PyCmd-4.1.0.apk` — ready to install, nothing else needed.
 
 | | |
 |---|---|
 | Package | `com.expstudio.pycmd.debug` |
-| Version | 4.0.0 |
+| Version | 4.1.0 |
 | Size | 27 MB |
 | Signed with | the key in [`keystore/`](../keystore/), committed so updates can install over it |
 | Works on | Android 7.0 (API 24) and newer, **arm64-v8a and x86_64** — every phone since about 2016, and emulators |
 | SHA-256 | see [SHA256SUMS.txt](SHA256SUMS.txt) |
 
 The universal APK, as in 2.7.0: one file for a phone and for an emulator.
+
+## What is new in 4.1.0
+
+**Creator is built in - and makes games now.** More › Creator, no plugin. Your block projects moved over by themselves.
+- **Basic mode:** the blocks you know - real code in eleven languages.
+- **Advanced mode (Studio):** make 2D and 3D games. Scenes, objects, pictures, sounds, layers, folders, a pixel painter, smart guides, undo, and ▶ Play right in the app.
+- **Events:** Scratch-style blocks for every object (when a key is pressed, when touching, every N seconds, when tapped, when a message arrives…), 90 action blocks, 43 functions for safe expressions like `score + 1`, and ⚡ Quick ready-made behaviours.
+- **Animator:** animate many objects at once on one timeline; ◆ Key them all with one tap, or turn on ● Record and just move things. Easing, loops, onion skin, copy/paste keys, frame-by-frame pictures.
+- **Behaviours:** solid walls, gravity and bounce, run-and-jump and top-down players, bullets, dragging, wrap-around, and touch buttons on phones.
+- **3D:** boxes, spheres, rings, lights and more, with shadows, fog, sky, and a third-person, first-person or top-down camera.
+- **Saving:** on the phone by default (Files › creator); to your cloud if you like, with a warning first, because the cloud holds only 800 KB. **Export** turns a game into one web page that runs in any browser.
 
 ## What is new in 4.0.0
 

@@ -417,7 +417,7 @@ say("\n== Creator keeps its buttons where they can be reached ==")
 # bottom. It is a plain page now like the panels that always worked, and the
 # buttons that used to be fixed sit above the script instead, so they are on
 # screen the moment it opens whether or not anything scrolls.
-creator_panel = os.path.join(ASSETS, "creator", "ui.html")
+creator_panel = os.path.join(os.path.dirname(ASSETS), "web", "creator.html")  # built in since 4.1
 with open(creator_panel, encoding="utf-8") as handle:
     panel = handle.read()
 without_sheets = strip_comments(panel)

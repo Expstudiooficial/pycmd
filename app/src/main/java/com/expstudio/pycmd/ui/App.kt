@@ -314,7 +314,7 @@ fun PyCmdRoot(viewModel: MainViewModel = viewModel()) {
         // A destination reached through More goes back to More first.
         val parent = if (tab in setOf(
                 Tab.PACKAGES, Tab.DOWNLOADS, Tab.PLUGINS, Tab.DOCS, Tab.SYSTEM,
-                Tab.PAGES, Tab.MUSIC, Tab.TEACH, Tab.APPEARANCE, Tab.MCP, Tab.NOTES,
+                Tab.PAGES, Tab.MUSIC, Tab.TEACH, Tab.APPEARANCE, Tab.MCP, Tab.NOTES, Tab.CREATOR,
             )
         ) {
             Tab.MORE
@@ -659,6 +659,8 @@ fun PyCmdRoot(viewModel: MainViewModel = viewModel()) {
                 Tab.APPEARANCE -> AppearanceScreen()
 
                 Tab.NOTES -> NotesScreen(onCall = viewModel::boardCall)
+
+                Tab.CREATOR -> CreatorScreen(onCall = viewModel::creatorCall, onOpen = viewModel::creatorOpen)
 
                 Tab.MCP -> McpScreen(
                     state = mcpState,

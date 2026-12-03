@@ -100,6 +100,15 @@ fun MoreScreen(
         }
         item {
             DestinationRow(
+                icon = PyIcons.Palette,
+                title = "Creator",
+                subtitle = "Code out of blocks, or make 2D and 3D games with events and an animator",
+                badge = "new",
+                onClick = { onSelect(Tab.CREATOR) },
+            )
+        }
+        item {
+            DestinationRow(
                 icon = PyIcons.NoteAdd,
                 title = "Notes",
                 subtitle = "A board for plans: notes, to-dos, images and arrows",

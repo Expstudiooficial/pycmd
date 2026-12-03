@@ -188,6 +188,7 @@ object PythonEngine {
     private lateinit var music: PyObject
     private lateinit var teach: PyObject
     private lateinit var board: PyObject
+    private lateinit var creator: PyObject
 
     private lateinit var appContext: Context
     private lateinit var workspaceDir: File
@@ -340,6 +341,7 @@ object PythonEngine {
             music = python.getModule("pycmd_music")
             teach = python.getModule("pycmd_teach")
             board = python.getModule("pycmd_board")
+            creator = python.getModule("pycmd_creator")
 
             val version = runtime.callAttr(
                 "configure",
@@ -1428,6 +1430,13 @@ object PythonEngine {
         if (!::board.isInitialized) return "{\"ok\":false,\"error\":\"Python is still starting - try again in a moment.\"}"
         return runCatching { board.callAttr("api", name, json, workspace).toString() }
             .getOrElse { "{\"ok\":false,\"error\":" + JSONObject.quote(it.message ?: "board call failed") + "}" }
+    }
+
+    /** One call to Creator (pycmd_creator), answered as JSON text - blocking, like the board's. */
+    fun creatorCallBlocking(name: String, json: String, workspace: String): String {
+        if (!::creator.isInitialized) return "{\"ok\":false,\"error\":\"Python is still starting - try again in a moment.\"}"
+        return runCatching { creator.callAttr("api", name, json, workspace).toString() }
+            .getOrElse { "{\"ok\":false,\"error\":" + JSONObject.quote(it.message ?: "Creator call failed") + "}" }
     }
 
     suspend fun listPlugins(): JSONObject = pluginCall("listing")

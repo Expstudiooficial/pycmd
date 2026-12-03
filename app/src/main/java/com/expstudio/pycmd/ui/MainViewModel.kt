@@ -92,6 +92,7 @@ enum class Tab(val label: String) {
     TEACH("PyCmdTeach"),
     MCP("MCP"),
     NOTES("Notes"),
+    CREATOR("Creator"),
     APPEARANCE("Appearance"),
     SYSTEM("System");
 
@@ -116,7 +117,7 @@ enum class Tab(val label: String) {
             APPEARANCE -> "appearance"
             // The console and the editor are a full-screen WebView each, with
             // nowhere to put a card that would not be in the way.
-            CONSOLE, EDITOR, MORE, TOOL, PLUGIN_PANEL, MCP, NOTES -> null
+            CONSOLE, EDITOR, MORE, TOOL, PLUGIN_PANEL, MCP, NOTES, CREATOR -> null
         }
 }
 
@@ -666,6 +667,10 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         withContext(Dispatchers.IO) {
             val reply = engine.boardCallBlocking("retire", "{}", workspaceRootPath())
             if (reply.contains("\"retired\": true")) DebugLog.info(TAG_VIEW, "Board plugin is now the built-in Notes", "")
+            // 4.1: Creator is built in too - its projects move over, the plugin goes.
+            runCatching { engine.creatorCallBlocking("retire", "{}", workspaceRootPath()) }.getOrNull()?.let { made ->
+                if (made.contains("\"retired\": true")) DebugLog.info(TAG_VIEW, "Creator plugin is now the built-in Creator", made)
+            }
         }
         val staged = workspace.stageBundledPlugins()
         if (staged.isEmpty()) return
@@ -1476,6 +1481,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         "appearance", "themes" -> Tab.APPEARANCE
         "mcp", "agents", "ai" -> Tab.MCP
         "notes", "board", "boards" -> Tab.NOTES
+        "creator", "blocks", "studio", "games" -> Tab.CREATOR
         "more" -> Tab.MORE
         else -> null
     }
@@ -3806,6 +3812,26 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
     /** The Notes board's bridge: called from the WebView's JavaScript thread. */
     fun boardCall(name: String, json: String): String =
         engine.boardCallBlocking(name, json, workspaceRootPath())
+
+    /** Creator's pages (Basic and Studio) call this from their bridge thread. */
+    fun creatorCall(name: String, json: String): String {
+        val reply = engine.creatorCallBlocking(name, json, workspaceRootPath())
+        if (name == "game_save" || name == "game_export" || name == "save_file" || name == "game_delete" || name == "game_rename") {
+            viewModelScope.launch { refreshFiles(_files.value.directory ?: workspace.root) }
+        }
+        return reply
+    }
+
+    /** "Open the file after saving it": a path inside the workspace, in the editor. */
+    fun creatorOpen(path: String) {
+        // canonical on both sides, and the separator after the root: "/ws-other/x" must not pass for being inside "/ws"
+        val inside = runCatching {
+            val root = File(workspaceRootPath()).canonicalFile
+            val file = File(path).let { if (it.isAbsolute) it else File(root, path) }.canonicalFile
+            file.takeIf { (it.path == root.path || it.path.startsWith(root.path + File.separator)) && it.isFile }
+        }.getOrNull() ?: return
+        viewModelScope.launch(Dispatchers.Main) { openInEditor(inside) }
+    }
 
     /** What the MCP bridge needs to read for ui_state. */
     fun mcpScreenState(): JSONObject = JSONObject()
