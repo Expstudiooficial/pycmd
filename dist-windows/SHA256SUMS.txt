@@ -1,2 +1,1 @@
-# PyCmd for Windows 7.1 (build 20) has not been built yet.
-# The checksum appears here when a Windows release tag builds it.
+4405e258fddd3cb9c3ef24310710cfba0e9f73d41a77c6177106682f6cfb2c13  PyCmd.exe
