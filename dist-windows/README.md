@@ -37,6 +37,19 @@ describes that build and no other; a moving address would fail its own
 checksum the day after the next release. `latestUrl` always redirects to the
 newest release, and is the one to hand somebody or put on a page.
 
+## What is new in 7.1
+
+### Creator, built in - and it makes games now
+
+- **A tab of its own** (Creator, in the rail) instead of a plugin. Your block projects moved over by themselves.
+- **Basic mode:** the blocks you know - real code in eleven languages, run right there.
+- **Advanced mode (Studio):** make 2D and 3D games. Scenes, objects, pictures and sounds, layers, folders, a pixel painter, smart guides, align tools, undo, keyboard shortcuts, and ▶ Play.
+- **Events:** Scratch-style scripts for every object - when a key is pressed, when it touches something, every N seconds, when it is clicked, when a message arrives - with 90 action blocks, 43 functions for expressions like `score + 1`, and ⚡ Quick ready-made behaviours.
+- **Animator:** many objects on one timeline. ◆ Key everything selected at once, or turn on ● Record and just move things. Nine easings, loops, onion skin, box-select, copy/paste and reverse keys, frame-by-frame pictures.
+- **Behaviours without code:** walls, gravity and bounce, run-and-jump and top-down players, bullets, dragging, wrap-around.
+- **3D:** boxes, spheres, rings, capsules, lights and more, with shadows, fog and sky; third-person, first-person or top-down cameras.
+- **Saving:** in your workspace by default (Files › creator). The cloud works too, with a warning first - it holds only 800 KB. **Export** makes one .html file that runs in any browser.
+
 ## What is new in 7.0
 
 ### PyCmd 2

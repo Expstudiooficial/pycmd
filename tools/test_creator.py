@@ -26,11 +26,10 @@ import sys
 import tempfile
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
-CREATOR = os.path.join(ROOT, "app", "src", "main", "assets", "plugins", "creator")
 sys.path.insert(0, os.path.join(ROOT, "app", "src", "main", "python"))
-sys.path.insert(0, CREATOR)
 
-import creator_blocks as blocks  # noqa: E402
+import pycmd_creator_blocks as blocks  # noqa: E402
+import pycmd_creator as creator_main  # noqa: E402
 import pycmd_plugins as plugins  # noqa: E402
 import pycmd_runtime  # noqa: E402
 
@@ -890,23 +889,11 @@ class Host:
 
 workspace = tempfile.mkdtemp(prefix="pycmd-creator-ws-")
 pycmd_runtime.configure(Sink(), workspace, tempfile.mkdtemp())
-host = Host()
-plugins.configure(tempfile.mkdtemp(prefix="pycmd-creator-"), workspace, host)
-
-installed = json.loads(plugins.install(CREATOR, "creator", "1"))
-check("it installs", installed.get("ok"), installed.get("error"))
-loaded = json.loads(plugins.load("pycmd.creator"))
-check("and loads", loaded.get("ok"), loaded.get("error"))
-check("registering the command it promises",
-      "blocks" in loaded.get("commands", []), loaded.get("commands"))
-
-panel = plugins.panel_html("pycmd.creator", "ui.html")
-check("its panel renders", "__pycmd_panel" in panel and "<html" in panel.lower(),
-      panel[:100])
+say("== 4.1: Creator is built in (pycmd_creator) ==")
 
 
 def call(name, payload=None):
-    return json.loads(plugins.call_export("pycmd.creator", name, json.dumps(payload)))
+    return {"result": json.loads(creator_main.api(name, json.dumps(payload or {}), workspace))}
 
 
 languages = call("languages")
@@ -981,29 +968,65 @@ check("a project can be thrown away", deleted["result"]["ok"], deleted)
 check("and then it is gone", not call("projects")["result"]["projects"])
 
 say()
-say("== the console command ==")
-langs = json.loads(plugins.run_command("blocks", "langs"))
-check("blocks langs answers", langs.get("handled") and "Python" in langs.get("result", ""),
-      langs)
-empty_list = json.loads(plugins.run_command("blocks", "list"))
-check("blocks list answers when there is nothing",
-      "No projects" in empty_list.get("result", ""), empty_list)
-call("save_project", {"project": {
-    "name": "again", "language": "python",
-    "blocks": [{"block": "py.print", "values": {"text": "again"}}],
-}})
-built_one = json.loads(plugins.run_command("blocks", "build again"))
-check("blocks build prints the code",
-      'print("again")' in built_one.get("result", ""), built_one)
-missing = json.loads(plugins.run_command("blocks", "build nope"))
-check("and says so when there is no such project",
-      "No project" in missing.get("result", ""), missing)
+say("== Studio games (Advanced mode) ==")
+game = {"format": "pycmd-studio", "name": "Hop", "mode": "2d", "width": 960, "height": 540,
+        "scenes": [{"id": "s1", "name": "L1", "objects": [], "scripts": []}], "assets": [], "clips": []}
+g1 = call("game_save", {"game": game, "name": "Hop"})["result"]
+check("a game saves on the device by default", g1["ok"] and g1["where"] == "device", g1)
+check("as creator/Hop.pcgame, where Files shows it", os.path.isfile(os.path.join(workspace, "creator", "Hop.pcgame")), g1)
+listing = call("games")["result"]
+check("and is listed with its mode", [r["name"] for r in listing["games"]] == ["Hop"] and listing["games"][0]["mode"] == "2d", listing)
+check("the cloud is asked about only when wanted", listing["cloud"]["signed_in"] is None, listing["cloud"])
+check("it opens again", call("game_load", {"name": "Hop"})["result"]["game"]["scenes"][0]["name"] == "L1")
+check("a broken game is refused", not call("game_save", {"game": {"format": "x"}})["result"]["ok"])
+check("so is a name that climbs out", call("game_save", {"game": game, "name": "../../evil"})["result"]["path"] == "creator/evil.pcgame")
+check("renaming works", call("game_rename", {"name": "Hop", "to": "Jump"})["result"]["ok"] and
+      os.path.isfile(os.path.join(workspace, "creator", "Jump.pcgame")))
+exp = call("game_export", {"name": "Jump", "html": "<!doctype html><html><body>x</body></html>"})["result"]
+check("an export lands as creator/<name>.html", exp["ok"] and os.path.isfile(os.path.join(workspace, "creator", "Jump.html")), exp)
+check("and deleting a game works", call("game_delete", {"name": "Jump"})["result"]["ok"] and
+      not os.path.exists(os.path.join(workspace, "creator", "Jump.pcgame")))
+check("a cloud save says why when signed out", not call("game_save", {"game": game, "where": "cloud"})["result"]["ok"])
+sett = call("settings", {"set": {"mode": "advanced", "nonsense": 1}})["result"]["settings"]
+check("settings keep the mode, and ignore unknown keys", sett["mode"] == "advanced" and "nonsense" not in sett, sett)
+check("retire does nothing when there is no old plugin", call("retire")["result"].get("retired") is False)
+
+say("\n== Creator hardening ==")
+check("a Windows device name is not a game name", creator_main._clean_name("con") != "con" and creator_main._clean_name("NUL.x").upper() != "NUL.X")
+check("accents lose the mark, not the letter", creator_main._clean_name("Čaša") == "Casa", creator_main._clean_name("Čaša"))
+check("a path cannot load any file, only a game", not call("game_load", {"path": ".pycmd/creator.json"})["result"]["ok"])
+check("nor climb out", not call("game_load", {"path": "../../etc/passwd"})["result"]["ok"])
+check("a client-made project id cannot dodge the limit or the shape", not call("save_project", {"id": "../x", "project": {"name": "a", "language": "python", "blocks": []}})["result"]["ok"])
+check("a project that is not an object is refused", not call("save_project", {"project": [1]})["result"]["ok"])
+check("a file cannot be saved into PyCmd's own folder", not call("save_file", {"project": starter["result"]["project"], "name": "x", "folder": ".pycmd"})["result"]["ok"])
+open(os.path.join(workspace, ".pycmd", "creator.json"), "w").write("{broken")
+check("and the projects read as empty", call("projects")["result"]["projects"] == [])
+check("with the damaged file kept", os.path.isfile(os.path.join(workspace, ".pycmd", "creator.json.damaged")))
+# the old plugin: its settings live under __settings__ in its state file
+import types
+plugin_root = tempfile.mkdtemp(prefix="pycmd-old-plugins-")
+old = os.path.join(plugin_root, "pycmd.creator")
+os.makedirs(old)
+json.dump({"projects": {"p1": {"name": "old one", "language": "python", "blocks": [{"block": "py.print", "values": {"text": "x"}}], "saved": 5}},
+           "__settings__": {"save_folder": "oldfolder", "run_seconds": "30"}}, open(os.path.join(old, ".state.json"), "w"))
+open(os.path.join(old, "plugin.json"), "w").write(json.dumps({"id": "pycmd.creator", "name": "Creator", "version": "1", "entry": "main.py"}))
+saved_dir = plugins._plugins_dir
+plugins._plugins_dir = plugin_root
+try:
+    gone = call("retire")["result"]
+finally:
+    plugins._plugins_dir = saved_dir
+check("retire moves the old projects", gone.get("retired") is True and gone.get("moved") == 1, gone)
+check("and the old settings (kept under __settings__)", call("settings")["result"]["settings"]["save_folder"] == "oldfolder")
+check("and removes the old plugin", not os.path.isdir(old))
+check("a page-chosen new project id is accepted when it is well formed",
+      call("save_project", {"id": "mine1", "project": {"name": "z", "language": "python", "blocks": []}})["result"]["ok"])
+check("a Windows-reserved export name is renamed", call("game_export", {"name": "com1", "html": "<!doctype html><html></html>"})["result"]["path"] != "creator/com1.html")
+check("C runs on the built-in interpreter (tempfile was never imported)", creator_main.run_builtin("#include <stdio.h>\nint main(){printf(\"hi\\n\");return 0;}", ".c")["output"] == "hi\n")
+check("workspace_files stops at 300", len(call("workspace_files")["result"]["files"]) <= 300)
 
 say("\n== 3.0: code back into blocks, and running ==")
-example_src = open(os.path.join(CREATOR, "main.py"), encoding="utf-8").read()
-_start = example_src.index("STARTERS = {")
-_scope = {}
-exec(example_src[_start:example_src.index("\n}\n", _start) + 3], _scope)  # noqa: S102 - our own file
+_scope = {"STARTERS": creator_main.STARTERS}
 for language, starter in _scope["STARTERS"].items():
     code = blocks.compile_project(starter)["code"]
     back = blocks.blocks_from_code(language, code)
@@ -1016,10 +1039,6 @@ check("a line no block writes is kept as code",
 check("and counted", odd["raw"] >= 1, odd)
 check("an unknown language is refused", not blocks.blocks_from_code("cobol", "x")["ok"])
 
-import importlib.util as _util  # noqa: E402
-_spec = _util.spec_from_file_location("creator_main_for_test", os.path.join(CREATOR, "main.py"))
-creator_main = _util.module_from_spec(_spec)
-_spec.loader.exec_module(creator_main)
 ran = creator_main.run_python('n = input("n? ")\nprint("hi", n)\n', ["Ann"])
 check("Run feeds input() from the Input box", ran["ok"] and ran["output"] == "n? Ann\nhi Ann\n", ran)
 check("Run stops a loop that never ends", "stopped after" in creator_main.run_python("while True:\n    pass\n", [], 0.5)["error"])

@@ -27,7 +27,7 @@ import zipfile
 
 from . import mobile, store
 
-BUNDLED = ("cloud", "creator", "packages-pro", "scheduler", "server-pro")
+BUNDLED = ("cloud", "packages-pro", "scheduler", "server-pro")  # Creator is built in since 7.1
 
 # What a plugin can ask for that means something different, or nothing, here.
 MOBILE_ONLY_PERMISSIONS = {

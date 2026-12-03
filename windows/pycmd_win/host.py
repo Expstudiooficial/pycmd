@@ -36,8 +36,8 @@ import traceback
 
 from . import (android, builtins, bundle, disk, files, install, known,
                langs, portable, runner, setup_all, store, toolchains, updates)
-VERSION = "7.0"
-BUILD = 19
+VERSION = "7.1"
+BUILD = 20
 
 _engine_ready = False
 
@@ -254,6 +254,15 @@ class Host:
                 self.log("info", "the Board plugin is now the built-in Notes tab", "")
         except Exception as error:  # noqa: BLE001
             self.log("warn", "could not move the Board plugin into Notes", str(error))
+        # 7.1: Creator is built in too (Basic blocks + Advanced Studio).
+        try:
+            import pycmd_creator
+
+            moved = json.loads(pycmd_creator.api("retire", "{}", files.root()))
+            if moved.get("retired"):
+                self.log("info", "the Creator plugin is now the built-in Creator tab", str(moved.get("moved", 0)))
+        except Exception as error:  # noqa: BLE001
+            self.log("warn", "could not move the Creator plugin", str(error))
         staged = bundle.install_bundled(self.engine["plugins"], log=self.log)
         if staged.get("installed"):
             self.log("info", "bundled plugins installed",

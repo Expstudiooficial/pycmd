@@ -59,6 +59,12 @@ class Api:
         return glob.glob(os.path.join(self.folder, "**", pattern), recursive=True)
 
 
+if len(sys.argv) <= 3 or sys.argv[3] == "creator":
+    # 4.1: Creator is built in - the page's calls go to pycmd_creator.api
+    import pycmd_creator
+
+    print(pycmd_creator.api(sys.argv[2], sys.stdin.read() or "{}", sys.argv[1]))
+    sys.exit(0)
 spec = importlib.util.spec_from_file_location("creator_main", os.path.join(CREATOR, "main.py"))
 module = importlib.util.module_from_spec(spec)
 spec.loader.exec_module(module)

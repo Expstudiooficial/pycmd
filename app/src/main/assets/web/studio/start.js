@@ -1,0 +1,301 @@
+/* Creator Studio - templates, start-up, shortcuts and the phone layout. */
+(function () {
+  'use strict';
+  var S = window.PyStudio, ST = window.ST, el = ST.el, E = ST.events;
+  var $ = function (id) { return document.getElementById(id); };
+
+  // ================================================================ templates
+  function obj(type, over) { var o = ST.make(type, over); return o; }
+  function scene(name, over) { return Object.assign({ id: ST.uid('s'), name: name, bg: '#1d2333', objects: [], scripts: [], vars: {}, layers: [{ id: ST.uid('l'), name: 'Main' }] }, over || {}); }
+  function game(name, mode, scenes, over) {
+    return Object.assign({ format: 'pycmd-studio', version: 1, name: name, mode: mode, width: 960, height: 540, settings: { touchControls: 'auto' },
+      assets: [], globals: {}, clips: [], scenes: scenes }, over || {});
+  }
+  function withScripts(o, quick) { quick.forEach(function (k) { E.QUICK[k].make(o).forEach(function (s) { o.scripts.push(s); }); }); return o; }
+  function B(op, a, inner) { var b = E.freshBlock(op); for (var k in a || {}) b.a[k] = a[k]; if (inner) b.in = inner; return b; }
+  function W(type, a, blocks) { var s = E.freshScript(type); for (var k in a || {}) s.on.a[k] = a[k]; s.do = blocks; return s; }
+  /* Builds a template inside a fresh game, so ST.make sees the right scene. */
+  function build(g, fill) {
+    var saved = { game: ST.game, scene: ST.sceneId, layer: ST.activeLayer };
+    ST.game = g; ST.sceneId = g.scenes[0].id; ST.activeLayer = '';
+    try { fill(g); } finally { ST.game = saved.game; ST.sceneId = saved.scene; ST.activeLayer = saved.layer; }   // never leave the editor pointing at a half-built template
+    return g;
+  }
+
+  ST.TEMPLATES = {
+    empty2d: { icon: '⬜', name: 'Empty 2D', about: 'A blank screen.', make: function () { return game('My game', '2d', [scene('Level 1')]); } },
+    platformer: { icon: '🏃', name: 'Platformer', about: 'Run, jump, collect coins, dodge the enemy.', make: function () {
+      var g = game('Platformer', '2d', [scene('Level 1', { bg: '#7ec8f2' })], { globals: { score: 0, lives: 3 } });
+      return build(g, function () {
+        var sc = g.scenes[0], hud = { id: ST.uid('l'), name: 'HUD', hud: true }; sc.layers.push(hud);
+        var main = sc.layers[0].id;
+        sc.objects.push(obj('rect', { name: 'Ground', x: 900, y: 520, w: 1800, h: 60, color: '#4a8f3c', body: 'solid', layer: main }));
+        [[300, 400, 180], [560, 320, 160], [820, 240, 160], [1120, 360, 200], [1420, 280, 160]].forEach(function (p, i) {
+          sc.objects.push(obj('rect', { name: 'Platform' + (i + 1), x: p[0], y: p[1], w: p[2], h: 24, color: '#8b5a2b', radius: 6, body: 'solid', folder: 'Platforms', layer: main }));
+          sc.objects.push(withScripts(obj('star', { name: 'Coin' + (i + 1), x: p[0], y: p[1] - 50, w: 34, h: 34, color: '#ffd166', folder: 'Coins', layer: main }), ['coin']));
+        });
+        sc.objects.push(withScripts(obj('rect', { name: 'Player', x: 120, y: 420, w: 40, h: 56, color: '#ff5577', radius: 10, speed: 280, jump: 660, layer: main }), ['platformer']));
+        sc.objects.push(withScripts(obj('ellipse', { name: 'Enemy', x: 1000, y: 470, w: 46, h: 46, color: '#9966ff', layer: main }), ['enemy']));
+        sc.objects.push(obj('text', { name: 'Score', x: 120, y: 34, w: 220, h: 40, text: 'Score: {score}', font: 26, align: 'left', bold: true, stroke: 4, strokeColor: '#00000088', layer: hud.id }));
+        sc.objects.push(obj('text', { name: 'Lives', x: 860, y: 34, w: 160, h: 40, text: '♥ {lives}', font: 26, align: 'right', color: '#ff5577', bold: true, layer: hud.id }));
+        sc.camera = { follow: sc.objects.filter(function (o) { return o.name === 'Player'; })[0].id };
+      });
+    } },
+    dodge: { icon: '🚀', name: 'Space dodge', about: 'Steer the ship, dodge falling rocks, survive.', make: function () {
+      var g = game('Space dodge', '2d', [scene('Space', { bg: '#0b0f2a' })], { globals: { score: 0 } });
+      return build(g, function () {
+        var sc = g.scenes[0];
+        sc.objects.push(obj('particles', { name: 'Stars', x: 480, y: -10, w: 960, h: 10, rate: 30, life: 4, pspeed: 160, spread: 4, psize: 2, color: '#ffffff', color2: '#88aaff', rot: 180 }));
+        var ship = obj('polygon', { name: 'Ship', x: 480, y: 470, w: 56, h: 64, sides: 3, color: '#5fd38d', glow: 18, tags: 'player', stayIn: true });
+        ship.scripts.push(W('key', { key: 'ArrowLeft', phase: 'held' }, [B('changex', { v: '-7' })]), W('key', { key: 'ArrowRight', phase: 'held' }, [B('changex', { v: '7' })]),
+          W('touch', { phase: 'starts', target: '#rock' }, [B('sfx', { kind: 'explode' }), B('burst', { n: '60', c: '#ff8c1a' }), B('hide'), B('shake', { power: '14', secs: '0.4' }), B('wait', { secs: '0.6' }), B('end_game', { t: 'Boom! Score: {score}' })]));
+        sc.objects.push(ship);
+        var rock = obj('ellipse', { name: 'Rock', x: 480, y: -60, w: 46, h: 46, color: '#a0785a', tags: 'rock', stroke: 3, strokeColor: '#5a3e2b' });
+        withScripts(rock, ['spawner']); rock.scripts.push(W('tick', {}, [B('turn', { deg: '3' })]));
+        sc.objects.push(rock);
+        sc.objects.push(obj('text', { name: 'Score', x: 480, y: 34, w: 300, h: 40, text: 'Score: {score}', font: 26, bold: true }));
+        sc.scripts.push(W('timer', { secs: '0.5' }, [B('change_var', { name: 'score', v: '1' })]), W('start', {}, [B('set_var', { name: 'score', v: '0' })]));
+      });
+    } },
+    clicker: { icon: '🍪', name: 'Clicker', about: 'Tap the big thing, watch the number grow.', make: function () {
+      var g = game('Clicker', '2d', [scene('Main', { bg: '#2b1d3a' })], { globals: { score: 0 }, width: 540, height: 960 });
+      return build(g, function () {
+        var sc = g.scenes[0];
+        var cookie = obj('ellipse', { name: 'Cookie', x: 270, y: 480, w: 260, h: 260, color: '#d9a066', stroke: 8, strokeColor: '#8b5a2b' });
+        cookie.scripts.push(W('click', {}, [B('change_var', { name: 'score', v: '1' }), B('sfx', { kind: 'click' }), B('burst', { n: '8', c: '#ffd166' }), B('set_scale', { v: '92' }), B('wait', { secs: '0.06' }), B('set_scale', { v: '100' })]));
+        sc.objects.push(cookie);
+        sc.objects.push(obj('text', { name: 'Count', x: 270, y: 180, w: 480, h: 90, text: '{score} cookies', font: 54, bold: true }));
+        sc.objects.push(obj('text', { name: 'Hint', x: 270, y: 800, w: 480, h: 40, text: 'tap the cookie!', font: 24, color: '#bbaacc' }));
+      });
+    } },
+    maze: { icon: '🧭', name: 'Top-down maze', about: 'Walk to the flag; two scenes.', make: function () {
+      var win = scene('You win', { bg: '#14361f' });
+      var g = game('Maze', '2d', [scene('Maze', { bg: '#20262e' }), win]);
+      return build(g, function () {
+        var sc = g.scenes[0];
+        [[480, 20, 960, 40], [480, 520, 960, 40], [20, 270, 40, 540], [940, 270, 40, 540], [300, 200, 40, 360], [600, 340, 40, 360], [780, 160, 280, 40]].forEach(function (r, i) {
+          sc.objects.push(obj('rect', { name: 'Wall' + (i + 1), x: r[0], y: r[1], w: r[2], h: r[3], color: '#5a6b80', body: 'solid', folder: 'Walls' }));
+        });
+        var p = obj('ellipse', { name: 'Player', x: 100, y: 460, w: 36, h: 36, color: '#ffd166', body: 'topdown', speed: 220, tags: 'player' });
+        sc.objects.push(p);
+        var flag = obj('star', { name: 'Flag', x: 860, y: 90, w: 50, h: 50, color: '#5fd38d', glow: 20 });
+        flag.scripts.push(W('touch', { phase: 'starts', target: '#player' }, [B('sfx', { kind: 'power' }), B('go_scene', { scene: win.id })]));
+        withScripts(flag, ['spin']); sc.objects.push(flag);
+        ST.sceneId = win.id;
+        var t = obj('text', { name: 'Won', x: 480, y: 240, w: 600, h: 80, text: 'You found it! 🎉', font: 56, bold: true });
+        win.objects.push(t);
+        var again = obj('button', { name: 'Again', x: 480, y: 360, w: 220, h: 64, text: 'Play again' });
+        again.scripts.push(W('click', {}, [B('go_scene', { scene: sc.id })])); win.objects.push(again);
+      });
+    } },
+    anim2d: { icon: '🎞', name: 'Animation (2D)', about: 'A little scene that animates many things at once.', make: function () {
+      var g = game('Animation', '2d', [scene('Show', { bg: '#101828' })]);
+      return build(g, function () {
+        var sc = g.scenes[0];
+        var sun = obj('ellipse', { name: 'Sun', x: 160, y: 420, w: 120, h: 120, color: '#ffcc33', glow: 40 });
+        var a = obj('rect', { name: 'Box', x: 400, y: 300, w: 90, h: 90, color: '#5fd38d', radius: 14 });
+        var b = obj('star', { name: 'Star', x: 700, y: 300, w: 110, h: 110, color: '#ff5577' });
+        var t = obj('text', { name: 'Title', x: 480, y: 90, w: 600, h: 70, text: 'Hello, animation!', font: 46, bold: true, opacity: 0 });
+        sc.objects.push(sun, a, b, t);
+        g.clips.push({ id: ST.uid('c'), name: 'Intro', len: 3, loop: true, auto: true, speed: 1, scene: sc.id, tracks: [
+          { id: ST.uid('t'), obj: sun.id, prop: 'y', keys: [{ t: 0, v: 420, e: 'out' }, { t: 1.5, v: 160, e: 'in' }, { t: 3, v: 420, e: 'linear' }] },
+          { id: ST.uid('t'), obj: sun.id, prop: 'color', keys: [{ t: 0, v: '#ff7733', e: 'inout' }, { t: 1.5, v: '#ffee66', e: 'inout' }, { t: 3, v: '#ff7733' }] },
+          { id: ST.uid('t'), obj: a.id, prop: 'rot', keys: [{ t: 0, v: 0, e: 'back' }, { t: 1.5, v: 180, e: 'back' }, { t: 3, v: 360 }] },
+          { id: ST.uid('t'), obj: a.id, prop: 'y', keys: [{ t: 0, v: 300, e: 'bounce' }, { t: 1, v: 420, e: 'inout' }, { t: 3, v: 300 }] },
+          { id: ST.uid('t'), obj: b.id, prop: 'sx', keys: [{ t: 0, v: 1, e: 'elastic' }, { t: 1.2, v: 1.6, e: 'inout' }, { t: 3, v: 1 }] },
+          { id: ST.uid('t'), obj: b.id, prop: 'sy', keys: [{ t: 0, v: 1, e: 'elastic' }, { t: 1.2, v: 1.6, e: 'inout' }, { t: 3, v: 1 }] },
+          { id: ST.uid('t'), obj: t.id, prop: 'opacity', keys: [{ t: 0, v: 0, e: 'out' }, { t: 0.8, v: 1, e: 'linear' }, { t: 2.4, v: 1, e: 'in' }, { t: 3, v: 0 }] }
+        ] });
+      });
+    } },
+    empty3d: { icon: '🧊', name: 'Empty 3D', about: 'A floor, the sun and one box.', make: function () {
+      var g = game('My 3D game', '3d', [scene('World', { sky: '#87b5e8' })]);
+      return build(g, function () { g.scenes[0].objects.push(obj('box', { name: 'Box', x: 0, y: 0.5, z: 0 })); });
+    } },
+    platformer3d: { icon: '🏔', name: '3D platformer', about: 'Walk with WASD or the arrows, jump with Space, collect rings.', make: function () {
+      var g = game('3D platformer', '3d', [scene('World', { sky: '#9fd3ff', fog: 0.6 })], { globals: { score: 0 } });
+      return build(g, function () {
+        var sc = g.scenes[0];
+        var p = withScripts(obj('capsule', { name: 'Player', x: 0, y: 0.7, z: 0, color: '#ff5577', speed: 6, jump: 9 }), ['walk3d']);
+        sc.objects.push(p);
+        [[3, 0.5, -3, 2, 1, 2], [6, 1.2, -6, 2, 0.4, 2], [2, 2, -9, 2.5, 0.4, 2.5], [-2, 2.8, -12, 2, 0.4, 2], [-5, 1.5, -6, 3, 0.4, 2]].forEach(function (b, i) {
+          sc.objects.push(obj('box', { name: 'Block' + (i + 1), x: b[0], y: b[1], z: b[2], w: b[3], h: b[4], d: b[5], color: '#c9a36b', body: 'solid', folder: 'Blocks' }));
+          var ring = obj('torus', { name: 'Ring' + (i + 1), x: b[0], y: b[1] + 1.2, z: b[2], color: '#ffd166', metal: 0.8, rough: 0.2, emissive: '#553300', tags: 'ring', folder: 'Rings' });
+          ring.scripts.push(W('tick', {}, [B('rotate3', { axis: 'y', deg: '3' })]), W('touch', { phase: 'starts', target: '#player' }, [B('change_var', { name: 'score', v: '1' }), B('sfx', { kind: 'coin' }), B('destroy')]));
+          sc.objects.push(ring);
+        });
+        sc.objects.push(obj('text', { name: 'Score', x: 110, y: 34, w: 220, h: 40, text: 'Rings: {score}', font: 26, bold: true, align: 'left', stroke: 4, strokeColor: '#00000088' }));
+        sc.camera = { follow: p.id, mode: 'third person' };
+      });
+    } },
+    anim3d: { icon: '🎬', name: 'Animation (3D)', about: 'Objects dancing together - edit it in the Animator.', make: function () {
+      var g = game('3D animation', '3d', [scene('Stage', { sky: '#1b1f2e', floorColor: '#2a3040', ambient: 0.4 })]);
+      return build(g, function () {
+        var sc = g.scenes[0], cols = ['#ff5577', '#5fd38d', '#4c97ff', '#ffd166'], tracks = [];
+        cols.forEach(function (c, i) {
+          var o = obj(['box', 'sphere', 'cone', 'torus'][i], { name: ['Cube', 'Ball', 'Cone', 'Ring'][i], x: -3 + i * 2, y: 0.5, z: 0, color: c, metal: 0.4, rough: 0.3 });
+          sc.objects.push(o);
+          tracks.push({ id: ST.uid('t'), obj: o.id, prop: 'y', keys: [{ t: i * 0.15, v: 0.5, e: 'out' }, { t: 0.6 + i * 0.15, v: 2.2, e: 'bounce' }, { t: 1.6 + i * 0.15, v: 0.5, e: 'linear' }] });
+          tracks.push({ id: ST.uid('t'), obj: o.id, prop: 'ry', keys: [{ t: 0, v: 0, e: 'inout' }, { t: 2, v: 360 }] });
+        });
+        sc.objects.push(obj('light', { name: 'Lamp', x: 0, y: 3, z: 2, color: '#ffccaa', power: 4 }));
+        g.clips.push({ id: ST.uid('c'), name: 'Dance', len: 2, loop: true, auto: true, speed: 1, scene: sc.id, tracks: tracks });
+      });
+    } }
+  };
+  ST.newSheet = function () {
+    var cards = el('div', { class: 'cards' }), s;
+    Object.keys(ST.TEMPLATES).forEach(function (k) {
+      var t = ST.TEMPLATES[k];
+      cards.appendChild(el('button', { class: 'card', onclick: function () {
+        var go = function () {
+          var g = t.make(); g.name = t.name === 'Empty 2D' || t.name === 'Empty 3D' ? (t.name === 'Empty 3D' ? 'My 3D game' : 'My game') : t.name;
+          ST.load(g, 'device'); ST.dirty = true; ST.pristine = true; ST.showSaved(); s.close(); ST.toast('Made "' + g.name + '" - press Save to keep it');
+        };
+        ST.guard(go);
+      } }, el('div', { class: 'big', text: t.icon }), el('b', { text: t.name }), el('small', { text: t.about })));
+    });
+    s = ST.sheet('New game', el('div', {}, el('p', { class: 'note', text: 'Start from a template - everything in it can be changed - or from an empty 2D or 3D world.' }), cards), [{ text: 'Cancel' }], { wide: true });
+  };
+
+  // ================================================================ the view
+  ST.mountView = function () {
+    if (ST.view) ST.view.destroy();
+    ST.view = ST.is3D() ? new ST.View3D($('viewport')) : new ST.View2D($('viewport'));
+    if (ST.view.toolbar) ST.view.toolbar($('vbar'));
+  };
+
+  // ================================================================ wiring
+  function wire() {
+    $('mBasic').onclick = function () {
+      var go = function () { try { localStorage.setItem('pc.mode', 'basic'); } catch (e) {} PC.call('settings', { set: { mode: 'basic' } }).then(function () { location.href = 'creator.html'; }); };
+      ST.guard(go);
+    };
+    $('bFile').onclick = function (e) { ST.fileMenu(e.currentTarget); };
+    $('bUndo').onclick = ST.undo; $('bRedo').onclick = ST.redo;
+    $('bSave').onclick = function () { if (ST.fileName) ST.save(); else ST.saveAs(); };
+    $('bPlay').onclick = function () { ST.play(false); };
+    $('bHelp').onclick = help;
+    $('bInspMenu').onclick = function (e) {
+      var all = ['pos', 'look', 'beh', 'vars', 'arr', 'scene', 'svars', 'game', 'gvars'];
+      var fold = function (on) { all.forEach(function (k) { ST.folded['i.' + k] = on; }); ST.drawInspector(); };
+      ST.menuAt(e.currentTarget, [
+        { icon: '⚙', text: 'Game and scene settings', run: function () { ST.select([]); } },
+        { icon: '▸', text: 'Fold all sections', run: function () { fold(true); } },
+        { icon: '▾', text: 'Open all sections', run: function () { fold(false); } },
+        { icon: '?', text: 'Shortcuts and tips', run: help }]);
+    };
+    $('gname').addEventListener('change', function () {
+      var name = $('gname').value.trim() || ST.game.name || 'My game';
+      $('gname').value = name;
+      if (name === ST.game.name) return;
+      ST.game.name = name; ST.markDirty();
+    });
+    $('gname').addEventListener('keydown', function (e) { e.stopPropagation(); if (e.key === 'Enter') $('gname').blur(); });
+    $('sceneSel').onchange = function () { var v = $('sceneSel').value; if (v === '+') { ST.drawTop(); ST.newScene(); } else ST.setScene(v); };
+    Array.prototype.forEach.call($('leftTabs').children, function (b) { b.onclick = function () { ST.leftTab = b.dataset.t; ST.drawLeft(); }; });
+    Array.prototype.forEach.call($('dockTabs').querySelectorAll('button[data-t]'), function (b) { b.onclick = function () { ST.showDock(b.dataset.t); }; });
+    Array.prototype.forEach.call($('mtabs').children, function (b) { b.onclick = function () { if (b.dataset.d) ST.showDock(b.dataset.d); else ST.showPanel(b.dataset.p); if (b.dataset.d) ST.showPanel('pDock', b.dataset.d); }; });
+    // the dock's height
+    var grip = $('dockGrip'), work = $('work');
+    var clampDock = function (h) { return Math.max(90, Math.min(innerHeight - 200, h)); };
+    try { var h = +localStorage.getItem('pc.dock'); if (h > 80) work.style.setProperty('--dock', clampDock(h) + 'px'); } catch (e) {}
+    grip.addEventListener('pointerdown', function (e) {
+      try { grip.setPointerCapture(e.pointerId); } catch (x) {}
+      var y0 = e.clientY, h0 = $('pDock').getBoundingClientRect().height, h1 = h0;
+      function move(ev) { h1 = clampDock(h0 - (ev.clientY - y0)); work.style.setProperty('--dock', h1 + 'px'); ST.redraw(); }
+      function up() {
+        grip.removeEventListener('pointermove', move); grip.removeEventListener('pointerup', up); grip.removeEventListener('pointercancel', up);
+        try { localStorage.setItem('pc.dock', String(Math.round(h1))); } catch (x) {} ST.redraw();
+      }
+      grip.addEventListener('pointermove', move); grip.addEventListener('pointerup', up); grip.addEventListener('pointercancel', up);
+    });
+    document.addEventListener('keydown', keys);
+    window.addEventListener('beforeunload', function () { if (ST.dirty && ST.where !== 'cloud' && ST.fileName) ST.save('device', true); });
+    document.addEventListener('visibilitychange', function () { if (document.hidden && ST.dirty && ST.where !== 'cloud' && ST.fileName) ST.save('device', true); });
+    new ResizeObserver(function () { ST.redraw(); }).observe($('viewport'));
+  }
+  function typing() {
+    var a = document.activeElement; if (!a) return false;
+    if (a.tagName === 'INPUT') return !/^(checkbox|color|button|file|radio|submit)$/.test(a.type);
+    return /TEXTAREA|SELECT/.test(a.tagName) || a.isContentEditable;
+  }
+  function keys(e) {
+    if (ST.playing) return;
+    var mod = e.ctrlKey || e.metaKey, k = e.key;
+    // a sheet (save form, painter, a question) or a menu is open: Esc closes it, nothing else reaches the scene behind it
+    var sheets = document.querySelectorAll('.shade');
+    if (sheets.length || ST.openMenu) {
+      if (k === 'Escape') { e.preventDefault(); if (ST.openMenu) ST.closeMenu(); else if (sheets[sheets.length - 1]._close) sheets[sheets.length - 1]._close(); }
+      else if (mod && (k === 's' || k === 'S' || k === 'o' || k === 'O')) e.preventDefault();   // not the browser's own Save / Open either
+      return;
+    }
+    if (mod && (k === 's' || k === 'S')) { e.preventDefault(); return ST.fileName ? ST.save() : ST.saveAs(); }
+    if (mod && (k === 'o' || k === 'O')) { e.preventDefault(); return ST.openSheet(); }
+    if (k === 'F5' || (mod && k === 'Enter')) { e.preventDefault(); return ST.play(false); }
+    if (typing()) return;
+    var animOn = ST.animator && ST.animator.hasSelectedKeys();
+    if (mod && (k === 'z' || k === 'Z')) { e.preventDefault(); return e.shiftKey ? ST.redo() : ST.undo(); }
+    if (mod && (k === 'y' || k === 'Y')) { e.preventDefault(); return ST.redo(); }
+    if (mod && (k === 'd' || k === 'D')) { e.preventDefault(); return ST.duplicate(); }
+    if (mod && (k === 'c' || k === 'C')) { e.preventDefault(); return animOn ? ST.animator.copyKeys() : ST.copySel(); }
+    if (mod && (k === 'v' || k === 'V')) { e.preventDefault(); return ST.dockTab === 'anim' && !ST.clipboard ? ST.animator.pasteKeys() : ST.paste(); }
+    if (mod && (k === 'a' || k === 'A')) { e.preventDefault(); return ST.select(ST.scene().objects.filter(function (o) { return !o.locked; }).map(function (o) { return o.id; })); }
+    if (k === 'Delete' || k === 'Backspace') {
+      var ae = document.activeElement; if (ae && /BUTTON|SELECT/.test(ae.tagName) && k === 'Backspace') return;
+      e.preventDefault(); return animOn ? ST.animator.deleteKeys() : ST.remove();
+    }
+    if (k === 'Escape') return ST.select([]);
+    if (k.indexOf('Arrow') === 0 && ST.sel.length && ST.view && ST.view.nudge) {
+      e.preventDefault(); var n = e.shiftKey ? 10 : 1;
+      return ST.view.nudge(k === 'ArrowLeft' ? -n : k === 'ArrowRight' ? n : 0, k === 'ArrowUp' ? -n : k === 'ArrowDown' ? n : 0);
+    }
+    if (mod || e.altKey) return;
+    if (k === 'f' || k === 'F') { var o = ST.one(); if (o && ST.view.focus) ST.view.focus(o); else if (ST.view.fit) ST.view.fit(); }
+    else if (k === 'k' || k === 'K') { if (ST.animator) { ST.showDock('anim'); ST.animator.keySelected(); } }
+    else if ((k === 'p' || k === 'P') && ST.dockTab === 'anim') ST.animator.toggle();
+    else if (k === ',' && ST.dockTab === 'anim') ST.animator.jump(-1);
+    else if (k === '.' && ST.dockTab === 'anim') ST.animator.jump(1);
+    else if (!ST.is3D() && (k === 'v' || k === 'h' || k === 'V' || k === 'H')) { ST.settings.tool = k.toLowerCase() === 'v' ? 'select' : 'hand'; ST.saveSettings(); ST.view.toolbar($('vbar')); }
+    else if (ST.is3D() && 'grst'.indexOf(k.toLowerCase()) >= 0 && k.length === 1) { ST.settings.tool3 = { g: 'move', r: 'turn', s: 'scale', t: 'lift' }[k.toLowerCase()]; ST.saveSettings(); ST.view.toolbar($('vbar')); ST.redraw(); }
+    else if (k === '?') help();
+  }
+  function help() {
+    var rows = [['Ctrl+S', 'Save'], ['Ctrl+Z / Ctrl+Y', 'Undo / redo'], ['Ctrl+D', 'Duplicate'], ['Ctrl+C / Ctrl+V', 'Copy / paste (objects, or keys in the Animator)'],
+      ['Ctrl+A', 'Select everything'], ['Del', 'Delete'], ['Arrows', 'Nudge (Shift: 10×)'], ['F5 or Ctrl+Enter', 'Play'], ['F', 'Look at the selection'],
+      ['V / H', '2D: select / move the view'], ['G / T / R / S', '3D: move / lift / turn / scale'], ['K', 'Key the selection (Animator)'], ['P , .', 'Animator: play, previous key, next key'],
+      ['Space + drag', 'Pan (2D)'], ['Shift + click', 'Add to the selection'], ['Double-click', 'Edit text, paint a picture, or open events']];
+    var t = el('table', { style: 'width:100%;border-collapse:collapse' });
+    rows.forEach(function (r) { t.appendChild(el('tr', {}, el('td', { style: 'padding:3px 8px 3px 0;white-space:nowrap' }, el('kbd', { text: r[0] })), el('td', { text: r[1] }))); });
+    ST.sheet('Creator Studio', el('div', {},
+      el('p', { html: '<b>Make a game in three steps:</b> put things in the scene (＋ Add), give them behaviour in <b>Events</b> (⚡ Quick has ready-made ones), and press <b>▶ Play</b>. Animate anything in the <b>Animator</b>.' }),
+      el('p', { class: 'note', text: 'Games save on this device (Files › creator) by default. The cloud keeps them on all your devices, but it holds only 800 KB, so save big games on the device. File › Export makes a web page anyone can play.' }),
+      t), [{ text: 'OK', cls: 'primary' }]);
+  }
+
+  // ================================================================ start
+  function start() {
+    try { ST.settings = JSON.parse(localStorage.getItem('pc.studio') || '{}') || {}; } catch (e) { ST.settings = {}; }
+    try { localStorage.setItem('pc.mode', 'advanced'); } catch (e) {}
+    wire();
+    var first = ST.TEMPLATES.platformer.make();
+    PC.ready.then(function () {
+      PC.call('settings', { set: { mode: 'advanced' } });
+      var last = null; try { last = JSON.parse(localStorage.getItem('pc.last') || 'null'); } catch (e) {}
+      return PC.call('games', {}).then(function (info) {
+        var newest = (info.games || [])[0];
+        var want = last && (last.where === 'cloud' || (info.games || []).some(function (g) { return g.name === last.name; })) ? last : newest ? { name: newest.name, where: 'device' } : null;
+        if (!want) { ST.load(first, 'device'); ST.dirty = false; ST.pristine = true; ST.showSaved(); setTimeout(ST.newSheet, 300); return; }
+        return PC.call('game_load', { name: want.name, where: want.where }).then(function (r) {
+          if (r.ok) { try { ST.load(r.game, want.where, want.name); return; } catch (e) { r = { error: 'Your last game is damaged: ' + e.message }; } }
+          ST.load(first, 'device'); ST.pristine = true; ST.toast(r.error || 'Could not open your last game.', 4000);
+        });
+      });
+    }).then(function () {}, function (e) {
+      // whatever went wrong, the editor must still come up with a game in it
+      if (!ST.game) { try { ST.load(ST.TEMPLATES.empty2d.make(), 'device'); ST.pristine = true; } catch (x) {} }
+      ST.toast('Start-up problem: ' + (e && e.message || e), 5000);
+    }).then(function () { if (ST.game) { ST.showDock('events'); ST.showPanel('pCenter'); } });
+  }
+  if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', start); else start();
+}());

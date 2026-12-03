@@ -413,12 +413,12 @@ check("the switches survive a restart",
 
 say("\n== the plugins that ship inside ==")
 staged = bundle.stage_bundled()
-check("all five are in the build", len(staged) == len(bundle.BUNDLED) == 5, [os.path.basename(p) for p in staged])
+check("all four are in the build (Creator is built in)", len(staged) == len(bundle.BUNDLED) == 4, [os.path.basename(p) for p in staged])
 
 say("\n== reading a plugin from the phone ==")
-sample = os.path.join(ROOT, "app", "src", "main", "assets", "plugins", "creator")
+sample = os.path.join(ROOT, "app", "src", "main", "assets", "plugins", "cloud")
 found = bundle.inspect_mobile(sample)
-check("a real plugin reads", found["ok"] and found["id"] == "pycmd.creator", found.get("error"))
+check("a real plugin reads", found["ok"] and found["id"] == "pycmd.cloud", found.get("error"))
 check("and one with nothing Android in it is called fine",
       found["likely"] == "fine", found.get("warnings"))
 
@@ -501,6 +501,9 @@ DOES_RATHER_THAN_ANSWERS = {
     # 5.8: the Notes board's writers
     "board.save", "board.create", "board.remove", "board.export_markdown",
     "board.export_png", "board.note", "board.import_text", "board.sync",
+    "creator.save_project", "creator.save_file", "creator.game_save", "creator.game_export",
+    "creator.game_delete", "creator.game_rename", "creator.delete_project", "creator.run",
+    "creator.games", "creator.cloud_usage",
 }
 for name in sorted(host_module.HANDLERS):
     if name in DOES_RATHER_THAN_ANSWERS:
@@ -1547,8 +1550,7 @@ check("a plugin tab no longer uses vh", "height:calc(100vh - 210px)" not in _js5
 check("installed plugins come first", _js55.index("Installed plugins") < _js55.index("(builtin.groups || []).forEach"))
 check("a bundled plugin is compared by its files", "same_as_installed" in open(
     os.path.join(ROOT, "windows", "pycmd_win", "bundle.py"), encoding="utf-8").read())
-_cr55 = json.load(open(os.path.join(ROOT, "app", "src", "main", "assets", "plugins", "creator", "plugin.json"), encoding="utf-8"))
-check("Creator is 3.0", _cr55["version"].startswith("3."), _cr55["version"])
+check("Creator is built in (7.1), not a plugin", not os.path.isdir(os.path.join(ROOT, "app", "src", "main", "assets", "plugins", "creator")))
 
 say("\n== 5.6 ==")
 check("the version is 5.6 or later", host_module.BUILD >= 11)
@@ -1700,8 +1702,8 @@ finally:
     updates._fetch = _saved_fetch
 
 say("\n== 7.0 ==")
-check("the version is 7.0", host_module.VERSION == "7.0" and host_module.BUILD == 19)
-check("what is new is about PyCmd 2", "PyCmd 2" in json.dumps(_feat61.WHATS_NEW))
+check("the version is 7.0 or later", host_module.BUILD >= 19)
+check("what is new names its version", _feat61.WHATS_NEW["version"] == host_module.VERSION)
 check(".pycmd files are PyCmd too", langs.for_path("x.pycmd")["id"] == "pycmd")
 from pycmd_langs import pcmd_engine as _pe70  # noqa: E402
 _spec70 = open(os.path.join(ROOT, "windows", "build", "pycmd.spec"), encoding="utf-8").read()
@@ -1745,6 +1747,22 @@ shutil.rmtree(_pc_dir, ignore_errors=True)
 _screens70 = open(os.path.join(ROOT, "windows", "ui", "screens.js"), encoding="utf-8").read()
 check("Files has a Cloud tab with downloads", "function CloudFiles" in _screens70
       and "Download all" in _screens70)
+
+say("\n== 7.1: Creator built in ==")
+check("the version is 7.1", host_module.VERSION == "7.1" and host_module.BUILD == 20)
+_more71 = open(os.path.join(ROOT, "windows", "ui", "screens-more.js"), encoding="utf-8").read()
+for _name in _features.CREATOR_CALLS:
+    check(f"the Creator page's {_name} call is answered", f"creator.{_name}" in host_module.HANDLERS and f"'creator.{_name}'" in _more71)
+check("Creator is in the rail", "id: 'creator'" in open(os.path.join(ROOT, "windows", "ui", "app.js"), encoding="utf-8").read())
+_ws71 = files.root()
+_g71 = host_module.call(instance, "creator.game_save", {"game": {"format": "pycmd-studio", "name": "T", "mode": "3d", "scenes": [{"id": "s", "objects": []}]}, "name": "T71"})
+check("a Studio game saves into the workspace's creator folder", _g71.get("ok") and os.path.isfile(os.path.join(_ws71, "creator", "T71.pcgame")), _g71)
+check("and is listed", any(r["name"] == "T71" for r in host_module.call(instance, "creator.games", {})["games"]))
+check("the export reads its player from the app", host_module.call(instance, "creator.asset", {"path": "studio/runtime.js"}).get("ok"))
+check("but nothing outside the web folder", not host_module.call(instance, "creator.asset", {"path": "../../python/pycmd_creator.py"}).get("ok"))
+host_module.call(instance, "creator.game_delete", {"name": "T71"})
+for _f71 in ("studio.html", "creator.html", "studio/runtime.js", "studio/editor.js", "studio/player.html", "lib/three.min.js"):
+    check(f"web/{_f71} ships", os.path.isfile(os.path.join(ROOT, "app", "src", "main", "assets", "web", _f71)))
 
 say()
 if FAILURES:

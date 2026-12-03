@@ -205,6 +205,7 @@ const TABS = [
   { id: 'tools', name: 'Tools', key: '⚒' },
   { id: 'snippets', name: 'Snippets', key: '❝' },
   { id: 'notes', name: 'Notes', key: '✐' },
+  { id: 'creator', name: 'Creator', key: '✦' },
   { id: 'ports', name: 'Ports', key: '⇄' },
   { group: 'PyCmd' },
   { id: 'plugins', name: 'Plugins', key: '◈' },

@@ -458,7 +458,7 @@ def selftest() -> int:
             problems.append(f"only {len(toolchains.TOOLCHAINS)} toolchains were packed")
 
         plugins = host_module.call(instance, "plugins")
-        if len(plugins.get("installed", [])) < 5:
+        if len(plugins.get("installed", [])) < 4:
             problems.append(
                 f"only {len(plugins.get('installed', []))} bundled plugins installed")
         if plugins.get("builtin", {}).get("count") != 13:

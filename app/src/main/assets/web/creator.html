@@ -4,6 +4,8 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1">
 <title>Creator</title>
+<script>try{if(localStorage.getItem('pc.mode')==='advanced'&&location.search.indexOf('basic')<0)location.replace('studio.html');}catch(e){}</script>
+<script src="studio/bridge.js"></script>
 <style>
   :root {
     --c-bg: var(--bg, #0b0f0c); --c-fg: var(--fg, #e6ede7); --c-surface: var(--surface, #121915);
@@ -142,9 +144,14 @@
   .item .grow div { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
   .toast { position: fixed; left: 50%; bottom: 24px; transform: translateX(-50%); background: var(--c-high); border: 1px solid var(--c-accent);
            padding: 8px 14px; border-radius: 10px; z-index: 10; max-width: 90%; box-shadow: 0 8px 24px rgba(0, 0, 0, .4); }
+  .modebar { display: flex; align-items: center; gap: 10px; padding: 6px 10px; border-bottom: 1px solid var(--c-line); background: var(--c-surface); }
+  .modebar .seg { display: inline-flex; border: 1px solid var(--c-line); border-radius: 10px; overflow: hidden; }
+  .modebar .seg button { border: 0; border-radius: 0; background: transparent; padding: 5px 12px; }
+  .modebar .seg button.on { background: var(--c-accent); color: var(--c-on); font-weight: 600; }
 </style>
 </head>
 <body>
+<div class="modebar"><b>Creator</b><span class="seg"><button class="on" id="mBasic" title="Code out of blocks">Basic · Blocks</button><button id="mAdv" title="2D and 3D games, scenes, event blocks and an animator">Advanced · Studio</button></span></div>
 <div class="top">
   <div class="langs" id="langs"></div>
   <input class="name" id="name" spellcheck="false" title="Project name - also the file name">
@@ -209,7 +216,7 @@
     t.textContent = text; t.hidden = false; clearTimeout(toastTimer); toastTimer = setTimeout(function () { t.hidden = true; }, 2600);
   }
   function call(name, payload) {
-    return pycmd.call(name, payload || {}).then(function (r) { return r || {}; }, function (e) { return { ok: false, error: String(e && e.message || e) }; });
+    return PC.call(name, payload || {}).then(function (r) { return r || {}; }, function (e) { return { ok: false, error: String(e && e.message || e) }; });
   }
   function meta(id) { return S.langs.filter(function (l) { return l.id === (id || S.lang); })[0] || { name: id || S.lang, extension: '', about: '' }; }
 
@@ -414,13 +421,21 @@
     $('undo').disabled = !S.past.length; $('redo').disabled = !S.future.length;
   }
   function project() { return { name: S.project.name || 'untitled', language: S.lang, blocks: S.project.blocks, file: S.project.file || '' }; }
-  function build() { return call('build', { project: project() }).then(function (r) { S.built = r; drawCode(); return r; }); }
+  // Calls to the PC app are asynchronous, so answers can come back out of order: only the newest build is drawn,
+  // and saves go one at a time (two at once for a new project would each make a project of their own).
+  var buildSeq = 0;
+  function build() { var n = ++buildSeq; return call('build', { project: project() }).then(function (r) { if (n === buildSeq) { S.built = r; drawCode(); } return r; }); }
+  var saving = Promise.resolve();
   function keep() {
     clearTimeout(S.saveTimer);
-    if (!S.project || !count(blocks())) { $('saved').textContent = ''; return Promise.resolve(); }
-    return call('save_project', { id: S.ids[S.lang] || '', project: project() }).then(function (r) {
-      if (r.ok) { S.ids[S.lang] = r.id; $('saved').textContent = 'saved'; } else { $('saved').textContent = 'not saved'; toast(r.error || 'That did not save.'); }
+    if (!S.project || !count(blocks())) { $('saved').textContent = ''; return saving; }
+    var lang = S.lang, proj = project();
+    saving = saving.then(function () {
+      return call('save_project', { id: S.ids[lang] || '', project: proj }).then(function (r) {
+        if (r.ok) { S.ids[lang] = r.id; $('saved').textContent = 'saved'; } else { $('saved').textContent = 'not saved'; toast(r.error || 'That did not save.'); }
+      });
     });
+    return saving;
   }
 
   var KW = {
@@ -611,8 +626,10 @@
       rows.forEach(function (p) {
         b.appendChild(item(p.name, meta(p.language).name + ' · ' + p.blocks + ' blocks · ' + (p.saved ? new Date(p.saved * 1000).toLocaleString() : ''), [
           ['Open', function () { call('open_project', { id: p.id }).then(function (o) { if (o.ok) { load(o.project, p.id); closeSheet(); } else toast(o.error || 'That would not open.'); }); }, 'primary'],
-          ['Delete', function () {
-            if (!confirm('Delete "' + p.name + '"? This cannot be undone.')) return;
+          ['Delete', function (e) {
+            // confirm() is not shown by every WebView, so the button asks itself: press twice
+            var button = e.currentTarget;
+            if (!button.dataset.sure) { button.dataset.sure = '1'; button.textContent = 'Delete? Press again'; button.classList.add('primary'); setTimeout(function () { if (button.isConnected) { delete button.dataset.sure; button.textContent = 'Delete'; button.classList.remove('primary'); } }, 3000); return; }
             call('delete_project', { id: p.id }).then(function () { if (S.ids[p.language] === p.id) S.ids[p.language] = ''; projects(); });
           }]
         ]));
@@ -655,7 +672,7 @@
     ok.onclick = function () {
       S.project.name = name.value.trim() || 'untitled'; $('name').value = S.project.name; S.folder = folder.value.trim();
       call('save_file', { project: project(), name: S.project.name, folder: S.folder }).then(function (r) {
-        if (r.ok) { S.project.file = r.path; closeSheet(); toast('Saved ' + r.path); keep(); } else toast(r.error || 'That did not save.');
+        if (r.ok) { S.project.file = r.path; closeSheet(); toast('Saved ' + r.path); keep(); if (r.open) PC.open(r.full || r.path); } else toast(r.error || 'That did not save.');
       });
     };
     b.appendChild(el('div', 'muted', 'A real ' + meta().extension + ' file in your workspace - the editor opens it and the console runs it.'));
@@ -723,6 +740,16 @@
     else if (e.key === 'Tab' && S.sel) { e.preventDefault(); if (e.shiftKey) outdent(); else indent(); }
     else if (e.key === '/') { e.preventDefault(); $('search').focus(); }
   });
+
+  // ---------------------------------------------------------------- modes
+  $('mAdv').onclick = function () {
+    // leaving the page cuts off a call still on its way (the PC app's calls are asynchronous): wait for the save, but not for long
+    try { localStorage.setItem('pc.mode', 'advanced'); } catch (e) {}
+    var gone = false, go = function () { if (!gone) { gone = true; location.href = 'studio.html'; } };
+    setTimeout(go, 2500);
+    keep().then(function () { return call('settings', { set: { mode: 'advanced' } }); }).then(go, go);
+  };
+  $('mBasic').onclick = function () {};
 
   // ---------------------------------------------------------------- start
   call('languages').then(function (r) {

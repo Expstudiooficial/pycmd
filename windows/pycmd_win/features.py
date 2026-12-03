@@ -347,26 +347,23 @@ def _h_look_set(host, payload):
 
 
 WHATS_NEW = {
-    "version": "7.0",
-    "title": "PyCmd for Windows 7.0",
+    "version": "7.1",
+    "title": "PyCmd for Windows 7.1",
     "items": [
-        ["PyCmd 2: a new engine",
-         "PyCmd now runs on its own engine, written in Kotlin and shipped inside the app with "
-         "the small Java it needs - nothing to install. Loops and function calls are about "
-         "twice as fast as before. Honestly: still not C++ or Rust speed."],
-        ["A bigger language",
-         "Traits (trait and impl), enums that carry data, operator methods (plus, times, "
-         "compare, show, [] and more), 19 libraries, and .pycmd files as well as .pcmd. Numbers "
-         "never overflow, and a program still cannot reach the rest of your PC."],
-        ["Packages",
-         "pcmd search, pcmd add vec, then use vec: 34 packages to start with - vectors, "
-         "fractions, graphs, a markdown renderer, quizzes and more. Every download is checked."],
-        ["Learn and Creator",
-         "Learn > PyCmd has new units on traits, enums with data, operators, packages and "
-         "bigger projects. Creator has 73 PyCmd blocks."],
-        ["Cloud in Files, and the Notes board",
-         "Files has a Cloud tab: open, download and delete what you saved, or download it all. "
-         "On the Notes board, to-do items can be deleted and the handles are easier to hit."],
+        ["Creator is built in",
+         "Creator has its own tab now instead of being a plugin. Your block projects moved over by themselves."],
+        ["Advanced mode: make games",
+         "2D and 3D games with scenes, objects, pictures and sounds, layers, folders, a pixel "
+         "painter, smart guides and Play. Nine templates to start from."],
+        ["Events and behaviours",
+         "Scratch-style scripts for every object, with 90 blocks and safe expressions, ready-made "
+         "behaviours, and players, walls, gravity and bullets without code."],
+        ["The Animator",
+         "Animate many objects at once on one timeline: key everything selected, or record while "
+         "you move things. Easing, loops, onion skin, copy and paste keys."],
+        ["Save where you like",
+         "Games save in your workspace (Files > creator) by default, or in your cloud with a warning "
+         "first, since it holds only 800 KB. Export a game as one web page."],
     ],
 }
 
@@ -454,6 +451,57 @@ def _board(call):
         return json.loads(pycmd_board.api(call, json.dumps(payload or {}), files.root()))
     handler.__doc__ = f"Notes board: {call.replace('_', ' ')}."
     return handler
+
+
+def _creator(call):
+    """One Creator call on the shared engine (pycmd_creator), in the workspace."""
+    def handler(host, payload):
+        import pycmd_creator
+        from . import files
+
+        payload = payload if isinstance(payload, dict) else {}
+        wants_cloud = call == "cloud_usage" or bool(payload.get("cloud")) or payload.get("where") == "cloud"
+        if wants_cloud:
+            # the account (cloud storage) lives with PyCmd Learn. Only a cloud call needs it: saving on this
+            # PC must keep working if the account side cannot start.
+            try:
+                from . import learn
+
+                learn._engine()
+            except Exception as error:  # noqa: BLE001
+                if call in ("game_save", "game_load", "game_delete", "cloud_usage"):
+                    return {"ok": False, "error": f"Cloud storage is not available: {error}"}
+        return json.loads(pycmd_creator.api(call, json.dumps(payload), files.root()))
+    handler.__doc__ = f"Creator: {call.replace('_', ' ')}."
+    return handler
+
+
+CREATOR_CALLS = ("languages", "catalogue", "build", "projects", "open_project", "save_project",
+                 "delete_project", "save_file", "starter", "run", "from_code", "workspace_files",
+                 "settings", "games", "game_load", "game_save", "game_delete", "game_rename",
+                 "game_export", "cloud_usage")
+
+
+def _h_creator_asset(host, payload):
+    """A file shipped with the web pages, as text - for a game exported as one .html."""
+    from .app import build_roots
+
+    web = os.path.realpath(build_roots()["web"])
+    wanted = str((payload or {}).get("path") or "")
+    # Windows reads "..\\", "C:x" and "\\\\host\\share" as paths too: anything with a drive, a root, a colon or a ".." is out
+    if (not wanted or os.path.isabs(wanted) or os.path.splitdrive(wanted)[0] or wanted[0] in "/\\"
+            or ":" in wanted or any(part == ".." for part in wanted.replace("\\", "/").split("/"))):
+        return {"ok": False, "error": "no such file"}
+    path = os.path.realpath(os.path.join(web, *wanted.replace("\\", "/").split("/")))
+    if not os.path.normcase(path).startswith(os.path.normcase(web).rstrip(os.sep) + os.sep) or not os.path.isfile(path):
+        return {"ok": False, "error": "no such file"}
+    if os.path.getsize(path) > 16 * 1024 * 1024:
+        return {"ok": False, "error": "that file is too big"}
+    try:
+        with open(path, "r", encoding="utf-8") as handle:
+            return {"ok": True, "text": handle.read()}
+    except (OSError, UnicodeDecodeError):
+        return {"ok": False, "error": "that is not a text file"}
 
 
 BOARD_CALLS = ("listing", "load", "save", "create", "remove", "images", "image",
@@ -1331,6 +1379,8 @@ HANDLERS = {
     "notes.save": _h_notes_save,
     "notes.moved": _h_notes_moved,
     **{f"board.{name}": _board(name) for name in BOARD_CALLS},
+    **{f"creator.{name}": _creator(name) for name in CREATOR_CALLS},
+    "creator.asset": _h_creator_asset,
     "snippets": _h_snippets,
     "snippet.save": _h_snippet_save,
     "snippet.remove": _h_snippet_remove,

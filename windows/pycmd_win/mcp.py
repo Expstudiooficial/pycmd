@@ -183,7 +183,7 @@ def _ui_tools(registry, host):
     add("ui_tabs", "Every tab in the window (Console, Editor, Learn, Toolchains... and "
         "plugin tabs) with its id, and which one is open.", read_only=True)
     add("ui_navigate", "Opens a tab, like clicking it in the left rail.",
-        {"tab": "a tab id from ui_tabs, e.g. 'learn', 'toolchains', 'panel:pycmd.creator'"})
+        {"tab": "a tab id from ui_tabs, e.g. 'learn', 'toolchains', 'creator'"})
     add("ui_read", "What is on screen now: the tab, its text, any open dialog, and every "
         "button, field and link numbered for ui_click and ui_type.", read_only=True)
     add("ui_click", "Clicks a button, link, tab, switch or card - by its number from ui_read, "

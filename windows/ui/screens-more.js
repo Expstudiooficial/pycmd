@@ -661,7 +661,54 @@ async function newProjectSheet() {
   setTimeout(() => name.select(), 30);
 }
 
+/* 7.1: Creator is built in - Basic (code out of blocks, web/creator.html) and
+   Advanced (2D and 3D games with events and an animator, web/studio.html), the
+   same pages as the phone. They talk to the app through PyCreator.call -> the
+   creator.* calls, spelled out here so a test can check each is answered. */
+const CREATOR_CALLS = {
+  languages: (p) => PyCmd.call('creator.languages', p), catalogue: (p) => PyCmd.call('creator.catalogue', p),
+  build: (p) => PyCmd.call('creator.build', p), projects: (p) => PyCmd.call('creator.projects', p),
+  open_project: (p) => PyCmd.call('creator.open_project', p), save_project: (p) => PyCmd.call('creator.save_project', p),
+  delete_project: (p) => PyCmd.call('creator.delete_project', p), save_file: (p) => PyCmd.call('creator.save_file', p),
+  starter: (p) => PyCmd.call('creator.starter', p), run: (p) => PyCmd.call('creator.run', p),
+  from_code: (p) => PyCmd.call('creator.from_code', p), workspace_files: (p) => PyCmd.call('creator.workspace_files', p),
+  settings: (p) => PyCmd.call('creator.settings', p), games: (p) => PyCmd.call('creator.games', p),
+  game_load: (p) => PyCmd.call('creator.game_load', p), game_save: (p) => PyCmd.call('creator.game_save', p),
+  game_delete: (p) => PyCmd.call('creator.game_delete', p), game_rename: (p) => PyCmd.call('creator.game_rename', p),
+  game_export: (p) => PyCmd.call('creator.game_export', p), cloud_usage: (p) => PyCmd.call('creator.cloud_usage', p),
+};
+
+async function Creator(screen) {
+  screen.classList.add('panel-screen', 'flush');
+  const holder = el('div', { class: 'panel-holder' });
+  const frame = el('iframe', { src: '/web/creator.html', title: 'Creator', allow: 'fullscreen',
+    style: 'width:100%;height:100%;border:0;background:var(--bg)' });
+  // The pages must find PyCreator when their scripts start, and switching Basic <-> Advanced loads another page
+  // into the same frame - a new window each time. 'load' comes after the scripts (and three.js) have run, which
+  // can be later than the page waits for, so the window is also checked every few milliseconds while the screen
+  // is open, and given the bridge as soon as it has none.
+  const wire = () => {
+    let view = null;
+    try { view = frame.contentWindow; } catch (error) { return; }
+    if (!view || view.PyCreator) return;
+    try {
+      view.PyCreator = {
+        call: (name, payload) => (CREATOR_CALLS[name] || (() => Promise.resolve({ ok: false, error: 'no Creator call ' + name })))(payload || {}),
+        asset: (path) => PyCmd.call('creator.asset', { path }).then((r) => { if (!r.ok) throw new Error(r.error || path); return r.text; }),
+        open: (path) => openInEditor(path, /^([A-Za-z]:|[\\/])/.test(path)),
+      };
+    } catch (error) { return; }
+    if (window.lookFrame) window.lookFrame(frame);
+  };
+  frame.addEventListener('load', () => { wire(); if (window.lookFrame) window.lookFrame(frame); });
+  const timer = setInterval(() => { if (!frame.isConnected) clearInterval(timer); else wire(); }, 25);
+  holder.appendChild(frame);
+  screen.appendChild(holder);
+  wire();
+}
+
 Object.assign(window.Screens, {
+  creator: Creator,
   learn: Learn, search: Search, git: Git, tasks: Tasks, tools: Tools, ports: Ports,
   snippets: Snippets, notes: Notes, settings: Settings,
 });
