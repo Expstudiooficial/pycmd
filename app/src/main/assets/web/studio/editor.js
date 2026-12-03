@@ -589,7 +589,7 @@
     if (document.activeElement && document.activeElement.blur) document.activeElement.blur();   // typing must not go into a field behind the game
     document.body.appendChild(win); ST.playing = true;
     if (ST.consoleClear) ST.consoleClear();
-    setTimeout(function () { if (!over && !ready && ST.playing && !inline) { line('(playing in the page - this WebView keeps frames apart)', 'info'); runInline(); } }, PC.host() === 'android' ? 1500 : 2500);
+    setTimeout(function () { if (!over && !ready && ST.playing && !inline) { line('(playing in the page - this WebView keeps frames apart)', 'info'); runInline(); } }, PC.host() === 'android' ? 0 : 2500);
   };
 
   // ================================================================ top bar
@@ -1214,7 +1214,11 @@
 
   // ================================================================ panels (phones) and the dock
   ST.showPanel = function (id, dock) {
-    ['pLeft', 'pCenter', 'pRight', 'pDock'].forEach(function (p) { $(p).classList.toggle('show', p === id); });
+    // On a phone the Animator shares the screen with the scene, so things can be picked and moved.
+    var withScene = id === 'pDock' && (dock || ST.dockTab) === 'anim';
+    ['pLeft', 'pCenter', 'pRight', 'pDock'].forEach(function (p) { $(p).classList.toggle('show', p === id || (withScene && p === 'pCenter')); });
+    document.getElementById('work').classList.toggle('split', withScene);
+    if (withScene) setTimeout(function () { ST.redraw(); }, 30);
     Array.prototype.forEach.call($('mtabs').children, function (b) { b.classList.toggle('on', b.dataset.p === id && (!dock || b.dataset.d === dock)); });
     if (id === 'pCenter') setTimeout(function () { ST.redraw(); }, 30);
   };
