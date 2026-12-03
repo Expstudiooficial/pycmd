@@ -41,6 +41,16 @@ object ReleaseNotes {
 
     val ALL: List<ReleaseNote> = listOf(
         ReleaseNote(
+            versionCode = 42,
+            versionName = "4.1.1",
+            headline = "Creator: Play works on phones, and the Animator shows the scene.",
+            added = listOf(),
+            fixed = listOf(
+                "Creator Studio: Play did nothing on Android - the game now runs.",
+                "The Animate tab on a phone now shows the scene above the timeline, so objects can be picked and moved.",
+            ),
+        ),
+        ReleaseNote(
             versionCode = 41,
             versionName = "4.1.0",
             headline = "Creator is built in, with a new Advanced mode: make 2D and 3D games and animate them.",

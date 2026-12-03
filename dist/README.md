@@ -1,17 +1,22 @@
 # Prebuilt APK
 
-`PyCmd-4.1.0.apk` — ready to install, nothing else needed.
+`PyCmd-4.1.1.apk` — ready to install, nothing else needed.
 
 | | |
 |---|---|
 | Package | `com.expstudio.pycmd.debug` |
-| Version | 4.1.0 |
+| Version | 4.1.1 |
 | Size | 27 MB |
 | Signed with | the key in [`keystore/`](../keystore/), committed so updates can install over it |
 | Works on | Android 7.0 (API 24) and newer, **arm64-v8a and x86_64** — every phone since about 2016, and emulators |
 | SHA-256 | see [SHA256SUMS.txt](SHA256SUMS.txt) |
 
 The universal APK, as in 2.7.0: one file for a phone and for an emulator.
+
+## What is new in 4.1.1
+
+- **Fixed:** Play in Creator Studio did nothing on Android - games run now.
+- **Fixed:** on a phone, Animate shows the scene above the timeline, so you can pick and move objects.
 
 ## What is new in 4.1.0
 
