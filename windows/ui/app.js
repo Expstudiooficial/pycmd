@@ -199,7 +199,6 @@ const TABS = [
   { id: 'languages', name: 'Languages', key: '℘' },
   { id: 'android', name: 'Android Lab', key: '▲' },
   { id: 'servers', name: 'Servers', key: '≡' },
-  { id: 'pages', name: 'Pages', key: '▦' },
   { id: 'packages', name: 'Packages', key: '◎' },
   { group: 'Tools' },
   { id: 'tools', name: 'Tools', key: '⚒' },

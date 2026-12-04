@@ -71,7 +71,7 @@ are the HUD.
 Games are saved **on this device** by default, in the `creator` folder of your workspace
 (the Files tab shows them as `.pcgame`). **Save as…** can put a game in your **cloud** so it
 opens on your other devices - Creator shows how much room it takes first, because cloud storage
-holds only 800 KB for everything and pictures and sounds fill it quickly.
+holds only 450 KB for everything and pictures and sounds fill it quickly.
 
 **File › Export as a web page** writes `creator/<name>.html`: the game and its player in one
 file that runs in any browser.

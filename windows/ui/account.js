@@ -302,7 +302,7 @@ function accountSheet(draw, onChange) {
 }
 
 // ---------------------------------------------------------------------------
-// Cloud storage: 800 KB of files on pycmd.pages.dev, for every account
+// Cloud storage: 450 KB of files on pycmd.pages.dev, for every account
 // ---------------------------------------------------------------------------
 
 async function cloudSheet() {

@@ -356,7 +356,7 @@
   ST.saveAs = function () {
     var game = ST.game;
     PC.call('games', { cloud: true }).then(function (info) {
-      var cloud = info.cloud || {}, limit = info.cloud_limit || 819200, kb = ST.sizeKB(ST.cleanGame());
+      var cloud = info.cloud || {}, limit = info.cloud_limit || 460800, kb = ST.sizeKB(ST.cleanGame());
       var name = el('input', { value: $('gname').value || ST.game.name || 'My game', style: 'width:100%' });
       var where = ST.fileName ? ST.where : (info.save_to || ST.where || 'device');   // a game never saved yet goes where the person last chose
       if (where === 'cloud' && !cloud.signed_in) where = 'device';
@@ -364,7 +364,7 @@
         el('div', { class: 'big', text: '📱' }), el('b', { text: 'On this device' }), el('small', { text: 'Files › creator - as big as you like. Recommended.' }));
       var cl = el('button', { class: 'card', onclick: function () { if (cloud.signed_in) pick('cloud'); else ST.toast('Sign in to your PyCmd account first (Learn › Account).', 4000); } },
         el('div', { class: 'big', text: '☁️' }), el('b', { text: 'In your cloud' }),
-        el('small', { text: cloud.signed_in ? 'Opens on your other devices. Only 800 KB for everything.' : 'Sign in to your PyCmd account to use it.' }));
+        el('small', { text: cloud.signed_in ? 'Opens on your other devices. Only 450 KB for everything.' : 'Sign in to your PyCmd account to use it.' }));
       var warn = el('div', {}), fits = true;
       function pick(w) { where = w; show(); }
       function show() {
@@ -375,12 +375,13 @@
         var clash = clean !== ST.fileName || ST.where !== w ? mine.filter(function (x) { return x.name === clean; })[0] : null;
         if (w === 'cloud') {
           var used = cloud.used || 0, after = used - (clash ? clash.bytes : 0) + kb * 1024;
-          var pct = Math.min(100, Math.round(after / limit * 100)); fits = after <= limit;
+          var pct = Math.min(100, Math.round(after / limit * 100)); fits = after <= limit && kb <= 100;
+          if (kb > 100) warn.appendChild(el('p', { class: 'warn', text: '⚠ One cloud file can be at most 100 KB and this game is ' + kb + ' KB. Save it on the device.' }));
           var other = (cloud.games || []).filter(function (x) { return x.name !== clean; });
-          warn.appendChild(el('p', { class: 'warn', text: '⚠ Cloud storage is small: 800 KB for all your files. This game is ' + kb + ' KB' +
+          warn.appendChild(el('p', { class: 'warn', text: '⚠ Cloud storage is small: 450 KB for all your files. This game is ' + kb + ' KB' +
             (kb > 120 ? ' - pictures and sounds make games big, so it fills up fast.' : '.') }));
           warn.appendChild(el('div', { class: 'gauge' + (fits ? '' : ' full') }, el('i', { style: 'width:' + pct + '%' })));
-          warn.appendChild(el('p', { class: 'note', text: fits ? 'After saving: ' + Math.round(after / 1024) + ' KB of 800 KB used (' + pct + '%).' : 'It does not fit - ' + Math.round(after / 1024) + ' KB of 800 KB. Save it on the device instead.' }));
+          warn.appendChild(el('p', { class: 'note', text: fits ? 'After saving: ' + Math.round(after / 1024) + ' KB of 450 KB used (' + pct + '%).' : 'It does not fit - ' + Math.round(after / 1024) + ' KB of 450 KB. Save it on the device instead.' }));
           if (other.length) warn.appendChild(el('p', { class: 'note', text: 'Your other cloud games: ' + other.map(function (x) { return x.name + ' (' + Math.ceil(x.bytes / 1024) + ' KB)'; }).join(', ') }));
         } else {
           fits = true;
@@ -476,7 +477,7 @@
       });
       body.appendChild(list);
       var c = info.cloud || {};
-      if (c.signed_in) body.appendChild(el('p', { class: 'note', text: '☁ Cloud: ' + Math.round((c.used || 0) / 1024) + ' KB of 800 KB used.' }));
+      if (c.signed_in) body.appendChild(el('p', { class: 'note', text: '☁ Cloud: ' + Math.round((c.used || 0) / 1024) + ' KB of 450 KB used.' }));
       var s = ST.sheet('Open a game', body, [{ text: 'Close' }]);
     });
   };
@@ -538,7 +539,13 @@
     var win = el('div', { class: 'playwin' },
       el('div', { class: 'pbar' }, el('b', { text: '▶ ' + (g.name || 'Game') }), el('span', { class: 'grow' }),
         el('button', { text: '↻ Restart', onclick: function () { send(); } }),
-        el('button', { text: '⛶', title: 'Full screen', onclick: function () { if (win.requestFullscreen) win.requestFullscreen().catch(function () {}); } }),
+        el('button', { text: '⛶', title: 'Full screen', onclick: function () {
+          // The app's WebView has no real full screen; the game takes the whole page instead.
+          win.classList.toggle('full');
+          if (win.classList.contains('full') && win.requestFullscreen && PC.host() !== 'android') win.requestFullscreen().catch(function () {});
+          else if (document.fullscreenElement) document.exitFullscreen().catch(function () {});
+          setTimeout(function () { window.dispatchEvent(new Event('resize')); }, 60);
+        } }),
         el('button', { class: 'primary', text: '■ Stop', onclick: stop })), frame, log);
     var ready = false, inline = null, over = false;
     function send() {
@@ -560,8 +567,9 @@
       holder.appendChild(c); box.appendChild(holder);
       if (frame.parentNode) frame.replaceWith(box); else win.querySelector('.inline-box').replaceWith(box);
       box.className = 'inline-box';
-      var sc = Math.min(innerWidth / g.width, (innerHeight - 80) / g.height);
-      holder.style.width = Math.floor(g.width * sc) + 'px'; holder.style.height = Math.floor(g.height * sc) + 'px';
+      var fitIt = function () { var r = box.getBoundingClientRect(), sc = Math.min((r.width || innerWidth) / g.width, (r.height || innerHeight - 80) / g.height);
+        holder.style.width = Math.floor(g.width * sc) + 'px'; holder.style.height = Math.floor(g.height * sc) + 'px'; };
+      fitIt(); window.addEventListener('resize', fitIt);
       try { inline = new S.Game(c, ST.copy(g), { onLog: line }).start(scene); c.focus(); }
       catch (err) { inline = null; line(String(err && err.message || err), 'error'); }
     }

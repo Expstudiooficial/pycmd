@@ -53,7 +53,7 @@ GROUPS = {
     "toolchain": "compilers and interpreters",
     "whatsnew": "release notes",
     "env": "environment variables for programs PyCmd runs",
-    "cloud": "your 800 KB of PyCmd cloud storage (needs a signed-in account)",
+    "cloud": "your 450 KB of PyCmd cloud storage (needs a signed-in account)",
 }
 SKIP = {"drain", "hello", "pick.file", "mcp.ui.result"}
 READ_WORDS = {"read", "plan", "log", "info", "inspect", "settings", "guide", "panel", "course",

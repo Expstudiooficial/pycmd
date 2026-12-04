@@ -690,17 +690,25 @@ loop, and both the picker and the line beside "Your script" always say where
 the next block will land.
 
 Switching language does not throw anything away: Creator keeps one script per
-language, so the chooser moves between five drafts.
+language, so the chooser moves between ten drafts. Each has an **Example** you
+can load and press Run on.
 
-Three hundred and sixty-three blocks, in five languages:
+Nine hundred and four blocks, in ten languages. The six marked *runs here*
+have an engine in the app, so a program built out of blocks can be saved and
+then run on the phone:
 
-| Language | Blocks | Some of what is in there |
-|---|---|---|
-| Python | 154 | print, input, loops, functions, files, JSON, requests, Flask, classes |
-| JavaScript | 98 | the page, events, fetch, arrays, objects, timers |
-| HTML | 49 | the whole document, forms, tables, media |
-| CSS | 42 | rules, flexbox, grid, colours, transitions, media queries |
-| Markdown | 20 | headings, lists, tables, code fences |
+| Language | Blocks | | Some of what is in there |
+|---|---|---|---|
+| Python | 202 | runs here | print, input, loops, sets, comprehensions, dates, files, JSON, Flask, classes |
+| Go | 108 | runs here | slices, maps, structs, errors, goroutines and channels |
+| Rust | 102 | runs here | Vec, HashMap, Option, Result, structs, enums, iterators |
+| C | 100 | runs here | arrays, grids, structs, pointers, malloc, string.h, math.h |
+| JavaScript | 138 | runs here | the page, events, fetch, promises, classes, storage, timers |
+| Shell | 67 | runs here | POSIX sh, which is what Android gives you |
+| HTML | 70 | | the whole document, forms, tables, media |
+| CSS | 68 | | rules, flex, grid, custom properties, animation, screen sizes |
+| Markdown | 29 | | headings, lists, tables, checklists, footnotes |
+| JSON | 20 | | objects, lists, and the commas put in for you |
 
 **See the code** shows the whole file, before anything is saved. **Save as a
 file** asks for a name and a folder and writes a real file into the
@@ -778,6 +786,139 @@ that already runs, with what it needs already inside it.
 | Creator's **Save** | the folder you pick | like any file you wrote |
 
 ---
+
+## 11g. PyCmdTeach — learn the language you are writing in
+
+**More → PyCmdTeach.** 28 courses, 50,466 lessons, free, and all of it on the
+device — there is nothing to download, and an account is optional.
+
+Start with Python if you are not sure. Tap it, then **Start**. The course is
+eleven units from `print` to decorators and generators, and each lesson is one
+idea in one of seven shapes:
+
+| | |
+|---|---|
+| **Read it** | a paragraph, the code, and what it prints |
+| **What does it print?** | four answers, three of them from elsewhere in the same course |
+| **Fill the gap** | one word blanked out of the snippet |
+| **Put it in order** | the lines, shuffled; tap them top-first |
+| **Which one prints it?** | four snippets; one gives the output |
+| **Spot the mistake** | one line is broken; find it |
+| **Write it yourself** | an empty box |
+
+That last one is the one worth trying. In Python, C, Rust and Go, **it runs
+what you type** — in the same interpreters the Console tab uses — and marks it
+on what came out. So for "write Python that prints `5`", all of these pass:
+
+```python
+print(5)
+```
+
+```python
+n = 2 + 3
+print(n)
+```
+
+```python
+print(len("abcde"))
+```
+
+Get it wrong and it shows you what your program actually printed next to what
+it should have, which is the part that teaches you something. If your code
+raises, it shows the exception. **Show me** reveals one answer if you are
+stuck, and **Skip for now** moves on without marking it.
+
+For the languages a phone cannot execute — Java, Kotlin, Swift, C++, Ruby,
+PHP, Lua, TypeScript, SQL, and the file formats — your answer is compared with
+the lesson's, ignoring whitespace, and the lesson says so rather than
+pretending to have run anything.
+
+Every lesson has an **Editor** button. It writes the snippet into
+`workspace/teach/` and opens it, so you can change it and run it properly. A
+course inside a code editor that you cannot leave would be a strange thing to
+build.
+
+Every course has about 1,800 lessons. After the hand-written units come
+**practice rounds**: every kind of exercise again with new code each round,
+in a section of their own with a **Practise** button. Units fold; the one with
+your next lesson starts open. For the file formats, practice asks a question
+about a document - which value a key holds, how many rows a CSV has, whether
+a file would load - and **Read it** shows the question with its answer.
+
+Progress, XP and a day streak are kept on the device. **Reset** on a course
+forgets just that one.
+
+**An account is optional.** The card at the top of the tab signs you in (or
+**Create account**: a username that is free, and a password of at least 8
+characters), and from then on your progress follows you between this phone
+and PyCmd for Windows. Lessons finished on either stay finished; the streak
+comes from whichever saw the later day. Your password never leaves the phone:
+PyCmd sends pycmd.pages.dev a key made from it with PBKDF2 (600,000 rounds),
+and the website stretches that again before keeping it. **Account** signs you
+out, changes the password (your other devices sign in again), or deletes the
+account and its saved progress - the lessons on the phone stay.
+
+**Cloud files** on the account card is 800 KB of storage on pycmd.pages.dev
+for small code, notes and configs, on every device you sign in on.
+
+**More → MCP** lets an AI app on your computer (Claude Code, Antigravity,
+Cursor, VS Code, Gemini, Codex...) use PyCmd on this phone: files, Python,
+PyCmdTeach, cloud storage, and the screen itself - tabs, the console, the
+editor, screenshots. Switch it on, turn on **Allow Wi-Fi** if the computer is
+not the phone, and copy the set-up for your app. Every request needs the
+token; **Read-only** lets an agent look without changing anything.
+
+**Export** saves your progress as a `.json` file anywhere the system picker
+can reach; **Import** loads one, added to what you have or replacing it. The
+same file works in PyCmd for Windows.
+
+The top of the tab has three things worth knowing about. **Continue** opens
+the lesson you were last in. **Today** is a daily goal - press - or + to set
+it - with a bar that fills as you finish lessons. And every answer you get
+wrong is kept: when there are any, **Review** takes you back through them, and
+each one leaves the list when you get it right. The search box finds a lesson
+in any course by its title or its code.
+
+Try these, in this order, for a sense of what is in it:
+
+1. **Python → Basics → print** — the first lesson, all five shapes of it.
+2. **Python → Collections → A list comprehension** — then write your own.
+3. **Rust → Ownership → Borrowing** — a real Rust program, run on the phone.
+4. **Regular expressions → In Python → sub** — the course that is not a
+   language.
+5. **YAML → The parts that bite → The Norway problem** — the kind of thing
+   nobody tells you until it costs you an afternoon.
+
+## 11h. Appearance — themes, including the Halloween one
+
+**More → Appearance.** Six themes. Tap one; the whole app changes while you
+are looking at it — the chrome, the console, the editor, and every plugin
+panel, because all four read the same palette.
+
+- **Classic Green** is the default and the one everything goes back to.
+- **Halloween 2026** is pumpkin and purple, and puts a pumpkin in the title
+  bar. Switch it on and off whenever you like; the app does not read the
+  calendar and redecorate itself.
+- **Terminal Green** is green all the way down.
+- **Amber CRT** is monochrome amber.
+- **Paper** is the light one. Worth having outdoors, where a dark terminal is
+  a mirror.
+- **Slate** is quiet greys for a long evening.
+
+Then press **Copy** on any of them. That makes an editable version, switches to
+it, and **Colours** opens all twenty of its colours with a hex field and a
+swatch each — accent first, because that is the one everybody changes. Type
+`#ff00ff` into Accent and watch the buttons, the switches, the caret in the
+editor and the sliders in every plugin panel follow. Anything that does not
+parse is ignored, so the app never half-applies a colour you are still typing.
+
+Below the themes: **Corners** from square to very round, **Code text size**
+for the console and editor, and **Short animations**, which turns off the
+transitions in panels. That last one is worth having on an emulator or a phone
+of a certain age.
+
+**Reset** puts it back to Classic Green, 14 dp corners and 100% text, and
+leaves your saved themes alone.
 
 ## 12. Updating without losing anything
 

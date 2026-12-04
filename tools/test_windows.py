@@ -1749,7 +1749,7 @@ check("Files has a Cloud tab with downloads", "function CloudFiles" in _screens7
       and "Download all" in _screens70)
 
 say("\n== 7.1: Creator built in ==")
-check("the version is 7.1", host_module.VERSION == "7.1" and host_module.BUILD == 20)
+check("the version is 7.1 or later", host_module.BUILD >= 20)
 _more71 = open(os.path.join(ROOT, "windows", "ui", "screens-more.js"), encoding="utf-8").read()
 for _name in _features.CREATOR_CALLS:
     check(f"the Creator page's {_name} call is answered", f"creator.{_name}" in host_module.HANDLERS and f"'creator.{_name}'" in _more71)

@@ -175,10 +175,10 @@ def _h_progress_import(host, payload):
     return learn.account("import", text, mode)
 
 
-# -- 5.0: cloud storage, 800 KB per account --------------------------------
+# -- 5.0: cloud storage, 450 KB per account --------------------------------
 
 def _h_cloud_files(host, payload):
-    """Lists the files in your 800 KB of PyCmd cloud storage, with space used."""
+    """Lists the files in your 450 KB of PyCmd cloud storage, with space used."""
     return learn.account("cloud_files")
 
 
@@ -347,23 +347,12 @@ def _h_look_set(host, payload):
 
 
 WHATS_NEW = {
-    "version": "7.1",
-    "title": "PyCmd for Windows 7.1",
+    "version": "7.2",
+    "title": "PyCmd for Windows 7.2",
     "items": [
-        ["Creator is built in",
-         "Creator has its own tab now instead of being a plugin. Your block projects moved over by themselves."],
-        ["Advanced mode: make games",
-         "2D and 3D games with scenes, objects, pictures and sounds, layers, folders, a pixel "
-         "painter, smart guides and Play. Nine templates to start from."],
-        ["Events and behaviours",
-         "Scratch-style scripts for every object, with 90 blocks and safe expressions, ready-made "
-         "behaviours, and players, walls, gravity and bullets without code."],
-        ["The Animator",
-         "Animate many objects at once on one timeline: key everything selected, or record while "
-         "you move things. Easing, loops, onion skin, copy and paste keys."],
-        ["Save where you like",
-         "Games save in your workspace (Files > creator) by default, or in your cloud with a warning "
-         "first, since it holds only 800 KB. Export a game as one web page."],
+        ["Pages is inside Servers", "Servers and Pages (websites) are one place now - switch at the top."],
+        ["More Creator blocks", "17 new Advanced blocks and 15 new Basic Python blocks, and full screen works in Play."],
+        ["Cloud", "450 KB per account; one file can be at most 100 KB."],
     ],
 }
 

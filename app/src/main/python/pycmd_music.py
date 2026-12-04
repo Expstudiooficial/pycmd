@@ -843,3 +843,96 @@ def tidy() -> dict:
             ]
         _write(data)
     return {"ok": True, "dropped": dropped, "orphans": orphans, "freed": freed}
+
+
+# ---------------------------------------------------------------------------
+# 4.2: free music - full songs, legally free (Creative Commons or public domain),
+# from the Internet Archive's open audio collection. No key, no 30-second clips.
+# ---------------------------------------------------------------------------
+
+_IA = "https://archive.org"
+FREE_MAX_BYTES = 40 * 1024 * 1024
+
+
+def _ia_json(url: str) -> dict:
+    import json as _json
+    import urllib.request
+
+    request = urllib.request.Request(url, headers={"User-Agent": "PyCmd-music"})
+    with urllib.request.urlopen(request, timeout=20) as handle:
+        return _json.loads(handle.read().decode("utf-8", "replace"))
+
+
+def free_search(query: str = "", page: int = 1) -> dict:
+    """Free, full-length songs matching `query` (empty: the most downloaded)."""
+    import urllib.parse
+
+    words = " ".join(str(query or "").split())[:80]
+    q = ("mediatype:audio AND collection:opensource_audio AND "
+         "(licenseurl:*creativecommons* OR licenseurl:*publicdomain*)")
+    if words:
+        q += " AND (" + words.replace('"', "") + ")"
+    params = [("q", q), ("rows", "30"), ("page", str(max(1, int(page or 1)))), ("output", "json"),
+              ("sort[]", "downloads desc")]
+    params += [("fl[]", f) for f in ("identifier", "title", "creator", "licenseurl", "downloads")]
+    try:
+        data = _ia_json(_IA + "/advancedsearch.php?" + urllib.parse.urlencode(params))
+    except Exception as error:  # noqa: BLE001 - offline
+        return {"ok": False, "error": f"Could not reach the free music library: {error}"}
+    rows = []
+    for doc in data.get("response", {}).get("docs", []):
+        creator = doc.get("creator")
+        rows.append({"id": doc.get("identifier", ""), "title": _clean(doc.get("title") or doc.get("identifier", "")),
+                     "artist": _clean(creator[0] if isinstance(creator, list) else creator or "Unknown"),
+                     "license": "public domain" if "publicdomain" in str(doc.get("licenseurl", "")) else "Creative Commons"})
+    return {"ok": True, "results": rows, "total": data.get("response", {}).get("numFound", 0)}
+
+
+def free_download(identifier: str) -> dict:
+    """Downloads the songs of one free album or single into the library (at most 12 files)."""
+    import re as _re
+    import urllib.parse
+    import urllib.request
+
+    _require()
+    ident = str(identifier or "")
+    if not _re.fullmatch(r"[A-Za-z0-9._-]{1,120}", ident):
+        return {"ok": False, "error": "That is not a library item."}
+    try:
+        meta = _ia_json(f"{_IA}/metadata/{ident}")
+    except Exception as error:  # noqa: BLE001
+        return {"ok": False, "error": f"Could not reach the free music library: {error}"}
+    info = meta.get("metadata", {})
+    artist = info.get("creator") or "Unknown"
+    artist = _clean(artist[0] if isinstance(artist, list) else artist)
+    files = [f for f in meta.get("files", []) if str(f.get("name", "")).lower().endswith(".mp3")
+             and int(f.get("size") or 0) <= FREE_MAX_BYTES and "_64kb" not in f.get("name", "")][:12]
+    if not files:
+        return {"ok": False, "error": "This item has no song to download."}
+    added = []
+    for f in files:
+        name = _re.sub(r"[^A-Za-z0-9 ._()-]", "_", f["name"].split("/")[-1])[:100]
+        target = os.path.join(tracks_dir(), f"{ident[:40]}-{name}")
+        if not os.path.exists(target):
+            url = f"{_IA}/download/{urllib.parse.quote(ident)}/{urllib.parse.quote(f['name'])}"
+            request = urllib.request.Request(url, headers={"User-Agent": "PyCmd-music"})
+            try:
+                with urllib.request.urlopen(request, timeout=60) as handle, open(target + ".part", "wb") as out:
+                    while True:
+                        chunk = handle.read(65536)
+                        if not chunk:
+                            break
+                        out.write(chunk)
+                os.replace(target + ".part", target)
+            except Exception as error:  # noqa: BLE001
+                try:
+                    os.remove(target + ".part")
+                except OSError:
+                    pass
+                return {"ok": bool(added), "added": added, "error": f"A download stopped: {error}"}
+        title = _clean(f.get("title") or os.path.splitext(f["name"])[0])
+        reply = adopt(target, title, artist)
+        added.append(title)
+
+    return {"ok": True, "added": added, "artist": artist,
+            "license": info.get("licenseurl", ""), "source": f"{_IA}/details/{ident}"}

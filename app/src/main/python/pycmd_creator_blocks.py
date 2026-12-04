@@ -870,6 +870,37 @@ PYTHON = [
 # JavaScript
 # ---------------------------------------------------------------------------
 
+# 4.2: more everyday blocks
+PYTHON += [
+    _block("py.x_input_int", "Extras", "ask for a whole number", "@name@ = int(input(@prompt@))",
+           [_slot("name", "name", "name", "age"), _slot("prompt", "question", "string", "How old are you? ")]),
+    _block("py.x_random_int", "Extras", "a random whole number", "@name@ = random.randint(@a@, @b@)",
+           [_slot("name", "name", "name", "roll"), _slot("a", "from", "number", "1"), _slot("b", "to", "number", "6")]),
+    _block("py.x_choice", "Extras", "pick one at random", "@name@ = random.choice(@items@)",
+           [_slot("name", "name", "name", "pick"), _slot("items", "from", "text", "names")]),
+    _block("py.x_sleep", "Extras", "wait a moment", "time.sleep(@secs@)", [_slot("secs", "seconds", "number", "1")]),
+    _block("py.x_round", "Extras", "round a number", "@name@ = round(@value@, @places@)",
+           [_slot("name", "name", "name", "price"), _slot("value", "value", "text", "price"), _slot("places", "places", "number", "2")]),
+    _block("py.x_upper", "Extras", "make text upper case", "@name@ = @value@.upper()",
+           [_slot("name", "name", "name", "shout"), _slot("value", "text", "text", "name")]),
+    _block("py.x_split", "Extras", "split text into words", "@name@ = @value@.split()",
+           [_slot("name", "name", "name", "words"), _slot("value", "text", "text", "line")]),
+    _block("py.x_join", "Extras", "join a list into text", "@name@ = @sep@.join(@items@)",
+           [_slot("name", "name", "name", "text"), _slot("sep", "with", "string", ", "), _slot("items", "list", "text", "words")]),
+    _block("py.x_sort", "Extras", "sort a list", "@items@.sort()", [_slot("items", "list", "text", "scores")]),
+    _block("py.x_reverse", "Extras", "reverse a list", "@items@.reverse()", [_slot("items", "list", "text", "scores")]),
+    _block("py.x_sum", "Extras", "add up a list", "@name@ = sum(@items@)",
+           [_slot("name", "name", "name", "total"), _slot("items", "list", "text", "scores")]),
+    _block("py.x_max", "Extras", "the biggest in a list", "@name@ = max(@items@)",
+           [_slot("name", "name", "name", "best"), _slot("items", "list", "text", "scores")]),
+    _block("py.x_len", "Extras", "how many there are", "@name@ = len(@items@)",
+           [_slot("name", "name", "name", "count"), _slot("items", "of", "text", "scores")]),
+    _block("py.x_write_file", "Extras", "write text to a file", "open(@path@, 'w').write(@text@)",
+           [_slot("path", "file", "string", "notes.txt"), _slot("text", "text", "text", "line")]),
+    _block("py.x_read_file", "Extras", "read a whole file", "@name@ = open(@path@).read()",
+           [_slot("name", "name", "name", "text"), _slot("path", "file", "string", "notes.txt")]),
+]
+
 JAVASCRIPT = [
     # -- Basics ------------------------------------------------------------
     _block("js.log", "Basics", "log text", "console.log(@text@);",

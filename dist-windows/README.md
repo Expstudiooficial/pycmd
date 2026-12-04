@@ -37,6 +37,12 @@ describes that build and no other; a moving address would fail its own
 checksum the day after the next release. `latestUrl` always redirects to the
 newest release, and is the one to hand somebody or put on a page.
 
+## What is new in 7.2
+
+- **Pages is inside Servers** - switch at the top.
+- **Creator:** 17 new Advanced blocks, 15 new Basic Python blocks, full screen in Play works.
+- **Cloud:** 450 KB per account, at most 100 KB per file.
+
 ## What is new in 7.1
 
 ### Creator, built in - and it makes games now

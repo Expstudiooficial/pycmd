@@ -50,7 +50,7 @@ function filesSwitch() {
     pick('cloud', '\u2601 Cloud', 'Your account\u2019s cloud storage, the same on your phone'),
     el('span', { class: 'muted', text: filesSource === 'workspace'
       ? 'What the console\u2019s cd and run mean.'
-      : filesSource === 'cloud' ? '800 KB with a free account, on every device you sign in on.'
+      : filesSource === 'cloud' ? '450 KB with a free account, on every device you sign in on.'
         : 'Real files, in place. Editing one edits the file itself.' }));
 }
 
@@ -63,7 +63,7 @@ async function CloudFiles(screen) {
     screen.appendChild(card(
       el('h2', { text: signedOut ? 'Sign in to use the cloud' : 'The cloud is not reachable' }),
       el('p', { class: 'muted', text: signedOut
-        ? 'A free PyCmd account gives you 800 KB of cloud storage - the same files on this PC and your phone.'
+        ? 'A free PyCmd account gives you 450 KB of cloud storage - the same files on this PC and your phone.'
         : (reply.error || 'Check the internet connection and try again.') }),
       el('div', { class: 'row' },
         signedOut ? el('button', { class: 'small primary', text: 'Sign in or make an account', onclick: () => go('settings') })
@@ -1073,6 +1073,10 @@ PyCmd.on('plugin-message', (event) => {
 // ---------------------------------------------------------------------------
 
 async function Servers(screen) {
+  // 7.2: Pages lives inside Servers
+  screen.appendChild(el('div', { class: 'row', style: 'gap:6px;margin-bottom:10px' },
+    el('button', { class: 'small' + (true ? ' primary' : ''), text: 'Servers', onclick: () => go('servers') }),
+    el('button', { class: 'small' + (false ? ' primary' : ''), text: 'Pages (websites)', onclick: () => go('pages') })));
   const reply = await PyCmd.call('servers');
   screen.appendChild(head('Servers',
     'Run a script, a program or a folder and reach it over HTTP. Loopback by ' +
@@ -1271,6 +1275,10 @@ async function Packages(screen) {
 }
 
 async function Pages(screen) {
+  // 7.2: Pages lives inside Servers
+  screen.appendChild(el('div', { class: 'row', style: 'gap:6px;margin-bottom:10px' },
+    el('button', { class: 'small' + (false ? ' primary' : ''), text: 'Servers', onclick: () => go('servers') }),
+    el('button', { class: 'small' + (true ? ' primary' : ''), text: 'Pages (websites)', onclick: () => go('pages') })));
   const reply = await PyCmd.call('pages');
   screen.appendChild(head('Pages',
     'A site that lives in your workspace and is served from this machine. ' +

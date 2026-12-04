@@ -31,7 +31,7 @@ import pycmd_creator_blocks as blocks
 MAX_PROJECTS = 60
 MAX_GAMES = 200
 MAX_GAME_BYTES = 40 * 1024 * 1024
-CLOUD_LIMIT = 800 * 1024
+CLOUD_LIMIT = 450 * 1024
 CLOUD_FOLDER = "creator"
 GAME_EXT = ".pcgame"
 RUN_SECONDS = 10.0
