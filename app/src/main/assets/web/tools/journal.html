@@ -1,0 +1,58 @@
+<!doctype html>
+<html><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Journal</title>
+<script src="kit.js"></script>
+<style>.lay{display:grid;grid-template-columns:240px 1fr;gap:12px}@media(max-width:700px){.lay{grid-template-columns:1fr}}
+.ent{padding:7px 8px;border-radius:9px;cursor:pointer;border:1px solid transparent}.ent:hover{background:var(--k-hi)}.ent.on{border-color:var(--k-acc);background:var(--k-hi)}
+textarea{width:100%;min-height:300px;resize:vertical;line-height:1.6}.moods button{font-size:20px;padding:4px 8px}.view h1,.view h2{margin:.3em 0}</style></head>
+<body><div class="wrap">
+<div class="row" style="margin-bottom:10px"><button class="p" id="new">＋ Today</button><input id="q" placeholder="Search entries and #tags" class="grow"><button id="exp">Export all (.md)</button></div>
+<div class="row mut" id="stats" style="margin-bottom:10px"></div>
+<div class="lay"><div class="card" id="list" style="max-height:70vh;overflow:auto"></div>
+<div class="card"><div class="row"><input type="date" id="date"><input id="title" class="grow" placeholder="Title"><button id="prev">Preview</button><button class="bad" id="del">Delete</button></div>
+<div class="row moods" id="moods" style="margin:8px 0"></div>
+<textarea id="body" placeholder="Write anything. # Heading, **bold**, - list, #tags"></textarea><div class="view card" id="view" hidden></div>
+<div class="row mut"><span id="wc"></span><span class="grow"></span><span id="saved"></span></div></div></div>
+</div>
+<script>
+(function () {
+  var $ = function (i) { return document.getElementById(i); }, E = PT.get('journal', []), cur = null, MOODS = ['😀', '🙂', '😐', '😕', '😢', '😡', '😴', '🤩'];
+  function today() { return new Date().toISOString().slice(0, 10); }
+  function keep() { PT.set('journal', E); $('saved').textContent = 'saved'; drawList(); stats(); }
+  function find(id) { return E.filter(function (e) { return e.id === id; })[0]; }
+  function open(e) { cur = e; $('date').value = e.date; $('title').value = e.title || ''; $('body').value = e.body || ''; moods(); wc(); drawList(); $('view').hidden = true; $('body').hidden = false; }
+  function make(date) { var e = { id: Date.now().toString(36), date: date || today(), title: '', body: '', mood: '' }; E.unshift(e); keep(); open(e); }
+  function moods() { $('moods').innerHTML = ''; MOODS.forEach(function (m) { var b = document.createElement('button'); b.textContent = m; if (cur && cur.mood === m) b.className = 'on'; b.onclick = function () { cur.mood = cur.mood === m ? '' : m; keep(); moods(); }; $('moods').appendChild(b); }); }
+  function wc() { var t = $('body').value.trim(); $('wc').textContent = (t ? t.split(/\s+/).length : 0) + ' words'; }
+  function drawList() {
+    var q = $('q').value.toLowerCase(); E.sort(function (a, b) { return b.date.localeCompare(a.date); });
+    $('list').innerHTML = '';
+    E.filter(function (e) { return !q || (e.title + ' ' + e.body).toLowerCase().indexOf(q) >= 0; }).forEach(function (e) {
+      var d = PT.el('<div class="ent' + (e === cur ? ' on' : '') + '"><b>' + (e.mood || '') + ' ' + PT.esc(e.title || (e.body || '').split('\n')[0].slice(0, 40) || 'Untitled') + '</b><br><span class="mut">' + e.date + '</span></div>');
+      d.onclick = function () { open(e); }; $('list').appendChild(d);
+    });
+    if (!E.length) $('list').innerHTML = '<p class="mut">No entries yet - press ＋ Today.</p>';
+  }
+  function stats() {
+    var days = {}, streak = 0, d = new Date(); E.forEach(function (e) { days[e.date] = 1; });
+    while (days[d.toISOString().slice(0, 10)]) { streak++; d.setDate(d.getDate() - 1); }
+    var tags = {}; E.forEach(function (e) { ((e.body || '').match(/#[\w-]+/g) || []).forEach(function (t) { tags[t] = (tags[t] || 0) + 1; }); });
+    $('stats').innerHTML = E.length + ' entries · ' + streak + ' day streak · ' + Object.keys(tags).sort(function (a, b) { return tags[b] - tags[a]; }).slice(0, 8).map(function (t) { return '<a href="#" data-t="' + PT.esc(t) + '">' + PT.esc(t) + '</a>'; }).join(' ');
+    $('stats').querySelectorAll('a').forEach(function (a) { a.onclick = function (ev) { ev.preventDefault(); $('q').value = a.dataset.t; drawList(); }; });
+  }
+  function md(t) {
+    return PT.esc(t).replace(/^### (.*)$/gm, '<h3>$1</h3>').replace(/^## (.*)$/gm, '<h2>$1</h2>').replace(/^# (.*)$/gm, '<h1>$1</h1>')
+      .replace(/\*\*(.+?)\*\*/g, '<b>$1</b>').replace(/\*(.+?)\*/g, '<i>$1</i>').replace(/^- \[x\] (.*)$/gm, '☑ $1').replace(/^- \[ \] (.*)$/gm, '☐ $1')
+      .replace(/^- (.*)$/gm, '• $1').replace(/(#[\w-]+)/g, '<span style="color:var(--k-acc)">$1</span>').replace(/\n/g, '<br>');
+  }
+  var t = 0;
+  $('body').oninput = function () { if (!cur) make(); cur.body = $('body').value; wc(); $('saved').textContent = '…'; clearTimeout(t); t = setTimeout(keep, 700); };
+  $('title').oninput = function () { if (!cur) make(); cur.title = $('title').value; clearTimeout(t); t = setTimeout(keep, 700); };
+  $('date').onchange = function () { if (cur) { cur.date = $('date').value || today(); keep(); } };
+  $('new').onclick = function () { var have = E.filter(function (e) { return e.date === today(); })[0]; if (have) open(have); else make(); };
+  $('del').onclick = function () { if (!cur) return; if ($('del').dataset.sure) { E = E.filter(function (e) { return e !== cur; }); cur = null; $('body').value = $('title').value = ''; keep(); delete $('del').dataset.sure; $('del').textContent = 'Delete'; } else { $('del').dataset.sure = 1; $('del').textContent = 'Sure?'; } };
+  $('prev').onclick = function () { var v = !$('view').hidden; $('view').hidden = v; $('body').hidden = !v; $('view').innerHTML = md($('body').value); $('prev').textContent = v ? 'Preview' : 'Edit'; };
+  $('q').oninput = drawList;
+  $('exp').onclick = function () { PT.save('journal.md', E.slice().sort(function (a, b) { return a.date.localeCompare(b.date); }).map(function (e) { return '## ' + e.date + ' ' + (e.mood || '') + ' ' + (e.title || '') + '\n\n' + (e.body || '') + '\n'; }).join('\n')); };
+  drawList(); stats(); if (E[0]) open(E[0]); else moods();
+}());
+</script></body></html>

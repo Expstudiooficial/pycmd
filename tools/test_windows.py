@@ -503,7 +503,7 @@ DOES_RATHER_THAN_ANSWERS = {
     "board.export_png", "board.note", "board.import_text", "board.sync",
     "creator.save_project", "creator.save_file", "creator.game_save", "creator.game_export",
     "creator.game_delete", "creator.game_rename", "creator.delete_project", "creator.run",
-    "creator.games", "creator.cloud_usage",
+    "creator.games", "creator.cloud_usage", "tool.save",
 }
 for name in sorted(host_module.HANDLERS):
     if name in DOES_RATHER_THAN_ANSWERS:

@@ -37,6 +37,11 @@ describes that build and no other; a moving address would fail its own
 checksum the day after the next release. `latestUrl` always redirects to the
 newest release, and is the one to hand somebody or put on a page.
 
+## What is new in 7.3
+
+- **Four new tabs:** Calculator, Timers, Paint and Journal.
+- **Bug sweep:** console commands, cloud errors, downloads, Pages and Notes.
+
 ## What is new in 7.2
 
 - **Pages is inside Servers** - switch at the top.

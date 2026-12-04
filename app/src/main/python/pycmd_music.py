@@ -487,11 +487,11 @@ def set_details(track_id: str, title: str = "", artist: str = "",
     row = _find(data["tracks"], str(track_id or ""))
     if row is None:
         return {"ok": False, "error": "no such track"}
-    if str(title).strip():
+    if str(title or "").strip():
         row["title"] = _clean(str(title))
-    if str(artist).strip():
+    if str(artist or "").strip():
         row["artist"] = _clean(str(artist), 70)
-    if str(album).strip():
+    if str(album or "").strip():
         row["album"] = _clean(str(album), 70)
     _write(data)
     return {"ok": True, "track": _decorate(row)}
@@ -871,7 +871,9 @@ def free_search(query: str = "", page: int = 1) -> dict:
     q = ("mediatype:audio AND collection:opensource_audio AND "
          "(licenseurl:*creativecommons* OR licenseurl:*publicdomain*)")
     if words:
-        q += " AND (" + words.replace('"', "") + ")"
+        # Lucene reads these characters as syntax, so "AC/DC" or "rock: best"
+        # would be a broken query rather than a search. Escaped, they are text.
+        q += " AND (" + re.sub(r'([+\-&|!(){}\[\]^"~*?:\\/])', r"\\\1", words) + ")"
     params = [("q", q), ("rows", "30"), ("page", str(max(1, int(page or 1)))), ("output", "json"),
               ("sort[]", "downloads desc")]
     params += [("fl[]", f) for f in ("identifier", "title", "creator", "licenseurl", "downloads")]
@@ -882,8 +884,10 @@ def free_search(query: str = "", page: int = 1) -> dict:
     rows = []
     for doc in data.get("response", {}).get("docs", []):
         creator = doc.get("creator")
+        if isinstance(creator, list):
+            creator = creator[0] if creator else None
         rows.append({"id": doc.get("identifier", ""), "title": _clean(doc.get("title") or doc.get("identifier", "")),
-                     "artist": _clean(creator[0] if isinstance(creator, list) else creator or "Unknown"),
+                     "artist": _clean(creator or "Unknown"),
                      "license": "public domain" if "publicdomain" in str(doc.get("licenseurl", "")) else "Creative Commons"})
     return {"ok": True, "results": rows, "total": data.get("response", {}).get("numFound", 0)}
 
@@ -895,6 +899,10 @@ def free_download(identifier: str) -> dict:
     import urllib.request
 
     _require()
+    # Checked before anything is downloaded: a full library would otherwise
+    # take up to 480 MB of songs that adopt() then refuses to register.
+    if len(_read()["tracks"]) >= MAX_TRACKS:
+        return {"ok": False, "error": f"the library holds {MAX_TRACKS} tracks"}
     ident = str(identifier or "")
     if not _re.fullmatch(r"[A-Za-z0-9._-]{1,120}", ident):
         return {"ok": False, "error": "That is not a library item."}
@@ -912,7 +920,9 @@ def free_download(identifier: str) -> dict:
     added = []
     for f in files:
         name = _re.sub(r"[^A-Za-z0-9 ._()-]", "_", f["name"].split("/")[-1])[:100]
-        target = os.path.join(tracks_dir(), f"{ident[:40]}-{name}")
+        # The whole identifier, not a prefix: two albums that share their first
+        # 40 characters and a track file name would otherwise share one file.
+        target = os.path.join(tracks_dir(), f"{ident}-{name}")
         if not os.path.exists(target):
             url = f"{_IA}/download/{urllib.parse.quote(ident)}/{urllib.parse.quote(f['name'])}"
             request = urllib.request.Request(url, headers={"User-Agent": "PyCmd-music"})
@@ -932,6 +942,9 @@ def free_download(identifier: str) -> dict:
                 return {"ok": bool(added), "added": added, "error": f"A download stopped: {error}"}
         title = _clean(f.get("title") or os.path.splitext(f["name"])[0])
         reply = adopt(target, title, artist)
+        if not reply.get("ok"):
+            return {"ok": bool(added), "added": added,
+                    "error": reply.get("error", "that song could not be added")}
         added.append(title)
 
     return {"ok": True, "added": added, "artist": artist,

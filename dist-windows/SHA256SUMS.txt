@@ -1,1 +1,2 @@
-ad311ac00bb50bd9c03dd8a6fff8753ac971efb44e31da24239aaa9937a4c5e5  PyCmd.exe
+# PyCmd for Windows 7.3 (build 22) has not been built yet.
+# The checksum appears here when a Windows release tag builds it.

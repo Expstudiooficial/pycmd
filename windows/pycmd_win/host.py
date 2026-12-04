@@ -36,8 +36,8 @@ import traceback
 
 from . import (android, builtins, bundle, disk, files, install, known,
                langs, portable, runner, setup_all, store, toolchains, updates)
-VERSION = "7.2"
-BUILD = 21
+VERSION = "7.3"
+BUILD = 22
 
 _engine_ready = False
 

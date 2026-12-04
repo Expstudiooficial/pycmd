@@ -125,9 +125,13 @@ def _read() -> list:
     try:
         with open(_registry_path, "r", encoding="utf-8") as handle:
             rows = json.load(handle)
-        return rows if isinstance(rows, list) else []
-    except (OSError, ValueError):
+    except FileNotFoundError:
         return []
+    except ValueError:
+        return []
+    # Any other OSError is raised rather than read as "no pages": an empty
+    # list here would be written back over the real registry by the next change.
+    return rows if isinstance(rows, list) else []
 
 
 def _write(rows: list) -> None:
@@ -478,18 +482,24 @@ def create(name: str, template: str = "static", workspace_dir: str = "") -> dict
     if template not in TEMPLATES:
         return {"ok": False, "error": f"No template called '{template}'."}
 
+    # Checked before anything is written: a failure after the folder exists
+    # would leave a starter folder in the workspace with no page behind it.
+    port = _free_port(rows)
+    if not port:
+        return {"ok": False, "error": "No free port left in the range pages use."}
+
     base = workspace_dir or _root
     folder = os.path.join(base, _slug(clean))
     suffix = 2
     while os.path.exists(folder):
         folder = os.path.join(base, f"{_slug(clean)}-{suffix}")
         suffix += 1
-    os.makedirs(folder, exist_ok=True)
-    _fill(folder, template, clean)
-
-    port = _free_port(rows)
-    if not port:
-        return {"ok": False, "error": "No free port left in the range pages use."}
+    try:
+        os.makedirs(folder, exist_ok=True)
+        _fill(folder, template, clean)
+    except OSError as exc:
+        shutil.rmtree(folder, ignore_errors=True)
+        return {"ok": False, "error": f"Could not make the folder: {exc}"}
 
     row = {
         "id": f"pg{int(time.time() * 1000) % 100000000}{len(rows)}",
@@ -605,8 +615,10 @@ def start(page_id: str, expose: bool = True) -> dict:
     if not os.path.isdir(folder):
         return {"ok": False, "error": f"{row.get('name')} has no folder any more."}
 
+    # _free_port answers 0 when the range is full; 0 must not reach the server,
+    # which would otherwise bind some random port the page never recorded.
     port = row.get("port") or _free_port(rows)
-    if not pycmd_servers.port_available(port):
+    if not port or not pycmd_servers.port_available(port):
         port = _free_port(rows)
         if not port:
             return {"ok": False, "error": "No free port left in the range pages use."}
@@ -623,7 +635,15 @@ def start(page_id: str, expose: bool = True) -> dict:
 
     row["handle"] = result.get("handle", "")
     row["last_started"] = int(time.time())
-    _write(rows)
+    try:
+        _write(rows)
+    except OSError as exc:
+        # The server is up but the registry cannot say so. Stop it now rather
+        # than leave a running server that no page can switch off.
+        if row["handle"]:
+            pycmd_servers.kill(row["handle"])
+        row["handle"] = ""
+        return {"ok": False, "error": f"Could not record the page as running: {exc}"}
     return {"ok": True, "page": _decorate(row, _running()), "url": result.get("url", "")}
 
 
@@ -792,8 +812,11 @@ def stage(page_id: str) -> dict:
             full = os.path.join(walk, name)
             try:
                 size = os.path.getsize(full)
-            except OSError:
-                continue
+            except OSError as exc:
+                # Half a copy is worse than none (see below): a file that
+                # cannot be read fails the stage rather than going missing.
+                shutil.rmtree(build, ignore_errors=True)
+                return {"ok": False, "error": f"Could not read {name}: {exc}"}
             if files >= MAX_STAGE_FILES or total + size > MAX_STAGE_BYTES:
                 # Half a copy is worse than none: it would sit there looking
                 # like the answer to "what did I send".
@@ -804,11 +827,14 @@ def stage(page_id: str) -> dict:
                         "files": files, "bytes": total}
             relative = os.path.relpath(full, source)
             target = os.path.join(build, relative)
-            os.makedirs(os.path.dirname(target), exist_ok=True)
             try:
+                os.makedirs(os.path.dirname(target), exist_ok=True)
                 shutil.copy2(full, target)
-            except OSError:
-                continue
+            except OSError as exc:
+                # The same rule as the size limit: a skipped file would make
+                # the deployment look complete when it is not.
+                shutil.rmtree(build, ignore_errors=True)
+                return {"ok": False, "error": f"Could not copy {name}: {exc}"}
             files += 1
             total += size
 

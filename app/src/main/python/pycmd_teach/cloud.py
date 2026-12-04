@@ -24,6 +24,7 @@ backup or a move without an account.
 from __future__ import annotations
 
 import hashlib
+import http.client
 import json
 import os
 import platform
@@ -107,7 +108,10 @@ def _write_account(data: dict) -> None:
     path = _account_path()
     os.makedirs(os.path.dirname(path), exist_ok=True)
     temporary = path + ".tmp"
-    with open(temporary, "w", encoding="utf-8") as handle:
+    # Created private from the start: the token must not sit in a file other
+    # users can read, not even for the moment before a chmod.
+    descriptor = os.open(temporary, os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o600)
+    with os.fdopen(descriptor, "w", encoding="utf-8") as handle:
         json.dump(data, handle)
     try:
         os.chmod(temporary, 0o600)
@@ -184,7 +188,7 @@ def _call(method: str, path: str, body=None, token: str = "", allow=()):
     except urllib.error.HTTPError as error:
         try:
             reply = json.loads(error.read().decode("utf-8") or "{}")
-        except ValueError:
+        except (OSError, ValueError, http.client.HTTPException):
             reply = {}
         if error.code in allow:
             return error.code, reply
@@ -195,7 +199,7 @@ def _call(method: str, path: str, body=None, token: str = "", allow=()):
             503: "The PyCmd database is not reachable right now.",
         }.get(error.code, f"pycmd.pages.dev answered {error.code}.")
         raise CloudError(message, error.code, reply) from None
-    except (urllib.error.URLError, TimeoutError, OSError) as error:
+    except (urllib.error.URLError, http.client.HTTPException, TimeoutError, OSError) as error:
         reason = getattr(error, "reason", error)
         raise CloudError(f"Could not reach pycmd.pages.dev ({reason}). "
                          "Check the connection and try again.") from None
@@ -531,6 +535,11 @@ def import_text(text: str, mode: str = "merge") -> dict:
     if problem:
         return {"ok": False, "error": problem}
     clean = {k: v for k, v in data.items() if k in teach._DEFAULT}
+    try:
+        # Fails here, not later in a sync, on numbers or shapes merge cannot use.
+        merge({}, clean)
+    except (TypeError, ValueError, AttributeError, OverflowError):
+        return {"ok": False, "error": "That file's numbers are not in the right shape."}
     with teach._PROGRESS_LOCK:
         local = teach._read_progress()
         before = sum(len(r) for r in local.get("done", {}).values())

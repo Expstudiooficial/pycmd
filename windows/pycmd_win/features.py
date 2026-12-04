@@ -347,12 +347,11 @@ def _h_look_set(host, payload):
 
 
 WHATS_NEW = {
-    "version": "7.2",
-    "title": "PyCmd for Windows 7.2",
+    "version": "7.3",
+    "title": "PyCmd for Windows 7.3",
     "items": [
-        ["Pages is inside Servers", "Servers and Pages (websites) are one place now - switch at the top."],
-        ["More Creator blocks", "17 new Advanced blocks and 15 new Basic Python blocks, and full screen works in Play."],
-        ["Cloud", "450 KB per account; one file can be at most 100 KB."],
+        ["Four new tabs", "Calculator (scientific, converter, bases, tip, dates), Timers (stopwatch, many timers, focus sessions, world clock), Paint and Journal."],
+        ["A bug sweep", "Console commands, cloud errors, downloads, Pages and the Notes board."],
     ],
 }
 
@@ -469,6 +468,24 @@ CREATOR_CALLS = ("languages", "catalogue", "build", "projects", "open_project", 
                  "delete_project", "save_file", "starter", "run", "from_code", "workspace_files",
                  "settings", "games", "game_load", "game_save", "game_delete", "game_rename",
                  "game_export", "cloud_usage")
+
+
+def _h_tool_save(host, payload):
+    """A file from a tool tab (Calculator, Timers, Paint, Journal) into <workspace>/tools."""
+    import base64
+    import re
+    from . import files
+
+    name = re.sub(r"[^A-Za-z0-9 ._-]", "_", str(payload.get("name") or "file.txt")).strip(". ")[:80] or "file.txt"
+    data = str(payload.get("data") or "")
+    raw = base64.b64decode(data) if payload.get("base64") else data.encode("utf-8")
+    if len(raw) > 30 * 1024 * 1024:
+        return {"ok": False, "error": "too big"}
+    folder = os.path.join(files.root(), "tools")
+    os.makedirs(folder, exist_ok=True)
+    with open(os.path.join(folder, name), "wb") as handle:
+        handle.write(raw)
+    return {"ok": True, "path": "tools/" + name}
 
 
 def _h_creator_asset(host, payload):
@@ -1370,6 +1387,7 @@ HANDLERS = {
     **{f"board.{name}": _board(name) for name in BOARD_CALLS},
     **{f"creator.{name}": _creator(name) for name in CREATOR_CALLS},
     "creator.asset": _h_creator_asset,
+    "tool.save": _h_tool_save,
     "snippets": _h_snippets,
     "snippet.save": _h_snippet_save,
     "snippet.remove": _h_snippet_remove,
