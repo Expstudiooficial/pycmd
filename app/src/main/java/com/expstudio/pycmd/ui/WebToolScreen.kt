@@ -1,0 +1,69 @@
+package com.expstudio.pycmd.ui
+
+import android.annotation.SuppressLint
+import android.view.ViewGroup
+import android.webkit.JavascriptInterface
+import android.webkit.WebChromeClient
+import android.webkit.WebView
+import android.webkit.WebViewClient
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.remember
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.viewinterop.AndroidView
+
+/**
+ * 4.2: the four tool tabs - Calculator, Timers, Paint, Journal - are pages in
+ * assets/web/tools, shared with the PC. They keep their data in the page's own
+ * storage and save files into the workspace through `PyToolNative.save`.
+ */
+@SuppressLint("SetJavaScriptEnabled")
+@Composable
+fun WebToolScreen(page: String, onSave: (String, String, Boolean) -> String, modifier: Modifier = Modifier) {
+    val context = LocalContext.current
+    val theme = LocalPyTheme.current
+    val corner = LocalCorner.current
+    val reducedMotion = LocalReducedMotion.current
+    val textScale = LocalTextScale.current
+    val holder = remember { ToolHolder() }
+    holder.onSave = onSave
+    val webView = remember(page) {
+        WebView(context).apply {
+            layoutParams = ViewGroup.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT)
+            setBackgroundColor(Hex.argb(theme.palette.bg).toInt())
+            settings.javaScriptEnabled = true
+            settings.domStorageEnabled = true
+            settings.textZoom = 100
+            addJavascriptInterface(ToolBridge(holder), "PyToolNative")
+            webChromeClient = WebChromeClient()
+            webViewClient = object : WebViewClient() {
+                override fun onPageFinished(view: WebView, url: String?) { holder.theme?.let { view.evaluateJavascript(it, null) } }
+                override fun shouldOverrideUrlLoading(view: WebView, request: android.webkit.WebResourceRequest): Boolean =
+                    !request.url.toString().startsWith("file:///android_asset/web/tools/")
+            }
+            loadUrl("file:///android_asset/web/tools/$page.html")
+        }
+    }
+    LaunchedEffect(theme.id, theme.palette, corner, reducedMotion, textScale) {
+        val script = WebTheme.script(theme, textScale, corner, reducedMotion)
+        holder.theme = script
+        webView.evaluateJavascript(script, null)
+    }
+    DisposableEffect(webView) { onDispose { webView.destroy() } }
+    AndroidView(factory = { webView }, modifier = modifier.fillMaxSize())
+}
+
+private class ToolHolder {
+    @Volatile var onSave: (String, String, Boolean) -> String = { _, _, _ -> "{\"ok\":false}" }
+    var theme: String? = null
+}
+
+private class ToolBridge(private val holder: ToolHolder) {
+    @JavascriptInterface
+    fun save(name: String?, data: String?, base64: Boolean): String =
+        runCatching { holder.onSave(name.orEmpty(), data.orEmpty(), base64) }
+            .getOrElse { "{\"ok\":false,\"error\":" + org.json.JSONObject.quote(it.message ?: "could not save") + "}" }
+}

@@ -1,0 +1,72 @@
+<!doctype html>
+<html><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Timers</title>
+<script src="kit.js"></script>
+<style>.big{font:600 46px ui-monospace,monospace;text-align:center;margin:6px 0}.laps div,.tm{padding:6px 0;border-bottom:1px solid var(--k-line);font-family:ui-monospace,monospace}
+.tm{display:flex;gap:8px;align-items:center}.ring{font:600 22px ui-monospace,monospace;min-width:110px}</style></head>
+<body><div class="wrap">
+<div class="tabs" id="tabs"><button class="on" data-v="sw">Stopwatch</button><button data-v="tim">Timers</button><button data-v="pom">Focus (pomodoro)</button><button data-v="clk">Clock</button></div>
+<div id="sw" class="card"><div class="big" id="swt">00:00.00</div>
+  <div class="row" style="justify-content:center"><button class="p" id="swgo">Start</button><button id="swlap">Lap</button><button id="swrst">Reset</button><button id="swsave">Save laps</button></div><div class="laps" id="laps"></div></div>
+<div id="tim" class="card" hidden>
+  <div class="row"><input id="tn" placeholder="name (tea, oven…)" class="grow"><input id="tm" type="number" value="5" min="0" style="width:70px">min<input id="ts" type="number" value="0" min="0" max="59" style="width:60px">s<button class="p" id="tadd">Add</button></div>
+  <div class="row" style="margin-top:6px"><button data-q="1">1 min</button><button data-q="3">3 min</button><button data-q="10">10 min</button><button data-q="25">25 min</button></div>
+  <div id="tlist" style="margin-top:8px"></div></div>
+<div id="pom" class="card" hidden><div class="big" id="pt">25:00</div><p class="mut" id="pstate" style="text-align:center">Work</p>
+  <div class="row" style="justify-content:center"><button class="p" id="pgo">Start</button><button id="pskip">Skip</button><button id="prst">Reset</button></div>
+  <div class="row" style="justify-content:center;margin-top:8px">Work <input id="pw" type="number" value="25" style="width:60px"> Break <input id="pb" type="number" value="5" style="width:60px"> Long <input id="pl" type="number" value="15" style="width:60px"></div>
+  <p class="mut" style="text-align:center" id="pdone"></p></div>
+<div id="clk" class="card" hidden><div class="big" id="now"></div><p class="mut" style="text-align:center" id="today"></p><div id="zones"></div></div>
+</div>
+<script>
+(function () {
+  var $ = function (i) { return document.getElementById(i); };
+  document.querySelectorAll('#tabs button').forEach(function (b) { b.onclick = function () { document.querySelectorAll('#tabs button').forEach(function (x) { x.classList.toggle('on', x === b); $(x.dataset.v).hidden = x !== b; }); }; });
+  function two(n) { return (n < 10 ? '0' : '') + n; }
+  function hms(ms, cs) { ms = Math.max(0, ms); var s = Math.floor(ms / 1000), h = Math.floor(s / 3600); return (h ? h + ':' : '') + two(Math.floor(s / 60) % 60) + ':' + two(s % 60) + (cs ? '.' + two(Math.floor(ms / 10) % 100) : ''); }
+  function alarm(text) { PT.beep(880, .3); setTimeout(function () { PT.beep(1100, .5); }, 350); PT.toast('⏰ ' + text); try { if (navigator.vibrate) navigator.vibrate([200, 100, 200]); } catch (e) {} }
+  // stopwatch (survives closing the tab: it keeps the start time)
+  var sw = PT.get('t.sw', { run: false, start: 0, acc: 0, laps: [] });
+  function swNow() { return sw.acc + (sw.run ? Date.now() - sw.start : 0); }
+  function swDraw() { $('swt').textContent = hms(swNow(), true); $('swgo').textContent = sw.run ? 'Pause' : 'Start';
+    $('laps').innerHTML = sw.laps.map(function (l, i) { return '<div>Lap ' + (sw.laps.length - i) + ' · ' + hms(l, true) + '</div>'; }).join(''); }
+  $('swgo').onclick = function () { if (sw.run) { sw.acc = swNow(); sw.run = false; } else { sw.start = Date.now(); sw.run = true; } PT.set('t.sw', sw); swDraw(); };
+  $('swlap').onclick = function () { if (swNow()) { sw.laps.unshift(swNow()); PT.set('t.sw', sw); swDraw(); } };
+  $('swrst').onclick = function () { sw = { run: false, start: 0, acc: 0, laps: [] }; PT.set('t.sw', sw); swDraw(); };
+  $('swsave').onclick = function () { PT.save('laps-' + new Date().toISOString().slice(0, 16).replace(/[:T]/g, '-') + '.txt', sw.laps.slice().reverse().map(function (l, i) { return 'Lap ' + (i + 1) + '\t' + hms(l, true); }).join('\n') + '\n'); };
+  // timers
+  var tl = PT.get('t.list', []);
+  function addTimer(name, ms) { tl.push({ id: Date.now() + '' + Math.random(), name: name || 'Timer', total: ms, end: Date.now() + ms, left: ms, run: true }); PT.set('t.list', tl); tDraw(); }
+  function tDraw() {
+    $('tlist').innerHTML = tl.length ? '' : '<p class="mut">No timers. Add one - several can run at once.</p>';
+    tl.forEach(function (t) {
+      var row = PT.el('<div class="tm"><span class="ring"></span><span class="grow">' + PT.esc(t.name) + '</span><button>' + (t.run ? 'Pause' : 'Go') + '</button><button>+1 min</button><button class="bad">✕</button></div>');
+      var b = row.querySelectorAll('button');
+      b[0].onclick = function () { if (t.run) { t.left = t.end - Date.now(); t.run = false; } else { t.end = Date.now() + t.left; t.run = true; t.rang = false; } PT.set('t.list', tl); tDraw(); };
+      b[1].onclick = function () { if (t.run) t.end += 60000; else t.left += 60000; t.rang = false; PT.set('t.list', tl); };
+      b[2].onclick = function () { tl = tl.filter(function (x) { return x !== t; }); PT.set('t.list', tl); tDraw(); };
+      t.el = row.querySelector('.ring'); $('tlist').appendChild(row);
+    });
+  }
+  $('tadd').onclick = function () { addTimer($('tn').value.trim(), ((+$('tm').value || 0) * 60 + (+$('ts').value || 0)) * 1000); $('tn').value = ''; };
+  document.querySelectorAll('[data-q]').forEach(function (b) { b.onclick = function () { addTimer(b.textContent, +b.dataset.q * 60000); }; });
+  // pomodoro
+  var po = PT.get('t.pom', { phase: 'Work', run: false, end: 0, left: 25 * 60000, done: 0 });
+  function plen(p) { return (p === 'Work' ? +$('pw').value : p === 'Long break' ? +$('pl').value : +$('pb').value) * 60000; }
+  function pnext() { if (po.phase === 'Work') { po.done++; po.phase = po.done % 4 ? 'Break' : 'Long break'; } else po.phase = 'Work'; po.left = plen(po.phase); po.end = Date.now() + po.left; PT.set('t.pom', po); }
+  $('pgo').onclick = function () { if (po.run) { po.left = po.end - Date.now(); po.run = false; } else { po.end = Date.now() + po.left; po.run = true; } PT.set('t.pom', po); };
+  $('pskip').onclick = function () { pnext(); };
+  $('prst').onclick = function () { po = { phase: 'Work', run: false, end: 0, left: plen('Work'), done: 0 }; PT.set('t.pom', po); };
+  // the clock
+  var zones = ['UTC', 'Europe/London', 'Europe/Bratislava', 'America/New_York', 'America/Los_Angeles', 'Asia/Tokyo', 'Australia/Sydney'];
+  function tick() {
+    if (!$('sw').hidden) $('swt').textContent = hms(swNow(), true);
+    tl.forEach(function (t) { var left = t.run ? t.end - Date.now() : t.left; if (t.el) t.el.textContent = hms(left); if (t.run && left <= 0 && !t.rang) { t.rang = true; alarm(t.name + ' is done'); } });
+    var pl = po.run ? po.end - Date.now() : po.left; $('pt').textContent = hms(pl); $('pstate').textContent = po.phase + (po.run ? '' : ' (paused)'); $('pgo').textContent = po.run ? 'Pause' : 'Start';
+    $('pdone').textContent = po.done + ' focus sessions today';
+    if (po.run && pl <= 0) { alarm(po.phase + ' is over'); pnext(); }
+    var d = new Date(); $('now').textContent = d.toLocaleTimeString(); $('today').textContent = d.toDateString();
+    if (!$('clk').hidden) $('zones').innerHTML = zones.map(function (z) { try { return '<div class="tm"><span class="grow">' + z.split('/').pop().replace('_', ' ') + '</span><b>' + d.toLocaleTimeString([], { timeZone: z, hour: '2-digit', minute: '2-digit' }) + '</b></div>'; } catch (e) { return ''; } }).join('');
+  }
+  swDraw(); tDraw(); setInterval(tick, 100); tick();
+}());
+</script></body></html>

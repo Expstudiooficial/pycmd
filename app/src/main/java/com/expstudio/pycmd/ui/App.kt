@@ -82,6 +82,7 @@ fun PyCmdRoot(viewModel: MainViewModel = viewModel()) {
     val filesState by viewModel.files.collectAsState()
     val packagesState by viewModel.packages.collectAsState()
     val serversState by viewModel.servers.collectAsState()
+    val webToolPage by viewModel.webTool.collectAsState()
     val history by viewModel.history.collectAsState()
     val toast by viewModel.toast.collectAsState()
     val serverCount by viewModel.serverCount.collectAsState()
@@ -314,7 +315,7 @@ fun PyCmdRoot(viewModel: MainViewModel = viewModel()) {
         // A destination reached through More goes back to More first.
         val parent = if (tab in setOf(
                 Tab.PACKAGES, Tab.DOWNLOADS, Tab.PLUGINS, Tab.DOCS, Tab.SYSTEM,
-                Tab.PAGES, Tab.MUSIC, Tab.TEACH, Tab.APPEARANCE, Tab.MCP, Tab.NOTES, Tab.CREATOR,
+                Tab.PAGES, Tab.MUSIC, Tab.TEACH, Tab.APPEARANCE, Tab.MCP, Tab.NOTES, Tab.CREATOR, Tab.WEBTOOL,
             )
         ) {
             Tab.MORE
@@ -663,6 +664,8 @@ fun PyCmdRoot(viewModel: MainViewModel = viewModel()) {
 
                 Tab.NOTES -> NotesScreen(onCall = viewModel::boardCall)
 
+                Tab.WEBTOOL -> WebToolScreen(page = webToolPage, onSave = viewModel::toolSave)
+
                 Tab.CREATOR -> CreatorScreen(onCall = viewModel::creatorCall, onOpen = viewModel::creatorOpen)
 
                 Tab.MCP -> McpScreen(
@@ -818,6 +821,7 @@ fun PyCmdRoot(viewModel: MainViewModel = viewModel()) {
                 )
 
                 Tab.MORE -> MoreScreen(
+                    onWebTool = viewModel::openWebTool,
                     serverCount = serverCount,
                     downloadCount = downloadsState.files.size,
                     pluginCount = pluginsEnabled.size,

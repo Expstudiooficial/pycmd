@@ -106,12 +106,13 @@ def _ask_app(action: str, **detail) -> bool:
 
 
 def _cmd_ls(args: list) -> int:
-    target = _resolve(args[0]) if args else os.getcwd()
+    paths = [a for a in args if not a.startswith("-")]  # ls -l, ls -a: flags, not names
+    target = _resolve(paths[0]) if paths else os.getcwd()
     if os.path.isfile(target):
         _out(f"{_shorten(target)}  {_size(os.path.getsize(target))}")
         return 0
     if not os.path.isdir(target):
-        _err(f"ls: {args[0] if args else target}: no such file or folder")
+        _err(f"ls: {paths[0] if paths else target}: no such file or folder")
         return 1
     names = sorted(os.listdir(target), key=lambda n: (not os.path.isdir(
         os.path.join(target, n)), n.lower()))
@@ -205,21 +206,23 @@ def _partial(args: list, which: str) -> int:
     if not os.path.isfile(path):
         _err(f"{which}: {names[0]}: no such file")
         return 1
-    text = _read_text(path)
+    # tail needs the end of the file, so it reads all of it; head stops early.
+    text = _read_text(path, -1 if which == "tail" else 400_000)
     if text is None:
         return 1
     lines = text.splitlines()
-    chosen = lines[:count] if which == "head" else lines[-count:]
+    chosen = lines[:count] if which == "head" else lines[max(0, len(lines) - count):]
     for line in chosen:
         _out(line)
     return 0
 
 
 def _cmd_mkdir(args: list) -> int:
-    if not args:
+    names = [a for a in args if not a.startswith("-")]  # mkdir -p: makedirs already does that
+    if not names:
         _err("mkdir: which folder?")
         return 1
-    for name in args:
+    for name in names:
         path = _resolve(name)
         try:
             os.makedirs(path, exist_ok=True)
@@ -262,7 +265,11 @@ def _cmd_rm(args: list) -> int:
             if not recursive:
                 _err(f"rm: {name} is a folder - use rm -r {name}")
                 return 1
-            shutil.rmtree(path, ignore_errors=True)
+            try:
+                shutil.rmtree(path)
+            except OSError as error:
+                _err(f"rm: {error}")
+                return 1
         else:
             try:
                 os.remove(path)
@@ -293,6 +300,11 @@ def _move_or_copy(args: list, which: str) -> int:
         return 1
     if os.path.isdir(target):
         target = os.path.join(target, os.path.basename(source))
+    real_source, real_target = os.path.realpath(source), os.path.realpath(target)
+    if which == "cp" and os.path.isdir(source) and (
+            real_target == real_source or real_target.startswith(real_source + os.sep)):
+        _err("cp: a folder cannot be copied into itself")
+        return 1
     try:
         if which == "mv":
             shutil.move(source, target)
@@ -364,7 +376,14 @@ def _cmd_tree(args: list) -> int:
 
 
 def _cmd_du(args: list) -> int:
-    root = _resolve(args[0]) if args else os.getcwd()
+    paths = [a for a in args if not a.startswith("-")]  # du -h: a flag, not a name
+    root = _resolve(paths[0]) if paths else os.getcwd()
+    if os.path.isfile(root):
+        _out(f"{_shorten(root)}  {_size(os.path.getsize(root))} in 1 file")
+        return 0
+    if not os.path.isdir(root):
+        _err(f"du: {paths[0] if paths else root}: no such file or folder")
+        return 1
     total = 0
     files = 0
     for folder, _folders, names in os.walk(root):
@@ -650,6 +669,9 @@ def help_text() -> str:
         ("Files", ["ls", "cd", "pwd", "cat", "head", "tail", "mkdir", "touch",
                    "rm", "mv", "cp", "find", "tree", "du"]),
         ("Running", ["run", "serve", "servers", "stop", "open", "preview"]),
+        ("Tools", ["calc", "todo", "passgen", "hash", "base64", "wc", "grep",
+                   "diff", "cal", "loc", "echo"]),
+        ("PyCmd and notes", ["pcmd", "note"]),
         ("The app", ["go", "clear", "version", "env", "which", "help"]),
     ]
     lines = ["Commands (everything else is Python):", ""]
@@ -818,6 +840,9 @@ def _cmd_hash(args: list) -> int:
     target = " ".join(rest)
     path = _resolve(target)
     digest = hashlib.new(kind)
+    if os.path.isdir(path):
+        _err(f"hash: {target} is a folder - name a file in it")
+        return 1
     if os.path.isfile(path):
         with open(path, "rb") as handle:
             for chunk in iter(lambda: handle.read(1 << 20), b""):
@@ -860,9 +885,12 @@ def _cmd_wc(args: list) -> int:
         return 1
     totals = [0, 0, 0]
     for name in args:
-        text = _read_text(_resolve(name)) if os.path.isfile(_resolve(name)) else None
+        path = _resolve(name)
+        if not os.path.isfile(path):
+            _err(f"wc: {name}: {'is a folder' if os.path.isdir(path) else 'no such file'}")
+            return 1
+        text = _read_text(path, -1)  # all of it: counts of the first 400k chars are wrong
         if text is None:
-            _err(f"wc: {name}: not a text file")
             return 1
         counts = [text.count("\n") + (0 if text.endswith("\n") or not text else 1), len(text.split()), len(text)]
         totals = [a + b for a, b in zip(totals, counts)]
@@ -896,7 +924,10 @@ def _cmd_grep(args: list) -> int:
             files += [os.path.join(folder, n) for n in names]
     shown = 0
     for path in files:
-        if os.path.getsize(path) > 2_000_000:
+        try:
+            if os.path.getsize(path) > 2_000_000:
+                continue
+        except OSError:  # a broken link, or a file that vanished: skip it
             continue
         text = _read_text(path, 2_000_000) if path else None
         if not text or "\0" in text[:1024]:
@@ -921,9 +952,12 @@ def _cmd_diff(args: list) -> int:
         return 1
     texts = []
     for name in args:
-        text = _read_text(_resolve(name)) if os.path.isfile(_resolve(name)) else None
+        path = _resolve(name)
+        if not os.path.isfile(path):
+            _err(f"diff: {name}: {'is a folder' if os.path.isdir(path) else 'no such file'}")
+            return 1
+        text = _read_text(path, -1)  # all of it, or two long files can look the same
         if text is None:
-            _err(f"diff: {name}: not a text file")
             return 1
         texts.append(text.splitlines(keepends=True))
     lines = list(difflib.unified_diff(texts[0], texts[1], fromfile=args[0], tofile=args[1]))
@@ -1173,11 +1207,10 @@ def _pcmd_packages(sub: str, rest: list) -> int:
         if not rest:
             _err("pcmd remove: which package?")
             return 1
-        path = os.path.join(folder, rest[0] + ".pcmd")
-        if not os.path.isfile(path):
+        if rest[0] not in installed:  # a name, not a path: ../x must not reach outside
             _err(f"pcmd remove: {rest[0]} is not installed here")
             return 1
-        os.remove(path)
+        os.remove(os.path.join(folder, rest[0] + ".pcmd"))
         _out(f"removed {rest[0]}")
         return 0
     try:

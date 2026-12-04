@@ -7,6 +7,7 @@ downloads folder, and a zip is built from the workspace only.
 
 from __future__ import annotations
 
+import http.client
 import os
 import shutil
 import time
@@ -28,6 +29,14 @@ def configure(downloads_dir: str, workspace_dir: str) -> None:
     _downloads_dir = downloads_dir
     _workspace_dir = workspace_dir
     os.makedirs(downloads_dir, exist_ok=True)
+
+
+def _discard(path: str) -> None:
+    """Removes a file a failed transfer left half-written. Missing is fine."""
+    try:
+        os.remove(path)
+    except OSError:
+        pass
 
 
 def _safe_name(name: str) -> str:
@@ -66,7 +75,10 @@ def download(url: str, progress=None) -> dict:
     if "://" not in url:
         url = "https://" + url
 
-    parsed = urllib.parse.urlparse(url)
+    try:
+        parsed = urllib.parse.urlparse(url)
+    except ValueError:
+        return {"ok": False, "error": "That does not look like a URL."}
     if parsed.scheme not in ("http", "https"):
         return {"ok": False, "error": f"Only http and https are supported (got {parsed.scheme!r})."}
 
@@ -93,31 +105,53 @@ def download(url: str, progress=None) -> dict:
                 }.get(content_type, "")
 
             target = _unique(_downloads_dir, _safe_name(suggested))
-            total = int(response.headers.get("Content-Length") or 0)
+            try:
+                total = int(response.headers.get("Content-Length") or 0)
+            except ValueError:
+                total = 0
             written = 0
+            too_big = False
             report(f"Downloading {os.path.basename(target)}...")
 
-            with open(target, "wb") as handle:
-                while True:
-                    chunk = response.read(64 * 1024)
-                    if not chunk:
-                        break
-                    written += len(chunk)
-                    if written > MAX_BYTES:
-                        handle.close()
-                        os.remove(target)
-                        return {"ok": False, "error": "That file is larger than 64 MB."}
-                    handle.write(chunk)
-                    if total:
-                        report(f"{written * 100 // total}%  ({written // 1024} KB)")
-                    else:
-                        report(f"{written // 1024} KB")
+            # Any failure while the bytes are arriving leaves a partial file
+            # behind unless it is removed here, so the removal covers every
+            # exception, not just the size limit.
+            try:
+                with open(target, "wb") as handle:
+                    while True:
+                        chunk = response.read(64 * 1024)
+                        if not chunk:
+                            break
+                        written += len(chunk)
+                        if written > MAX_BYTES:
+                            too_big = True
+                            break
+                        handle.write(chunk)
+                        if total:
+                            report(f"{written * 100 // total}%  ({written // 1024} KB)")
+                        else:
+                            report(f"{written // 1024} KB")
+            except BaseException:
+                _discard(target)
+                raise
+            if too_big:
+                _discard(target)
+                return {"ok": False, "error": "That file is larger than 64 MB."}
+            if total and written < total:
+                # The server closed the connection early. Reads simply stop at
+                # that point without raising, so this is the only check that
+                # catches it; keeping the bytes would save half a file as whole.
+                _discard(target)
+                return {"ok": False, "error": "The download was interrupted before it finished."}
     except urllib.error.HTTPError as exc:
         return {"ok": False, "error": f"The server returned HTTP {exc.code}."}
     except urllib.error.URLError as exc:
         return {"ok": False, "error": f"Could not reach it: {getattr(exc, 'reason', exc)}"}
     except TimeoutError:
         return {"ok": False, "error": "The download timed out."}
+    except http.client.HTTPException as exc:
+        # A connection that drops mid-body raises this, not an OSError.
+        return {"ok": False, "error": f"The download was interrupted: {exc}"}
     except OSError as exc:
         return {"ok": False, "error": f"Could not save it: {exc}"}
 
@@ -125,6 +159,18 @@ def download(url: str, progress=None) -> dict:
 
 
 SOURCE_NAME = "pycmdcode"
+
+
+def _plain_member(name: str) -> bool:
+    """Whether an archive member name stays inside its own folder.
+
+    The repack copies names out of a downloaded archive, so an entry called
+    `../x` or `C:\\x` would be carried into pycmdcode.zip and would escape
+    when that zip is unpacked on another machine. Such entries are left out.
+    """
+    if "\\" in name or name.startswith("/") or ":" in name.split("/", 1)[0]:
+        return False
+    return all(part != ".." for part in name.split("/"))
 
 
 def download_source(url: str, progress=None) -> dict:
@@ -136,6 +182,12 @@ def download_source(url: str, progress=None) -> dict:
     """
     if _downloads_dir is None:
         return {"ok": False, "error": "downloads are not configured"}
+    try:
+        scheme = urllib.parse.urlparse(url).scheme
+    except ValueError:
+        scheme = ""
+    if scheme not in ("http", "https"):
+        return {"ok": False, "error": "The source address must be http or https."}
     import tempfile
     import zipfile
 
@@ -147,6 +199,10 @@ def download_source(url: str, progress=None) -> dict:
     raw = tempfile.NamedTemporaryFile(prefix="pycmd-source-", suffix=".zip", delete=False,
                                       dir=_downloads_dir)
     raw.close()
+    target = os.path.join(_downloads_dir, SOURCE_NAME + ".zip")
+    partial = target + ".part"
+    files = 0
+    done = False
     try:
         request = urllib.request.Request(url, headers={"User-Agent": USER_AGENT})
         written = 0
@@ -161,14 +217,11 @@ def download_source(url: str, progress=None) -> dict:
                 handle.write(chunk)
                 report(f"{written // 1024} KB")
         report("Naming it pycmdcode...")
-        target = os.path.join(_downloads_dir, SOURCE_NAME + ".zip")
-        partial = target + ".part"
-        files = 0
         with zipfile.ZipFile(raw.name) as source, zipfile.ZipFile(partial, "w", zipfile.ZIP_DEFLATED) as out:
             for info in source.infolist():
                 parts = info.filename.split("/", 1)
                 rest = parts[1] if len(parts) > 1 else ""
-                if not rest:
+                if not rest or not _plain_member(rest):
                     continue
                 name = f"{SOURCE_NAME}/{rest}"
                 if info.is_dir():
@@ -180,17 +233,20 @@ def download_source(url: str, progress=None) -> dict:
                 out.writestr(entry, source.read(info.filename))
                 files += 1
         os.replace(partial, target)
+        done = True
     except urllib.error.HTTPError as exc:
         return {"ok": False, "error": f"The server returned HTTP {exc.code}."}
     except urllib.error.URLError as exc:
         return {"ok": False, "error": f"Could not reach it: {getattr(exc, 'reason', exc)}"}
-    except (OSError, zipfile.BadZipFile) as exc:
+    except http.client.HTTPException as exc:
+        return {"ok": False, "error": f"The download was interrupted: {exc}"}
+    except (OSError, zipfile.BadZipFile, NotImplementedError, RuntimeError) as exc:
         return {"ok": False, "error": f"Could not save it: {exc}"}
     finally:
-        try:
-            os.remove(raw.name)
-        except OSError:
-            pass
+        # A failed repack must not leave its half-built .part zip in Downloads.
+        if not done:
+            _discard(partial)
+        _discard(raw.name)
     return {"ok": True, "path": target, "name": os.path.basename(target), "bytes": os.path.getsize(target),
             "files": files}
 
@@ -212,17 +268,22 @@ def adopt(path: str, name: str = "", replace: str = "") -> dict:
     wanted = _safe_name(name or os.path.basename(path))
     target = os.path.join(_downloads_dir, wanted)
     if replace and os.path.isfile(target):
-        try:
-            os.remove(target)
-        except OSError as exc:
-            return {"ok": False, "error": f"could not replace it: {exc}"}
+        # Replacing a file with itself would delete the only copy before the
+        # copy below could make one.
+        if not os.path.samefile(path, target):
+            try:
+                os.remove(target)
+            except OSError as exc:
+                return {"ok": False, "error": f"could not replace it: {exc}"}
     else:
         target = _unique(_downloads_dir, wanted)
 
-    try:
-        shutil.copy2(path, target)
-    except OSError as exc:
-        return {"ok": False, "error": f"could not save it: {exc}"}
+    if not (os.path.isfile(target) and os.path.samefile(path, target)):
+        try:
+            shutil.copy2(path, target)
+        except OSError as exc:
+            _discard(target)
+            return {"ok": False, "error": f"could not save it: {exc}"}
 
     return {
         "ok": True,
@@ -265,18 +326,23 @@ def export_folder(path: str, name: str = "") -> dict:
     if not os.path.isdir(folder):
         return {"ok": False, "error": "that folder no longer exists"}
 
-    label = name or f"{os.path.basename(folder) or 'workspace'}.zip"
-    target = _unique(_downloads_dir, _safe_name(label))
-    if not target.endswith(".zip"):
-        target += ".zip"
+    # The .zip ending is settled before the name is checked for a clash:
+    # adding it afterwards could land on an archive that already exists and
+    # overwrite it.
+    label = _safe_name(name or f"{os.path.basename(folder) or 'workspace'}.zip")
+    if not label.endswith(".zip"):
+        label += ".zip"
+    target = _unique(_downloads_dir, label)
 
     count = 0
+    downloads = os.path.abspath(_downloads_dir)
     try:
         with zipfile.ZipFile(target, "w", zipfile.ZIP_DEFLATED) as archive:
             for walked, _, files in os.walk(folder):
                 # An export that swallowed the downloads folder would grow
                 # every time it ran, archiving its own previous archives.
-                if os.path.abspath(walked).startswith(os.path.abspath(_downloads_dir)):
+                here = os.path.abspath(walked)
+                if here == downloads or here.startswith(downloads + os.sep):
                     continue
                 for filename in files:
                     full = os.path.join(walked, filename)
@@ -284,10 +350,12 @@ def export_folder(path: str, name: str = "") -> dict:
                     archive.write(full, relative)
                     count += 1
     except OSError as exc:
+        # A failed build must not leave a truncated zip in Downloads.
+        _discard(target)
         return {"ok": False, "error": f"Could not build the archive: {exc}"}
 
     if count == 0:
-        os.remove(target)
+        _discard(target)
         return {"ok": False, "error": "that folder has no files in it"}
 
     return {
@@ -308,12 +376,17 @@ def listing() -> list:
         full = os.path.join(_downloads_dir, name)
         if not os.path.isfile(full):
             continue
-        rows.append({
-            "name": name,
-            "path": full,
-            "bytes": os.path.getsize(full),
-            "modified": int(os.path.getmtime(full)),
-        })
+        try:
+            rows.append({
+                "name": name,
+                "path": full,
+                "bytes": os.path.getsize(full),
+                "modified": int(os.path.getmtime(full)),
+            })
+        except OSError:
+            # Gone between listdir and stat - download_source's temp file
+            # comes and goes while the list is being drawn.
+            continue
     rows.sort(key=lambda row: row["modified"], reverse=True)
     return rows
 
@@ -348,5 +421,6 @@ def copy_to_workspace(path: str) -> dict:
                     break
                 dst.write(chunk)
     except OSError as exc:
+        _discard(target)
         return {"ok": False, "error": str(exc)}
     return {"ok": True, "path": target, "name": os.path.basename(target)}

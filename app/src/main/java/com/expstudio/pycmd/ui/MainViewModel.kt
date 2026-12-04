@@ -93,6 +93,7 @@ enum class Tab(val label: String) {
     MCP("MCP"),
     NOTES("Notes"),
     CREATOR("Creator"),
+    WEBTOOL("Tool"),
     APPEARANCE("Appearance"),
     SYSTEM("System");
 
@@ -117,7 +118,7 @@ enum class Tab(val label: String) {
             APPEARANCE -> "appearance"
             // The console and the editor are a full-screen WebView each, with
             // nowhere to put a card that would not be in the way.
-            CONSOLE, EDITOR, MORE, TOOL, PLUGIN_PANEL, MCP, NOTES, CREATOR -> null
+            CONSOLE, EDITOR, MORE, TOOL, PLUGIN_PANEL, MCP, NOTES, CREATOR, WEBTOOL -> null
         }
 }
 
@@ -3821,6 +3822,22 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
     fun workspaceRootPath(): String = workspace.root.absolutePath
 
     /** The Notes board's bridge: called from the WebView's JavaScript thread. */
+    /** 4.2: which tool page (calc, timer, paint, journal) the Tool tab shows. */
+    private val _webTool = MutableStateFlow("calc")
+    val webTool: StateFlow<String> = _webTool.asStateFlow()
+    fun openWebTool(page: String) { _webTool.value = page; selectTab(Tab.WEBTOOL) }
+
+    /** A file from a tool page into <workspace>/tools. */
+    fun toolSave(name: String, data: String, base64: Boolean): String {
+        val clean = name.replace(Regex("[^A-Za-z0-9 ._-]"), "_").trim('.', ' ').take(80).ifEmpty { "file.txt" }
+        val dir = File(workspaceRootPath(), "tools").apply { mkdirs() }
+        val bytes = if (base64) android.util.Base64.decode(data, android.util.Base64.DEFAULT) else data.toByteArray()
+        if (bytes.size > 30 * 1024 * 1024) return "{\"ok\":false,\"error\":\"too big\"}"
+        File(dir, clean).writeBytes(bytes)
+        viewModelScope.launch { refreshFiles(_files.value.directory ?: workspace.root) }
+        return "{\"ok\":true,\"path\":" + org.json.JSONObject.quote("tools/$clean") + "}"
+    }
+
     fun boardCall(name: String, json: String): String =
         engine.boardCallBlocking(name, json, workspaceRootPath())
 

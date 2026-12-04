@@ -203,8 +203,10 @@
   function buttons() { $('bUndo').disabled = !past.length; $('bRedo').disabled = !future.length; }
   function changed() {
     buttons(); $('saved').textContent = '…'; clearTimeout(saveTimer);
+    // save the board this change was made on, even if another board is open by then
+    var bid = id, bd = B;
     saveTimer = setTimeout(function () {
-      call('save', { id: id, board: B }).then(function (r) { $('saved').textContent = r.ok ? 'saved' : 'not saved'; if (!r.ok) toast(r.error || 'That did not save.'); });
+      call('save', { id: bid, board: bd }).then(function (r) { $('saved').textContent = r.ok ? 'saved' : 'not saved'; if (!r.ok) toast(r.error || 'That did not save.'); });
     }, 600);
     // and to your other devices, quietly, once you stop for a moment
     clearTimeout(syncTimer); if (cloudOn) syncTimer = setTimeout(function () { sync(true); }, 15000);
@@ -278,7 +280,8 @@
     } else {
       var hint = { heading: 'Heading', link: 'Title', frame: 'Section', code: '// code' }[c.type] || 'Write something…';
       d.appendChild(textNode(c, 'text', c.text, hint, c.type === 'heading' || c.type === 'frame' || c.type === 'link', set));
-      if (c.type === 'link') { var a = el('a', '', c.url || ''); a.href = c.url || '#'; a.target = '_blank'; a.rel = 'noopener'; d.appendChild(a); }
+      // only web addresses become links: a javascript: address would run inside the board
+      if (c.type === 'link') { var a = el('a', '', c.url || ''); a.href = /^https?:\/\//i.test(c.url || '') ? c.url : '#'; a.target = '_blank'; a.rel = 'noopener'; d.appendChild(a); }
     }
     d.appendChild(el('div', 'dot')); d.appendChild(el('div', 'grip'));
     return d;
@@ -446,7 +449,7 @@
     if (editing || /INPUT|TEXTAREA/.test((document.activeElement || {}).tagName)) return;
     var items = (e.clipboardData && e.clipboardData.items) || [];
     for (var i = 0; i < items.length; i++) {
-      if (items[i].type.indexOf('image/') === 0) { e.preventDefault(); shrink(items[i].getAsFile()).then(function (x) { addImage(x); }); return; }
+      if (items[i].type.indexOf('image/') === 0) { e.preventDefault(); shrink(items[i].getAsFile()).then(function (x) { addImage(x); }, function (err) { toast(err.message); }); return; }
     }
     var text = e.clipboardData && e.clipboardData.getData('text');
     if (text && text.trim()) {
@@ -461,7 +464,7 @@
   vp.addEventListener('dragover', function (e) { e.preventDefault(); });
   vp.addEventListener('drop', function (e) {
     e.preventDefault(); var at = toWorld(e.clientX, e.clientY), f = e.dataTransfer.files && e.dataTransfer.files[0];
-    if (f && /^image\//.test(f.type)) return shrink(f).then(function (x) { addImage(x, at); });
+    if (f && /^image\//.test(f.type)) return shrink(f).then(function (x) { addImage(x, at); }, function (err) { toast(err.message); });
     var t = e.dataTransfer.getData('text'); if (t) addCard('note', { text: t.slice(0, 6000) }, at);
   });
 
@@ -513,7 +516,7 @@
     call('images').then(function (r) {
       list.textContent = ''; if (!(r.files || []).length) list.appendChild(el('div', 'muted', 'No images in the workspace.'));
       (r.files || []).forEach(function (f) {
-        var b = el('button', '', f); b.onclick = function () { call('image', { path: f }).then(function (got) { if (!got.ok) return toast(got.error); shrinkUrl(got.src).then(function (x) { close(); addImage(x); }); }); };
+        var b = el('button', '', f); b.onclick = function () { call('image', { path: f }).then(function (got) { if (!got.ok) return toast(got.error); shrinkUrl(got.src).then(function (x) { close(); addImage(x); }, function (err) { toast(err.message); }); }); };
         list.appendChild(b);
       });
     });
@@ -674,6 +677,7 @@
     if (e.target.closest('input[type=checkbox], a')) return;
     var delItem = e.target.closest('[data-act="del-item"]');
     if (delItem) {
+      stopEdit();   // the item may be the one being typed in
       var dc = card(delItem.closest('.card').dataset.id);
       if (!dc.locked) deleteItem(dc, Number(delItem.dataset.item));
       return;
@@ -900,7 +904,9 @@
     else if (k === 'enter' && sel.length === 1) { e.preventDefault(); editCard(card(sel[0])); }
     else if (k.indexOf('arrow') === 0 && sel.length) {
       e.preventDefault(); var step = e.shiftKey ? 20 : 2, dx = k === 'arrowleft' ? -step : k === 'arrowright' ? step : 0, dy = k === 'arrowup' ? -step : k === 'arrowdown' ? step : 0;
-      selected().forEach(function (c) { if (!c.locked) { c.x += dx; c.y += dy; place(nodeOf(c), c); } }); wires(); changed();
+      var movers = selected().filter(function (c) { return !c.locked; });
+      if (movers.length && !e.repeat) remember();   // a held key is one undo step, like a drag
+      movers.forEach(function (c) { c.x += dx; c.y += dy; place(nodeOf(c), c); }); wires(); changed();
     }
   });
 
@@ -911,6 +917,7 @@
     listing.forEach(function (b) { var o = el('option', '', b.id === id ? (B.name || 'Board') : b.name); o.value = b.id; if (b.id === id) o.selected = true; s.appendChild(o); });
   }
   function open(which) {
+    stopEdit();   // leave no text half-typed in a card that is about to go
     return call('listing').then(function (l) { listing = l.boards || []; return call('load', { id: which || l.current }); }).then(function (r) {
       if (!r.ok) return toast(r.error || 'That board would not open.');
       id = r.id; B = r.board; B.cards = B.cards || []; B.links = B.links || []; B.view = B.view || { x: 0, y: 0, z: 1 };

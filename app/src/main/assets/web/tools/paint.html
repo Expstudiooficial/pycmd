@@ -1,0 +1,69 @@
+<!doctype html>
+<html><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no"><title>Paint</title>
+<script src="kit.js"></script>
+<style>html,body{height:100%;overflow:hidden}body{display:flex;flex-direction:column}
+.bar{display:flex;gap:5px;flex-wrap:wrap;padding:6px;border-bottom:1px solid var(--k-line);background:var(--k-sur);align-items:center}
+.bar button{padding:6px 9px}#stage{flex:1;position:relative;overflow:hidden;background:#222 repeating-conic-gradient(#2a2a2a 0 25%,#222 0 50%) 0 0/20px 20px;touch-action:none}
+canvas{position:absolute;left:50%;top:50%;transform:translate(-50%,-50%);background:#fff;box-shadow:0 4px 20px #0008;touch-action:none}</style></head>
+<body>
+<div class="bar" id="bar">
+  <span id="tools"></span><input type="color" id="col" value="#1e88e5"><input type="range" id="size" min="1" max="60" value="6" title="Brush size" style="width:90px">
+  <label class="mut"><input type="checkbox" id="fillsh"> filled</label>
+  <button id="undo" title="Undo (Ctrl+Z)">↶</button><button id="redo" title="Redo">↷</button>
+  <select id="dim"><option value="800x600">800×600</option><option value="1080x1080">1080²</option><option value="1080x1920">phone</option><option value="1920x1080">wide</option><option value="64x64">icon 64</option></select>
+  <button id="bg">Background</button><button id="open">Open picture</button><button id="clear" class="bad">Clear</button><button class="p" id="save">Save PNG</button>
+</div>
+<div id="stage"><canvas id="c"></canvas></div>
+<script>
+(function () {
+  var $ = function (i) { return document.getElementById(i); }, c = $('c'), x = c.getContext('2d'), tool = 'pen', past = [], future = [], start = null, snap = null;
+  var TOOLS = [['pen', '✏'], ['marker', '🖍'], ['erase', '🧽'], ['line', '╱'], ['rect', '▭'], ['ellipse', '◯'], ['arrow', '➜'], ['fill', '🪣'], ['text', 'T'], ['pick', '💧'], ['spray', '💨']];
+  TOOLS.forEach(function (t) { var b = document.createElement('button'); b.textContent = t[1]; b.title = t[0]; b.onclick = function () { tool = t[0]; draw(); }; b.dataset.t = t[0]; $('tools').appendChild(b); });
+  function draw() { document.querySelectorAll('#tools button').forEach(function (b) { b.classList.toggle('on', b.dataset.t === tool); }); }
+  function size(w, h, keep) { var old = keep && c.width ? x.getImageData(0, 0, c.width, c.height) : null; c.width = w; c.height = h; x.fillStyle = '#fff'; x.fillRect(0, 0, w, h); if (old) x.putImageData(old, 0, 0); fit(); }
+  function fit() { var r = $('stage').getBoundingClientRect(), k = Math.min((r.width - 16) / c.width, (r.height - 16) / c.height, 4); c.style.width = c.width * k + 'px'; c.style.height = c.height * k + 'px'; }
+  function save() { past.push(x.getImageData(0, 0, c.width, c.height)); if (past.length > 40) past.shift(); future = []; PT.set('paint.img', null); }
+  function at(e) { var r = c.getBoundingClientRect(); return { x: (e.clientX - r.left) / r.width * c.width, y: (e.clientY - r.top) / r.height * c.height }; }
+  function style() { x.strokeStyle = x.fillStyle = $('col').value; x.lineWidth = +$('size').value; x.lineCap = x.lineJoin = 'round'; x.globalAlpha = tool === 'marker' ? .35 : 1; x.globalCompositeOperation = tool === 'erase' ? 'destination-out' : 'source-over'; }
+  function shape(a, b) {
+    style(); x.beginPath();
+    if (tool === 'line' || tool === 'arrow') { x.moveTo(a.x, a.y); x.lineTo(b.x, b.y); if (tool === 'arrow') { var g = Math.atan2(b.y - a.y, b.x - a.x), L = 10 + x.lineWidth * 2; x.moveTo(b.x, b.y); x.lineTo(b.x - L * Math.cos(g - .5), b.y - L * Math.sin(g - .5)); x.moveTo(b.x, b.y); x.lineTo(b.x - L * Math.cos(g + .5), b.y - L * Math.sin(g + .5)); } x.stroke(); }
+    else if (tool === 'rect') { x.rect(a.x, a.y, b.x - a.x, b.y - a.y); $('fillsh').checked ? x.fill() : x.stroke(); }
+    else if (tool === 'ellipse') { x.ellipse((a.x + b.x) / 2, (a.y + b.y) / 2, Math.abs(b.x - a.x) / 2, Math.abs(b.y - a.y) / 2, 0, 0, 7); $('fillsh').checked ? x.fill() : x.stroke(); }
+  }
+  function flood(p) {
+    var w = c.width, h = c.height, d = x.getImageData(0, 0, w, h), px = d.data, i0 = (Math.floor(p.y) * w + Math.floor(p.x)) * 4, from = [px[i0], px[i0 + 1], px[i0 + 2], px[i0 + 3]];
+    var n = parseInt($('col').value.slice(1), 16), to = [n >> 16 & 255, n >> 8 & 255, n & 255, 255]; if (from.join() === to.join()) return;
+    var st = [[Math.floor(p.x), Math.floor(p.y)]], near = function (i) { return Math.abs(px[i] - from[0]) + Math.abs(px[i + 1] - from[1]) + Math.abs(px[i + 2] - from[2]) + Math.abs(px[i + 3] - from[3]) < 48; };
+    while (st.length) { var q = st.pop(), X = q[0], Y = q[1]; if (X < 0 || Y < 0 || X >= w || Y >= h) continue; var i = (Y * w + X) * 4; if (!near(i)) continue; px[i] = to[0]; px[i + 1] = to[1]; px[i + 2] = to[2]; px[i + 3] = 255; st.push([X + 1, Y], [X - 1, Y], [X, Y + 1], [X, Y - 1]); }
+    x.putImageData(d, 0, 0);
+  }
+  c.onpointerdown = function (e) {
+    c.setPointerCapture(e.pointerId); var p = at(e); save();
+    if (tool === 'fill') return flood(p);
+    if (tool === 'pick') { var d = x.getImageData(p.x, p.y, 1, 1).data; $('col').value = '#' + [d[0], d[1], d[2]].map(function (v) { return (v < 16 ? '0' : '') + v.toString(16); }).join(''); past.pop(); return; }
+    if (tool === 'text') { var t = prompt('Text'); if (t) { style(); x.font = 'bold ' + (+$('size').value * 4) + 'px system-ui'; x.fillText(t, p.x, p.y); } return; }
+    start = p; snap = x.getImageData(0, 0, c.width, c.height);
+    if (tool === 'pen' || tool === 'marker' || tool === 'erase') { style(); x.beginPath(); x.moveTo(p.x, p.y); x.lineTo(p.x + .1, p.y); x.stroke(); }
+  };
+  c.onpointermove = function (e) {
+    if (!start) return; var p = at(e);
+    if (tool === 'pen' || tool === 'marker' || tool === 'erase') { style(); x.lineTo(p.x, p.y); x.stroke(); }
+    else if (tool === 'spray') { style(); var r = +$('size').value * 2; for (var i = 0; i < 20; i++) { var a = Math.random() * 7, d = Math.random() * r; x.fillRect(p.x + Math.cos(a) * d, p.y + Math.sin(a) * d, 1.5, 1.5); } }
+    else { x.putImageData(snap, 0, 0); shape(start, p); }
+  };
+  c.onpointerup = c.onpointercancel = function () { start = null; x.globalAlpha = 1; x.globalCompositeOperation = 'source-over'; keep(); };
+  function keep() { clearTimeout(keep.t); keep.t = setTimeout(function () { try { localStorage.setItem('pt.paint.img', c.toDataURL()); } catch (e) {} }, 600); }
+  $('undo').onclick = function () { if (past.length) { future.push(x.getImageData(0, 0, c.width, c.height)); var d = past.pop(); if (d.width !== c.width) size(d.width, d.height); x.putImageData(d, 0, 0); keep(); } };
+  $('redo').onclick = function () { if (future.length) { past.push(x.getImageData(0, 0, c.width, c.height)); x.putImageData(future.pop(), 0, 0); keep(); } };
+  $('clear').onclick = function () { save(); x.fillStyle = '#fff'; x.fillRect(0, 0, c.width, c.height); keep(); };
+  $('bg').onclick = function () { save(); var d = x.getImageData(0, 0, c.width, c.height); x.fillStyle = $('col').value; x.fillRect(0, 0, c.width, c.height); var t = document.createElement('canvas'); t.width = c.width; t.height = c.height; t.getContext('2d').putImageData(d, 0, 0); x.drawImage(t, 0, 0); keep(); };
+  $('dim').onchange = function () { save(); var m = $('dim').value.split('x'); size(+m[0], +m[1], true); keep(); };
+  $('save').onclick = function () { PT.save('drawing-' + new Date().toISOString().slice(0, 19).replace(/[:T]/g, '-') + '.png', c.toDataURL('image/png')); };
+  $('open').onclick = function () { var i = document.createElement('input'); i.type = 'file'; i.accept = 'image/*'; i.onchange = function () { var r = new FileReader(); r.onload = function () { var im = new Image(); im.onload = function () { save(); var k = Math.min(1, 2000 / Math.max(im.width, im.height)); size(Math.round(im.width * k), Math.round(im.height * k)); x.drawImage(im, 0, 0, c.width, c.height); keep(); }; im.src = r.result; }; r.readAsDataURL(i.files[0]); }; i.click(); };
+  addEventListener('keydown', function (e) { if ((e.ctrlKey || e.metaKey) && e.key === 'z') $('undo').click(); if ((e.ctrlKey || e.metaKey) && e.key === 'y') $('redo').click(); });
+  addEventListener('resize', fit);
+  size(800, 600); draw();
+  try { var s = localStorage.getItem('pt.paint.img'); if (s) { var im = new Image(); im.onload = function () { size(im.width, im.height); x.drawImage(im, 0, 0); }; im.src = s; } } catch (e) {}
+}());
+</script></body></html>

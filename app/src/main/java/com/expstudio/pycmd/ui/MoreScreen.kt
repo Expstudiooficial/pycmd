@@ -42,6 +42,7 @@ import com.expstudio.pycmd.plugins.InstalledPlugin
 @Composable
 fun MoreScreen(
     serverCount: Int,
+    onWebTool: (String) -> Unit = {},
     downloadCount: Int,
     pluginCount: Int,
     errorCount: Int,
@@ -88,6 +89,18 @@ fun MoreScreen(
                 badge = if (teachStreak > 0) "${teachStreak}d" else null,
                 onClick = { onSelect(Tab.TEACH) },
             )
+        }
+        item {
+            DestinationRow(icon = PyIcons.Tune, title = "Calculator", subtitle = "Scientific, converter, number bases, tip and dates", badge = "new", onClick = { onWebTool("calc") })
+        }
+        item {
+            DestinationRow(icon = PyIcons.History, title = "Timers", subtitle = "Stopwatch, many timers at once, focus sessions, world clock", badge = "new", onClick = { onWebTool("timer") })
+        }
+        item {
+            DestinationRow(icon = PyIcons.Edit, title = "Paint", subtitle = "Draw, shapes, fill, text - save as PNG", badge = "new", onClick = { onWebTool("paint") })
+        }
+        item {
+            DestinationRow(icon = PyIcons.Description, title = "Journal", subtitle = "A diary with moods, #tags, streaks and Markdown", badge = "new", onClick = { onWebTool("journal") })
         }
         item {
             DestinationRow(

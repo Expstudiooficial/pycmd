@@ -41,6 +41,25 @@ object ReleaseNotes {
 
     val ALL: List<ReleaseNote> = listOf(
         ReleaseNote(
+            versionCode = 44,
+            versionName = "4.3.0",
+            headline = "Four new tabs: Calculator, Timers, Paint and Journal - and a big bug sweep.",
+            added = listOf(
+                "Calculator (More): scientific keys, typed maths with history and memory, degrees or radians, " +
+                    "a unit converter for 8 kinds of units, number bases, tip and split, percent and days between dates.",
+                "Timers: a stopwatch with laps (save them as a file), as many named timers at once as you like, " +
+                    "focus sessions (pomodoro) with long breaks, and a world clock.",
+                "Paint: pen, marker, eraser, spray, lines, arrows, boxes, circles, fill, text and a colour picker, " +
+                    "undo and redo, canvas sizes, open a picture, and save as PNG into Files > tools.",
+                "Journal: a diary with moods, #tags, search, a day streak, Markdown preview and export.",
+            ),
+            fixed = listOf(
+                "Console: tail, rm -r, mkdir -p, ls -l, du, cp into itself, wc and diff of big files, grep with broken links, hash of a folder, and pcmd remove are fixed; help lists every command.",
+                "Music: free downloads check the library has room and report a refused song; searches with symbols work.",
+                "Cloud: a dropped connection is a clear message, the sign-in file is private from the start, and a damaged progress import is refused.",
+            ),
+        ),
+        ReleaseNote(
             versionCode = 43,
             versionName = "4.2.0",
             headline = "Free full songs in Music, Pages inside Servers, and more Creator blocks.",
