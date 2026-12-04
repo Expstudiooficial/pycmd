@@ -792,7 +792,7 @@ private fun CloudFolder(
                 EmptyState(
                     icon = PyIcons.Cloud,
                     title = "Sign in to use the cloud",
-                    hint = "A free PyCmd account gives you 800 KB of cloud storage, the same on your phone and your PC.",
+                    hint = "A free PyCmd account gives you 450 KB of cloud storage, the same on your phone and your PC.",
                 )
                 TextButton(onClick = onSignIn) { Text("Sign in or make an account") }
             }

@@ -753,6 +753,9 @@ object PythonEngine {
     suspend fun musicQueue(playlistId: String): JSONObject =
         musicCall("queue", playlistId)
 
+    /** 4.2: free full songs (Internet Archive): free_search(query) and free_download(id). */
+    suspend fun musicFree(name: String, arg: String): JSONObject = musicCall(name, arg)
+
     private suspend fun musicCall(name: String, vararg args: Any?): JSONObject =
         withContext(controlDispatcher) {
             if (!_status.value.ready) {

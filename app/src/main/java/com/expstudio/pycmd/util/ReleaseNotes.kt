@@ -41,6 +41,22 @@ object ReleaseNotes {
 
     val ALL: List<ReleaseNote> = listOf(
         ReleaseNote(
+            versionCode = 43,
+            versionName = "4.2.0",
+            headline = "Free full songs in Music, Pages inside Servers, and more Creator blocks.",
+            added = listOf(
+                "Music > Free music: search thousands of free songs (Creative Commons and public domain, " +
+                    "from the Internet Archive) and download whole songs - not 30-second clips.",
+                "Pages now lives inside the Servers tab (Servers | Pages at the top).",
+                "Creator: 17 new Advanced blocks (melodies, orbit, random place, vibrate, wait a random time, " +
+                    "keep a number in range, stop everything, restart the game...) and 15 new Basic Python blocks.",
+            ),
+            fixed = listOf(
+                "Creator: the full-screen button in Play works in the app.",
+                "Cloud storage is now 450 KB per account, and one file can be at most 100 KB.",
+            ),
+        ),
+        ReleaseNote(
             versionCode = 42,
             versionName = "4.1.1",
             headline = "Creator: Play works on phones, and the Animator shows the scene.",

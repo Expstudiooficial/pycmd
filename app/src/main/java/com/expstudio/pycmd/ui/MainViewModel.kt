@@ -3136,6 +3136,17 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
      * flash, and three copies racing each other is slower than three in a row
      * as well as being impossible to report progress for.
      */
+    suspend fun freeMusicSearch(query: String): JSONObject = engine.musicFree("free_search", query)
+
+    fun freeMusicGet(id: String, title: String) {
+        showToast("Downloading $title…")
+        viewModelScope.launch {
+            val r = engine.musicFree("free_download", id)
+            showToast(if (r.optBoolean("ok")) "Added ${r.optJSONArray("added")?.length() ?: 0} songs by ${r.optString("artist")}" else r.optString("error", "That did not download."))
+            refreshMusic()
+        }
+    }
+
     fun importMusic(uris: List<Uri>) {
         if (uris.isEmpty()) return
         if (!engineStatus.value.ready) {
@@ -4012,7 +4023,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
             val rows = reply.optJSONArray("files")
             _account.value = _account.value.copy(
                 cloudUsed = reply.optLong("used"),
-                cloudQuota = reply.optLong("quota", 800 * 1024),
+                cloudQuota = reply.optLong("quota", 450 * 1024),
                 cloudFiles = (0 until (rows?.length() ?: 0)).mapNotNull { rows?.optJSONObject(it) }
                     .map { CloudFile(it.optString("path"), it.optLong("size")) },
             )
@@ -4028,7 +4039,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                     .getOrNull()
             }
             if (bytes == null) { showToast("Could not read that file."); return@launch }
-            if (bytes.size > 800 * 1024) { showToast("That file is over 800 KB."); return@launch }
+            if (bytes.size > 450 * 1024) { showToast("That file is over 450 KB."); return@launch }
             val reply = engine.teachAccount("cloud_put", name,
                 android.util.Base64.encodeToString(bytes, android.util.Base64.NO_WRAP))
             showToast(if (reply.optBoolean("ok")) "Uploaded $name." else reply.optString("error"))

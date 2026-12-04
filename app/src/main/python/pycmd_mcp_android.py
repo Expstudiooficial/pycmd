@@ -2,7 +2,7 @@
 
 The protocol and HTTP are pycmd_mcp's (shared with Windows). The tools are
 the phone's: the workspace's files, Python in the app's own interpreter,
-PyCmdTeach, the account and its 800 KB of cloud storage, plugins - and, through
+PyCmdTeach, the account and its 450 KB of cloud storage, plugins - and, through
 McpBridge on the Kotlin side, the screen itself: tabs, the console, the
 editor, screenshots.
 
@@ -151,7 +151,7 @@ def build(version="") -> pycmd_mcp.Registry:
     r.instructions = (
         "You are connected to PyCmd on an Android phone. Files are in its workspace (paths "
         "are relative to it). run_python runs Python on the phone. learn_* is PyCmdTeach, "
-        "cloud_* the account's 800 KB of storage. ui_* drives the screen: ui_state to see "
+        "cloud_* the account's 450 KB of storage. ui_* drives the screen: ui_state to see "
         "where it is, ui_navigate to change tab, ui_screenshot to look, console_run to type "
         "into the Console. Call help first if unsure.")
     path = "a path inside the workspace, e.g. 'site/index.html' ('' is the top)"
@@ -203,7 +203,7 @@ def build(version="") -> pycmd_mcp.Registry:
         ("review", "Lessons answered wrong and not yet put right.", {}, True),
         ("account", "The PyCmd account: signed in or not, last sync.", {}, True),
         ("sync", "Syncs Learn progress with the account now.", {}, False),
-        ("cloud_files", "Lists the account's cloud files and space used (800 KB each).", {},
+        ("cloud_files", "Lists the account's cloud files and space used (450 KB each).", {},
          True),
         ("cloud_get", "Reads a cloud file.", {"first": "file name"}, True),
         ("cloud_delete", "Deletes a cloud file.", {"first": "file name"}, False),

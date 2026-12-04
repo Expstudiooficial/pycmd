@@ -194,7 +194,7 @@ def _markdown(board: dict) -> str:
 
 
 CLOUD_PATH = "pycmd/boards.json"
-CLOUD_LIMIT = 700 * 1024
+CLOUD_LIMIT = 100 * 1024  # one cloud upload is at most 100 KB (4.2)
 
 
 def _merge(local: dict, remote: dict) -> tuple:

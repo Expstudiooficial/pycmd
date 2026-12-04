@@ -1,17 +1,24 @@
 # Prebuilt APK
 
-`PyCmd-4.1.1.apk` — ready to install, nothing else needed.
+`PyCmd-4.2.0.apk` — ready to install, nothing else needed.
 
 | | |
 |---|---|
 | Package | `com.expstudio.pycmd.debug` |
-| Version | 4.1.1 |
+| Version | 4.2.0 |
 | Size | 27 MB |
 | Signed with | the key in [`keystore/`](../keystore/), committed so updates can install over it |
 | Works on | Android 7.0 (API 24) and newer, **arm64-v8a and x86_64** — every phone since about 2016, and emulators |
 | SHA-256 | see [SHA256SUMS.txt](SHA256SUMS.txt) |
 
 The universal APK, as in 2.7.0: one file for a phone and for an emulator.
+
+## What is new in 4.2.0
+
+- **Free music:** Music › Free music searches thousands of free, legal songs (Creative Commons / public domain, Internet Archive) and downloads whole songs.
+- **Pages is inside Servers** now (Servers | Pages at the top).
+- **Creator:** 17 new Advanced blocks and 15 new Basic Python blocks; the full-screen button in Play works.
+- **Cloud:** 450 KB per account; one file at most 100 KB.
 
 ## What is new in 4.1.1
 

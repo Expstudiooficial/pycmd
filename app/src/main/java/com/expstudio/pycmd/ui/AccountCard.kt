@@ -64,10 +64,10 @@ data class TeachAccount(
     val formError: String = "",
     /** The answer to "is this username free", for the name being typed. */
     val nameCheck: NameCheck? = null,
-    /** Cloud storage: the files, and bytes used of the 800 KB. */
+    /** Cloud storage: the files, and bytes used of the 450 KB. */
     val cloudFiles: List<CloudFile> = emptyList(),
     val cloudUsed: Long = 0,
-    val cloudQuota: Long = 800 * 1024,
+    val cloudQuota: Long = 450 * 1024,
 )
 
 data class CloudFile(val path: String, val size: Long)
@@ -587,7 +587,7 @@ private fun ImportChoice(
     }
 }
 
-/** 800 KB of files on pycmd.pages.dev, on every device signed in. */
+/** 450 KB of files on pycmd.pages.dev, on every device signed in. */
 @Composable
 private fun CloudDialog(account: TeachAccount, actions: AccountActions, onDismiss: () -> Unit) {
     val kb = { bytes: Long -> if (bytes < 10240) "%.1f KB".format(bytes / 1024f) else "${bytes / 1024} KB" }

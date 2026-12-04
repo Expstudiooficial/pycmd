@@ -558,7 +558,9 @@ fun PyCmdRoot(viewModel: MainViewModel = viewModel()) {
                     },
                 )
 
-                Tab.SERVERS -> ServersScreen(
+                Tab.SERVERS -> Column(Modifier.fillMaxSize()) {
+                    ServersPagesBar(pages = false, onPick = viewModel::selectTab)
+                    ServersScreen(
                     state = serversState,
                     consoles = serverConsoles,
                     awaitingInput = awaitingInput,
@@ -588,6 +590,7 @@ fun PyCmdRoot(viewModel: MainViewModel = viewModel()) {
                         )
                     },
                 )
+                }
 
                 Tab.DOCS -> DocsScreen(
                     languages = languages,
@@ -732,7 +735,9 @@ fun PyCmdRoot(viewModel: MainViewModel = viewModel()) {
                     },
                 )
 
-                Tab.PAGES -> PagesScreen(
+                Tab.PAGES -> Column(Modifier.fillMaxSize()) {
+                    ServersPagesBar(pages = true, onPick = viewModel::selectTab)
+                    PagesScreen(
                     state = pagesState,
                     kitOn = kitOn,
                     onCreate = viewModel::createPage,
@@ -762,11 +767,14 @@ fun PyCmdRoot(viewModel: MainViewModel = viewModel()) {
                         )
                     },
                 )
+                }
 
                 Tab.MUSIC -> MusicScreen(
                     state = musicState,
                     playback = playback,
                     onImport = { musicLauncher.launch(arrayOf("audio/*", "video/*")) },
+                    onFreeSearch = viewModel::freeMusicSearch,
+                    onFreeGet = viewModel::freeMusicGet,
                     onPlay = viewModel::playTrack,
                     onPlayAll = viewModel::playEverything,
                     onPlayPlaylist = viewModel::playPlaylist,
@@ -1210,5 +1218,17 @@ private fun mcpAction(
             ok()
         }
         else -> org.json.JSONObject().put("ok", false).put("error", "unknown action $action")
+    }
+}
+
+/** 4.2: Pages lives inside the Servers tab - two switches at the top. */
+@Composable
+private fun ServersPagesBar(pages: Boolean, onPick: (Tab) -> Unit) {
+    Row(Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 6.dp)) {
+        androidx.compose.material3.FilterChip(selected = !pages, onClick = { onPick(Tab.SERVERS) },
+            label = { Text("Servers") })
+        Spacer(Modifier.size(8.dp))
+        androidx.compose.material3.FilterChip(selected = pages, onClick = { onPick(Tab.PAGES) },
+            label = { Text("Pages (websites)") })
     }
 }

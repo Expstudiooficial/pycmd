@@ -269,7 +269,7 @@
     rows.forEach(function (r) { t.appendChild(el('tr', {}, el('td', { style: 'padding:3px 8px 3px 0;white-space:nowrap' }, el('kbd', { text: r[0] })), el('td', { text: r[1] }))); });
     ST.sheet('Creator Studio', el('div', {},
       el('p', { html: '<b>Make a game in three steps:</b> put things in the scene (＋ Add), give them behaviour in <b>Events</b> (⚡ Quick has ready-made ones), and press <b>▶ Play</b>. Animate anything in the <b>Animator</b>.' }),
-      el('p', { class: 'note', text: 'Games save on this device (Files › creator) by default. The cloud keeps them on all your devices, but it holds only 800 KB, so save big games on the device. File › Export makes a web page anyone can play.' }),
+      el('p', { class: 'note', text: 'Games save on this device (Files › creator) by default. The cloud keeps them on all your devices, but it holds only 450 KB, so save big games on the device. File › Export makes a web page anyone can play.' }),
       t), [{ text: 'OK', cls: 'primary' }]);
   }
 

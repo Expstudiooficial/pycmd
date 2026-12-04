@@ -69,15 +69,6 @@ fun MoreScreen(
 
         item {
             DestinationRow(
-                icon = PyIcons.Dns,
-                title = "Pages",
-                subtitle = "Websites that live in the app, switched on and off",
-                badge = if (pageCount > 0) pageCount.toString() else null,
-                onClick = { onSelect(Tab.PAGES) },
-            )
-        }
-        item {
-            DestinationRow(
                 icon = PyIcons.MusicNote,
                 title = "Music",
                 subtitle = "Your own audio, playing while you work - and with the app closed",

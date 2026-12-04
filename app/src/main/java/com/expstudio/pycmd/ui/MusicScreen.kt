@@ -90,6 +90,8 @@ fun MusicScreen(
     state: MusicState,
     playback: Playback,
     onImport: () -> Unit,
+    onFreeSearch: suspend (String) -> org.json.JSONObject = { org.json.JSONObject() },
+    onFreeGet: (String, String) -> Unit = { _, _ -> },
     onPlay: (MusicTrack) -> Unit,
     onPlayAll: () -> Unit,
     onPlayPlaylist: (MusicPlaylist) -> Unit,
@@ -122,6 +124,8 @@ fun MusicScreen(
     /** Sections plugins have added to this screen; empty when none are on. */
     pluginSections: @Composable () -> Unit = {},
 ) {
+    var freeOpen by androidx.compose.runtime.saveable.rememberSaveable { androidx.compose.runtime.mutableStateOf(false) }
+    if (freeOpen) FreeMusicDialog(onFreeSearch, onFreeGet) { freeOpen = false }
     var naming by remember { mutableStateOf(false) }
     var renamingList by remember { mutableStateOf<MusicPlaylist?>(null) }
     var removingList by remember { mutableStateOf<MusicPlaylist?>(null) }
@@ -183,6 +187,8 @@ fun MusicScreen(
                     )
                     GhostButton("New playlist", PyIcons.PlaylistAdd, { naming = true })
                 }
+                Spacer(Modifier.height(8.dp))
+                GhostButton("Free music (full songs)", PyIcons.MusicNote, { freeOpen = true })
                 if (state.busy.isNotEmpty()) BusyRow(state.busy)
                 if (state.missing > 0) {
                     Spacer(Modifier.height(8.dp))
@@ -1064,4 +1070,44 @@ private fun readableLength(millis: Long): String {
     } else {
         "$minutes:${rest.toString().padStart(2, '0')}"
     }
+}
+
+/** 4.2: search the Internet Archive's free (Creative Commons / public domain) music and download whole songs. */
+@Composable
+private fun FreeMusicDialog(search: suspend (String) -> org.json.JSONObject, get: (String, String) -> Unit, close: () -> Unit) {
+    var query by androidx.compose.runtime.remember { androidx.compose.runtime.mutableStateOf("") }
+    var rows by androidx.compose.runtime.remember { androidx.compose.runtime.mutableStateOf(listOf<org.json.JSONObject>()) }
+    var note by androidx.compose.runtime.remember { androidx.compose.runtime.mutableStateOf("Free songs, whole and legal: Creative Commons or public domain, from the Internet Archive.") }
+    var ask by androidx.compose.runtime.remember { androidx.compose.runtime.mutableStateOf(0) }
+    androidx.compose.runtime.LaunchedEffect(ask) {
+        note = "Searching…"
+        val r = search(query)
+        val a = r.optJSONArray("results")
+        rows = if (a == null) emptyList() else List(a.length()) { a.getJSONObject(it) }
+        note = if (r.optBoolean("ok")) "${r.optInt("total")} found - tap one to add its songs" else r.optString("error", "No answer")
+    }
+    androidx.compose.material3.AlertDialog(
+        onDismissRequest = close,
+        confirmButton = { androidx.compose.material3.TextButton(onClick = close) { Text("Close") } },
+        title = { Text("Free music") },
+        text = {
+            Column {
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    androidx.compose.material3.OutlinedTextField(query, { query = it }, Modifier.weight(1f), singleLine = true,
+                        placeholder = { Text("piano, lofi, rock…") })
+                    androidx.compose.material3.TextButton(onClick = { ask++ }) { Text("Search") }
+                }
+                Text(note, style = androidx.compose.material3.MaterialTheme.typography.bodySmall)
+                androidx.compose.foundation.lazy.LazyColumn(Modifier.height(320.dp)) {
+                    items(rows.size) { i ->
+                        val r = rows[i]
+                        Column(Modifier.fillMaxWidth().clickable { get(r.optString("id"), r.optString("title")) }.padding(vertical = 8.dp)) {
+                            Text(r.optString("title"), maxLines = 1)
+                            Text(r.optString("artist") + " · " + r.optString("license"), style = androidx.compose.material3.MaterialTheme.typography.bodySmall, maxLines = 1)
+                        }
+                    }
+                }
+            }
+        },
+    )
 }

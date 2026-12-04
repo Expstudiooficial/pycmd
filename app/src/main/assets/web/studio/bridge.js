@@ -29,7 +29,7 @@
     var settings = store('settings') || { mode: 'basic', save_to: 'device' };
     if (name === 'settings') { Object.assign(settings, p.set || {}); store('settings', settings); return { ok: true, settings: settings }; }
     if (name === 'games') {
-      return { ok: true, cloud_limit: 819200, folder: 'creator', save_to: settings.save_to || 'device',
+      return { ok: true, cloud_limit: 460800, folder: 'creator', save_to: settings.save_to || 'device',
         cloud: { signed_in: false, games: [], used: 0 },
         games: Object.keys(games).map(function (k) { var g = games[k]; return { name: k, where: 'device', mode: g.mode, saved: g.saved || 0, bytes: JSON.stringify(g).length, path: 'creator/' + k + '.pcgame' }; })
           .sort(function (a, b) { return b.saved - a.saved; }) };
@@ -49,7 +49,7 @@
       a.href = URL.createObjectURL(new Blob([p.html], { type: 'text/html' })); a.click();
       return { ok: true, path: a.download, bytes: p.html.length };
     }
-    if (name === 'cloud_usage') return { ok: true, signed_in: false, used: 0, limit: 819200, games: [] };
+    if (name === 'cloud_usage') return { ok: true, signed_in: false, used: 0, limit: 460800, games: [] };
     return { ok: false, error: 'Open Creator in the PyCmd app for this.' };
   }
 

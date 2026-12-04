@@ -129,7 +129,25 @@
     forward3: op('d3', 'walk {steps} forward', { steps: N(0.2) }, { dim: '3d' }),
     cam_mode: op('d3', 'camera mode {mode}', { mode: ['choice:third person|first person|top down|fixed', 'third person'] }, { dim: '3d' }),
     set_sky: op('d3', 'set sky to {c}', { c: ['color', '#87b5e8'] }, { dim: '3d' }),
-    set_glow: op('d3', 'set glow to {c}', { c: ['color', '#000000'] }, { dim: '3d' })
+    set_glow: op('d3', 'set glow to {c}', { c: ['color', '#000000'] }, { dim: '3d' }),
+    // 4.2
+    random_pos: op('motion', 'go to a random place'),
+    stop_moving: op('motion', 'stop moving'),
+    orbit: op('motion', 'circle around {obj} at distance {r} speed {speed}', { obj: ['obj', 'Player'], r: N(100), speed: N(90) }),
+    set_size: op('looks', 'set width {w} height {h}', { w: N(100), h: N(100) }),
+    toggle: op('looks', 'show or hide (switch)'),
+    set_font: op('looks', 'set text size to {v}', { v: N(32) }),
+    set_glow2d: op('looks', 'set glow to {v}', { v: N(20) }),
+    melody: op('sound', 'play notes {notes} each {secs} s', { notes: ['str', 'C4 E4 G4 C5'], secs: N(0.2) }),
+    vibrate: op('sound', 'vibrate the phone {ms} ms', { ms: N(80) }),
+    wait_random: op('control', 'wait between {a} and {b} seconds', { a: N(0.5), b: N(2) }),
+    stop_all: op('control', 'stop every script'),
+    random_var: op('vars', 'set {name} to a random number from {a} to {b}', { name: ['var', 'n'], a: N(1), b: N(10) }),
+    clamp_var: op('vars', 'keep {name} between {lo} and {hi}', { name: ['var', 'score'], lo: N(0), hi: N(100) }),
+    freeze: op('physics', 'freeze (stop all movement)'),
+    set_bounce: op('physics', 'set bounciness to {v} %', { v: N(50) }),
+    cam_reset: op('camera', 'camera back to the start'),
+    new_game: op('game', 'start the whole game again')
   };
   S.PROPS = { x: 'num', y: 'num', z: 'num', rot: 'num', rx: 'num', ry: 'num', rz: 'num', sx: 'num', sy: 'num', sz: 'num',
     w: 'num', h: 'num', d: 'num', opacity: 'num', color: 'color', visible: 'bool', image: 'asset', text: 'text', emissive: 'color' };
@@ -589,6 +607,13 @@
     var self = this, A = function (n) { return self.arg(me, b, n); }, i, until, n;
     var target = me.stage ? null : me;
     switch (b.op) {
+      case 'wait_random': { var lo = num(A('a')), hi = num(A('b')); until = this.time + lo + Math.random() * Math.max(0, hi - lo); do { yield; } while (this.time < until); return; }
+      case 'melody': {
+        var notes = String(A('notes')).split(/[\s,]+/).filter(Boolean).slice(0, 64), each = Math.max(0.03, num(A('secs')));
+        for (var ni = 0; ni < notes.length; ni++) { if (notes[ni] !== '-') S.beep(S.noteFreq(notes[ni]), each * 0.9, 'triangle'); until = this.time + each; do { yield; } while (this.time < until); }
+        return;
+      }
+      case 'stop_all': this.threads = this.threads.filter(function (t) { return t.me === me; }); return 'stop';
       case 'wait': until = this.time + num(A('secs')); do { yield; } while (this.time < until); return;
       case 'wait_until': while (!A('cond')) yield; return;
       case 'repeat': n = Math.floor(num(A('n'))); for (i = 0; i < n; i++) { var r1 = yield* this.run(me, b.in || []); if (r1) return r1; yield; } return;
@@ -727,6 +752,20 @@
       case 'look_at': { need(); var la = this.find(a.obj, me); if (la) o.ry = Math.atan2(la.x - o.x, la.z - o.z) * 180 / Math.PI; break; }
       case 'forward3': { need(); var ry = num(o.ry) * Math.PI / 180, f = num(A('steps')); o.x += Math.sin(ry) * f; o.z += Math.cos(ry) * f; break; }
       case 'cam_mode': this.cam.mode = a.mode || 'third person'; break;
+      case 'random_pos': need(); o.x = Math.random() * this.game.width; o.y = Math.random() * this.game.height; break;
+      case 'stop_moving': need(); o.vx = 0; o.vy = 0; o.vz = 0; break;
+      case 'orbit': { need(); var c = this.find(a.obj, me); if (!c) break; o._ang = num(o._ang) + num(A('speed')) * Math.PI / 180 * (this.dt || 0.016); var rr = num(A('r')); o.x = c.x + Math.cos(o._ang) * rr; if (three) o.z = num(c.z) + Math.sin(o._ang) * rr; else o.y = c.y + Math.sin(o._ang) * rr; break; }
+      case 'set_size': need(); o.w = Math.max(0, num(A('w'))); o.h = Math.max(0, num(A('h'))); break;
+      case 'toggle': need(); o.visible = o.visible === false; break;
+      case 'set_font': need().font = Math.max(4, num(A('v'))); break;
+      case 'set_glow2d': need().glow = Math.max(0, num(A('v'))); break;
+      case 'vibrate': try { if (root.navigator && navigator.vibrate) navigator.vibrate(Math.min(2000, num(A('ms')))); } catch (e) {} break;
+      case 'random_var': { var r1 = Math.ceil(num(A('a'))), r2 = Math.floor(num(A('b'))); if (r2 < r1) { var t0 = r1; r1 = r2; r2 = t0; } this.setVar(me, a.name, r1 + Math.floor(Math.random() * (r2 - r1 + 1))); break; }
+      case 'clamp_var': this.setVar(me, a.name, Math.max(num(A('lo')), Math.min(num(A('hi')), num(this.getVar(me, a.name))))); break;
+      case 'freeze': need(); o.vx = 0; o.vy = 0; o.vz = 0; o.body = 'none'; break;
+      case 'set_bounce': need().bounce = Math.max(0, num(A('v')) / 100); break;
+      case 'cam_reset': { var cc = this.sc.camera || {}; this.cam.follow = ''; this.cam.zoom = num(cc.zoom || 1) || 1; this.cam.x = num(cc.x != null ? cc.x : this.game.width / 2); this.cam.y = num(cc.y != null ? cc.y : this.game.height / 2); break; }
+      case 'new_game': this.globals = copy(this.game.globals || {}); this.nextScene = (this.game.settings && this.game.settings.startScene) || this.game.scenes[0].id; break;
       default: throw new Error('this block is not known to this player - update PyCmd');
     }
   };
