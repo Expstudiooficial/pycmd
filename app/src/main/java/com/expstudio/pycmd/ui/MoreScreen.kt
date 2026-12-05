@@ -100,6 +100,9 @@ fun MoreScreen(
             DestinationRow(icon = PyIcons.Tune, title = "Optimize", subtitle = "Find big, old, duplicate and junk files and free up space", badge = "new", onClick = { onWebTool("optimize") })
         }
         item {
+            DestinationRow(icon = PyIcons.Terminal, title = "Office", subtitle = "Documents, sheets, slides, video and more - saved on your device", badge = "new", onClick = { onWebTool("office") })
+        }
+        item {
             DestinationRow(icon = PyIcons.Tune, title = "Calculator", subtitle = "Scientific, converter, number bases, tip and dates", badge = "new", onClick = { onWebTool("calc") })
         }
         item {

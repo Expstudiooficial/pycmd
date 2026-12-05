@@ -54,7 +54,34 @@ LOG = re.compile(r"\.log(\.\d+)?$", re.I)
 KEEPSAKE = re.compile(r"\.(jpe?g|png|heic|gif|webp|raw|cr2|nef|docx?|xlsx?|pptx?|pdf|odt|txt|md)$", re.I)
 BULKY = re.compile(r"\.(mp4|mkv|avi|mov|wmv|webm|iso|img|vhdx?|vmdk|zip|7z|rar|tar|gz|xz|bin)$", re.I)
 SKIP_DIRS = {"windows", "program files", "program files (x86)", "programdata", "$recycle.bin", "system volume information",
-             "appdata", ".git", ".svn", ".hg", "android", "proc", "sys", "dev"}
+             "appdata", ".git", ".svn", ".hg", "android", "proc", "sys", "dev", "boot", "efi", "recovery"}
+# Code and personal work: never suggest files inside these (dedup only for clearly-named copies).
+KEEP_TREE = {".git", ".svn", ".hg", "node_modules.keep"}
+PROJECT_MARK = (".git", "package.json", "Cargo.toml", "go.mod", "pom.xml", "pyproject.toml", "build.gradle", ".sln", ".csproj")
+
+
+def _protected_dirs(workspace: str) -> list:
+    """Folders whose files must NEVER be offered for deletion (only caches inside them may be)."""
+    out = []
+    try:
+        out.append(os.path.dirname(os.path.abspath(sys.executable)))   # the PyCmd install folder
+    except Exception:  # noqa: BLE001
+        pass
+    if workspace:
+        out.append(workspace)
+    for key in ("LOCALAPPDATA", "APPDATA", "PROGRAMDATA", "PROGRAMFILES", "PROGRAMFILES(X86)", "WINDIR", "SYSTEMROOT"):
+        v = os.environ.get(key)
+        if v:
+            out.append(v)
+    local = os.environ.get("LOCALAPPDATA")
+    if local:
+        out.append(os.path.join(local, "PyCmd"))       # chats, workspace, cloud files, music
+    return [os.path.realpath(x) for x in out if x]
+
+
+def _is_under(path: str, folders: list) -> bool:
+    real = os.path.realpath(path)
+    return any(real == f or real.startswith(f + os.sep) for f in folders)
 
 
 def _human(n: float) -> str:
@@ -84,16 +111,15 @@ def default_roots(workspace: str = "") -> list:
         roots.append(("Workspace", workspace))
     home = os.path.expanduser("~")
     if WINDOWS:
-        for name in ("Downloads", "Desktop", "Documents", "Videos", "Music", "Pictures"):
+        # Only the folders where deleting is genuinely safe. Not Documents/Pictures/Music (personal
+        # keepsakes) and not PyCmd's own data - the user can add any folder themselves.
+        for name in ("Downloads", "Videos"):
             p = os.path.join(home, name)
             if os.path.isdir(p):
                 roots.append((name, p))
         temp = os.environ.get("TEMP")
         if temp and os.path.isdir(temp):
             roots.append(("Temp", temp))
-        local = os.environ.get("LOCALAPPDATA")
-        if local and os.path.isdir(os.path.join(local, "PyCmd")):
-            roots.append(("PyCmd data", os.path.join(local, "PyCmd")))
     else:
         for p in ("/storage/emulated/0/Download", "/sdcard/Download"):
             if os.path.isdir(p) and os.access(p, os.R_OK):
@@ -108,15 +134,31 @@ def default_roots(workspace: str = "") -> list:
     return out
 
 
-def scan(roots: list, min_mb: float = 50, old_days: int = 180, progress=None, limit_files: int = 400_000,
+def scan(roots: list, min_mb: float = 50, old_days: int = 180, progress=None, workspace: str = "", limit_files: int = 400_000,
          limit_seconds: int = 120) -> dict:
     """Walks the folders once and returns ranked suggestions."""
     start, now = time.time(), time.time()
     files, by_size, items, empty_dirs, usage = [], {}, [], [], {}
     budget = [limit_files]
     me = os.path.realpath(sys.executable)
+    protected = _protected_dirs(workspace)
+    home = os.path.realpath(os.path.expanduser("~"))
+    # The user's own top folders: never suggest the folder itself, and never suggest personal
+    # documents as "big and old" (only clearly-named duplicate copies inside them).
+    personal = [os.path.realpath(os.path.join(home, n)) for n in
+                ("Documents", "Desktop", "Pictures", "Music", "Videos", "Downloads", "OneDrive")]
+
+    def blocked(path):
+        real = os.path.realpath(path)
+        if real == me or _is_under(real, protected):
+            return True                       # PyCmd itself, Windows, Program Files, app data
+        if real == home or real in personal or (isinstance(root_path, str) and real == os.path.realpath(root_path)):
+            return True                       # a whole top-level folder - never the folder itself
+        return False
 
     def add(path, size, kind, why, conf, safety, group=""):
+        if blocked(path) and kind != "cache":
+            return                            # caches inside protected folders are still fine to clear
         items.append({"path": path, "bytes": int(size), "kind": kind, "why": why, "confidence": round(conf, 2),
                       "safety": safety, "group": group, "score": size * conf})
 
@@ -125,11 +167,17 @@ def scan(roots: list, min_mb: float = 50, old_days: int = 180, progress=None, li
         if not os.path.isdir(root_path):
             continue
         top = os.path.realpath(root_path)
+        project_roots = []
         for base, dirs, names in os.walk(top):
             if time.time() - start > limit_seconds or budget[0] <= 0:
                 break
             if progress and len(files) % 2000 == 0:
                 progress(f"Looking through {os.path.relpath(base, top)[:60]} · {len(files):,} files")
+            rbase = os.path.realpath(base)
+            if any(m in names or os.path.isdir(os.path.join(base, m)) for m in (".git", ".svn", ".hg")) or \
+                    any(n.endswith(PROJECT_MARK) or n in PROJECT_MARK for n in names):
+                project_roots.append(rbase)       # a source project: don't suggest its files
+            in_project = any(rbase == pr or rbase.startswith(pr + os.sep) for pr in project_roots)
             had_dirs = bool(dirs)
             keep_dirs = []
             for d in dirs:
@@ -193,15 +241,16 @@ def scan(roots: list, min_mb: float = 50, old_days: int = 180, progress=None, li
                     twin = os.path.join(base, stem)
                     if os.path.isdir(twin) and age > 7:
                         add(full, size, "archive", f"its contents are already unpacked next to it in '{stem}'", 0.8, "review")
-                if size >= min_mb * MB and age >= old_days and not COPY_NAME.search(n):
+                # Big & forgotten: only bulky throwaway types (video, disk image, archive), only in a
+                # downloads/media/temp folder, never documents, photos, code or anything in a project.
+                low_base = base.lower()
+                downloadish = any(k in low_base for k in ("download", "\\temp", "/temp", "videos")) or "temp" in os.path.basename(low_base)
+                if (size >= min_mb * MB and age >= old_days and BULKY.search(nl) and not KEEPSAKE.search(nl)
+                        and downloadish and not in_project):
                     years = age / 365
-                    conf = 0.35 + min(0.35, years * 0.15)
-                    if BULKY.search(nl):
-                        conf += 0.15
-                    if KEEPSAKE.search(nl):
-                        conf -= 0.2
-                    add(full, size, "old-big", f"{_human(size)}, not changed for {int(age)} days"
-                        + (" (over a year)" if years >= 1 else ""), max(0.1, conf), "review")
+                    conf = 0.3 + min(0.3, years * 0.12)
+                    add(full, size, "old-big", f"{_human(size)}, not opened for {int(age)} days"
+                        + (" (over a year)" if years >= 1 else ""), min(0.7, conf), "review")
             if progress and time.time() - start > limit_seconds:
                 progress("Stopped early: it was taking too long. Scan fewer folders for a full list.")
 
@@ -235,9 +284,21 @@ def scan(roots: list, min_mb: float = 50, old_days: int = 180, progress=None, li
                 dup_groups += 1
                 keep = min(same, key=_original_rank)
                 for p in same:
-                    if p != keep:
-                        add(p, size, "duplicate", f"an exact copy of {keep}", 0.97 if COPY_NAME.search(os.path.basename(p)) else 0.9,
-                            "safe", group=keep)
+                    if p == keep:
+                        continue
+                    base_p, low = os.path.basename(p), p.lower()
+                    named = bool(COPY_NAME.search(base_p))
+                    disposable = any(k in low for k in ("download", "temp", "\\tmp", "/tmp", "cache", "\\desktop"))
+                    keepsake = bool(KEEPSAKE.search(base_p))
+                    # Only offer a copy that is clearly safe to lose: one named like a copy, or one sitting
+                    # in Downloads/Temp/cache that is not a personal document or photo. Anything else - a
+                    # second document, a photo, a file in a normal folder - is kept, not guessed at.
+                    if named:
+                        add(p, size, "duplicate", f"a copy (its name says so) of {keep}", 0.96, "safe", group=keep)
+                    elif disposable and not keepsake:
+                        add(p, size, "duplicate", f"an exact copy of {keep}", 0.85, "safe", group=keep)
+                    elif disposable and keepsake:
+                        add(p, size, "duplicate", f"looks like a copy of {keep} - check before deleting", 0.5, "review", group=keep)
     for d in empty_dirs:
         add(d, 0, "empty", "an empty folder", 0.6, "safe")
 
@@ -398,7 +459,7 @@ def api(op: str, body: dict, workspace: str = "", progress=None) -> dict:
     if op == "roots":
         return {"ok": True, "roots": default_roots(workspace)}
     if op == "scan":
-        return scan(roots, float(body.get("min_mb") or 50), int(body.get("old_days") or 180), progress)
+        return scan(roots, float(body.get("min_mb") or 50), int(body.get("old_days") or 180), progress, workspace)
     if op == "delete":
         return delete(body.get("paths") or [], roots)
     if op == "quick":

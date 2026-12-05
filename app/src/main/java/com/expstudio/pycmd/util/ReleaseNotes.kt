@@ -41,6 +41,20 @@ object ReleaseNotes {
 
     val ALL: List<ReleaseNote> = listOf(
         ReleaseNote(
+            versionCode = 52,
+            versionName = "5.1.0",
+            headline = "An Office suite, a Design studio, and safer, smarter Local AI and Optimize.",
+            added = listOf(
+                "Office (More): 15 tools - a writer, spreadsheet with formulas and charts, slides, a video editor, PDF export, outline, planner, diagrams, forms, contacts, Markdown, a records table, a utility workbench, a snippet vault and a CV builder. Saved on your device; a warning when something is too big for the cloud.",
+                "Paint is now a Design studio: layers, movable text and shapes, templates, filters, SVG/PNG/JPG export - plus a Simple mode that draws from a skeleton of bones you pose, with easy keyframe animation and GIF export.",
+            ),
+            fixed = listOf(
+                "Local AI would not load the lightest model: the RAM limit was a hard wall that blocked it. The limit is gone; the slider only guides model choice now.",
+                "Optimize no longer suggests important things: it never offers PyCmd, Documents, photos, or files in a project - only clearly-named copies and throwaway downloads.",
+                "Local AI explains failures in plain words with a Try again button.",
+            ),
+        ),
+        ReleaseNote(
             versionCode = 51,
             versionName = "5.0.2",
             headline = "Local AI: clearer errors and a Try again button.",

@@ -15,7 +15,8 @@ label.f{display:block;margin:10px 0 3px;font-size:12px;color:var(--k-mut)}pre{wh
   <p class="mut" id="sub">Private AI that runs on this device. No account, no daily limits - just slower than the cloud.</p>
   <div id="prog" hidden><div class="row mut"><span id="step" class="grow"></span><span id="pct"></span><button id="cancel" hidden>Cancel</button></div><div class="bar"><i id="pbar" style="width:0"></i></div></div>
   <p id="err" style="color:var(--k-bad);white-space:pre-wrap" hidden></p>
-  <div class="row" id="setup" hidden><button class="p" id="install">Set up Local AI</button><select id="build"><option value="auto">GPU build if there is an NVIDIA card (about 2.5 GB)</option><option value="cpu">CPU build only (about 200 MB, works everywhere)</option></select><span class="mut">Downloads Python, PyTorch and AirLLM into PyCmd's own folder. Nothing else on the PC changes. It can take a while - the bar shows real progress.</span></div>
+  <div class="row" id="berow" hidden style="margin-bottom:6px"><span class="mut">Engine</span><select id="be"><option value="ollama">Ollama - recommended, fast on this PC</option><option value="airllm">AirLLM - for the very biggest models (slow, streams from disk)</option></select></div>
+  <div class="row" id="setup" hidden><button class="p" id="install">Set up</button><select id="build" hidden><option value="auto">GPU build if there is an NVIDIA card (about 2.5 GB)</option><option value="cpu">CPU build only (about 200 MB, works everywhere)</option></select><span class="mut" id="setupnote"></span></div>
 </div>
 <div class="card"><h2>This device</h2><div class="stat" id="stat"></div></div>
 <div class="card"><h2>Best for this device</h2><div class="picks" id="picks"><p class="mut">Working it out…</p></div></div>
@@ -33,6 +34,7 @@ label.f{display:block;margin:10px 0 3px;font-size:12px;color:var(--k-mut)}pre{wh
 <script>
 PT.boot(function () {
   var $ = function (i) { return document.getElementById(i); }, ANDROID = !!window.PyToolNative, st = {}, cat = null, shown = [], mineRows = [];
+  var backend = ANDROID ? 'litert' : 'ollama', DL = true;   // DL = download-then-use flow (Android + Ollama)
   function app(call, body) {
     try {
       if (window.PyToolNative) return Promise.resolve(JSON.parse(window.PyToolNative.agent(call, JSON.stringify(body || {}))));
@@ -56,7 +58,16 @@ PT.boot(function () {
       $('dot').className = 'dot' + (ready ? ' on' : '');
       $('title').textContent = ready ? 'Running: ' + (s.model || '') : s.running ? 'Starting: ' + (s.model || '') : 'Local AI';
       $('run').hidden = !!s.running; $('stopb').hidden = !s.running;
-      $('setup').hidden = ANDROID || s.installed || s.installing; $('uninst').hidden = ANDROID || !s.installed;
+      if (s.backend) backend = s.backend;
+      DL = ANDROID || backend === 'ollama';
+      $('berow').hidden = ANDROID;
+      if ($('be').value !== backend && !ANDROID) $('be').value = backend === 'airllm' ? 'airllm' : 'ollama';
+      $('build').hidden = backend !== 'airllm';
+      $('install').textContent = backend === 'ollama' ? 'Set up Ollama' : 'Set up AirLLM';
+      $('setupnote').textContent = backend === 'ollama'
+        ? 'Installs Ollama so models run fast on this PC (about 700 MB, one time). Nothing else changes.'
+        : 'Downloads Python, PyTorch and AirLLM into PyCmd\'s own folder (1-3 GB). For huge models; slower. The bar shows real progress.';
+      $('setup').hidden = ANDROID || s.installed || s.installing; $('uninst').hidden = ANDROID || backend !== 'airllm' || !s.installed;
       var failed = srv.step === 'failed', busy = s.installing || (s.running && !srv.loaded && !failed);
       if (failed) { $('run').hidden = false; $('run').textContent = 'Try again'; $('stopb').hidden = true; }
       else $('run').textContent = 'Run';
@@ -72,7 +83,7 @@ PT.boot(function () {
   function machine(m) {
     $('stat').innerHTML = [['RAM', gb(m.ram_total_gb) + '<span class="mut"> · ' + gb(m.ram_free_gb) + ' free</span>'], ['Free space', gb(m.disk_free_gb)],
       ['Cores', m.cores || '?'], [ANDROID ? 'Phone' : 'GPU', ANDROID ? esc(m.device || m.abi || '') : (m.gpu && m.gpu.name ? esc(m.gpu.name) + ' · ' + gb(m.gpu.vram_gb) : 'none (CPU only)')],
-      ['Engine', ANDROID ? 'LiteRT-LM (built in)' : (m.installed ? 'AirLLM ready' : 'not set up')]].map(function (r) { return '<div><span class="mut">' + r[0] + '</span><b>' + r[1] + '</b></div>'; }).join('');
+      ['Engine', ANDROID ? 'LiteRT-LM (built in)' : backend === 'ollama' ? (st.installed ? 'Ollama ready' : 'Ollama not set up') : (m.installed ? 'AirLLM ready' : 'AirLLM not set up')]].map(function (r) { return '<div><span class="mut">' + r[0] + '</span><b>' + r[1] + '</b></div>'; }).join('');
   }
   // ---- library
   function tags(r) {
@@ -94,7 +105,7 @@ PT.boot(function () {
       var d = PT.el('<div class="model"><div class="grow"><b></b><div class="mut"></div><div class="row" style="margin-top:4px">' + tags(r) + '</div></div><button class="p"></button></div>');
       d.querySelector('b').textContent = r.id; d.querySelector('.mut').textContent = r.about || '';
       var b = d.querySelector('button');
-      if (ANDROID) { b.textContent = r.downloaded ? 'Use' : 'Download'; b.onclick = function () { r.downloaded ? use(r) : download(r); }; }
+      if (DL) { b.textContent = r.downloaded ? 'Use' : 'Download'; b.onclick = function () { r.downloaded ? use(r) : download(r); }; }
       else { b.textContent = st.model === r.id ? 'Running' : 'Use'; b.onclick = function () { use(r); }; }
       $('list').appendChild(d);
     });
@@ -113,17 +124,19 @@ PT.boot(function () {
     $('picks').innerHTML = '';
     names.forEach(function (n) {
       var r = by[b[n[0]]]; if (!r) return;
-      var d = PT.el('<div class="pick"><span class="mut">' + n[1] + ' - ' + n[2] + '</span><b></b><div class="row" style="margin:6px 0">' + tags(r) + '</div><button class="p">' + (ANDROID && !r.downloaded ? 'Download' : 'Use this') + '</button></div>');
-      d.querySelector('b').textContent = r.id; d.querySelector('button').onclick = function () { ANDROID && !r.downloaded ? download(r) : use(r); };
+      var d = PT.el('<div class="pick"><span class="mut">' + n[1] + ' - ' + n[2] + '</span><b></b><div class="row" style="margin:6px 0">' + tags(r) + '</div><button class="p">' + (DL && !r.downloaded ? 'Download' : 'Use this') + '</button></div>');
+      d.querySelector('b').textContent = r.id; d.querySelector('button').onclick = function () { DL && !r.downloaded ? download(r) : use(r); };
       $('picks').appendChild(d);
     });
   }
   function download(r) { op('download', { id: r.id, file: r.file }).then(function (x) { PT.toast(x.ok ? 'Downloading ' + r.id + ' - you can leave this page' : x.error); status(); }); }
   function use(r) {
-    PT.toast('Starting ' + r.id + (ANDROID ? '' : ' - the first start downloads and splits it, which takes a while'));
-    var arg = ANDROID ? { name: r.name || '' } : { id: r.id };
-    if (ANDROID && !arg.name) { return op('settings', { values: { model: r.id } }).then(function () { return mine(); }).then(function () { var f = mineRows.filter(function (m) { return m.id === r.id; })[0]; return slow('start', { name: f ? f.name : '' }); }).then(after); }
-    slow('start', arg).then(after);
+    PT.toast('Starting ' + r.id + (backend === 'airllm' ? ' - the first start splits it, which takes a while' : ''));
+    if (ANDROID) {
+      if (r.name) return slow('start', { name: r.name }).then(after);
+      return op('settings', { values: { model: r.id } }).then(mine).then(function () { var f = mineRows.filter(function (m) { return m.id === r.id; })[0]; return slow('start', { name: f ? f.name : '' }); }).then(after);
+    }
+    slow('start', { id: r.id }).then(after);
   }
   function after(x) { if (x && !x.ok) PT.toast(x.error || 'Could not start'); else if (x && x.note) PT.toast(x.note); status(); }
   // ---- downloaded
@@ -145,7 +158,9 @@ PT.boot(function () {
   function form(s) {
     var m = (cat && cat.machine) || {}, max = Math.max(2, Math.floor((m.ram_total_gb || 8) - 0.5));
     var f = '<label class="f">RAM the local AI may use: <b id="rv">' + (s.ram_gb || '') + '</b> GB of ' + gb(m.ram_total_gb) + (ANDROID ? ' (used to pick models)' : ' (kept in RAM; Windows pages out the rest)') + '</label><input type="range" id="s_ram" min="1" max="' + max + '" step="0.5" value="' + (s.ram_gb || Math.round(max / 2)) + '" style="width:100%">';
-    if (!ANDROID) {
+    if (!ANDROID && backend === 'ollama') {
+      f += '<label class="f">Keep the model in memory for (minutes after the last message)</label><input type="number" id="s_keep_minutes" min="0" max="120" value="' + (s.keep_minutes || 5) + '">';
+    } else if (!ANDROID) {
       f += '<label class="f">Compression (smaller and faster to stream; 4-bit needs an NVIDIA GPU)</label><select id="s_compression"><option value="auto">Automatic</option><option value="none">None (best quality)</option><option value="8bit">8-bit</option><option value="4bit">4-bit (smallest)</option></select>';
       f += '<label class="f">Device</label><select id="s_device"><option value="auto">Automatic (GPU if there is one)</option><option value="cpu">CPU only</option><option value="cuda">NVIDIA GPU</option></select>';
       f += '<label class="f">Context length (tokens the model reads at once)</label><input type="number" id="s_max_seq_len" min="512" max="32768" step="512" value="' + (s.max_seq_len || 2048) + '">';
@@ -163,17 +178,19 @@ PT.boot(function () {
     $('s_ram').oninput = function () { $('rv').textContent = $('s_ram').value; };
   }
   $('save').onclick = function () {
-    var v = {}; ['ram', 'compression', 'device', 'max_seq_len', 'prefetch', 'delete_original', 'backend', 'context', 'max_new_tokens', 'temperature', 'threads'].forEach(function (k) {
+    var v = {}; ['ram', 'compression', 'device', 'max_seq_len', 'prefetch', 'delete_original', 'backend', 'context', 'max_new_tokens', 'temperature', 'threads', 'keep_minutes'].forEach(function (k) {
       var e = $('s_' + k); if (!e) return; var key = k === 'ram' ? 'ram_gb' : k; v[key] = e.type === 'checkbox' ? e.checked : e.type === 'number' || e.type === 'range' ? +e.value : e.value;
     });
     op('settings', { values: v }).then(function (r) { PT.toast(r.ok ? 'Saved - applies the next time a model starts' : r.error); loadCatalogue(); });
   };
   // ---- buttons
   $('install').onclick = function () {
-    op('settings', { values: { gpu_build: $('build').value } }).then(function () { return op('install'); }).then(function (r) { if (!r.ok) PT.toast(r.error); status(); });
+    var pre = backend === 'airllm' ? op('settings', { values: { gpu_build: $('build').value } }) : Promise.resolve();
+    pre.then(function () { return op('install'); }).then(function (r) { if (!r.ok) PT.toast(r.error); status(); });
   };
+  $('be').onchange = function () { op('backend', { name: $('be').value }).then(function () { backend = $('be').value; status().then(loadCatalogue); }); };
   $('uninst').onclick = function () { if ($('uninst').dataset.sure) op('uninstall').then(status); else { $('uninst').dataset.sure = 1; $('uninst').textContent = 'Sure? (models stay)'; } };
-  $('run').onclick = function () { var s = (cat && cat.settings) || st.settings || {}; if ($('run').textContent === 'Try again') op('stop'); if (!s.model && !s.file) return PT.toast('Pick a model in the Library first'); slow('start', ANDROID ? { name: s.file } : { id: s.model }).then(after); };
+  $('run').onclick = function () { var s = (cat && cat.settings) || st.settings || {}; if ($('run').textContent === 'Try again') op('stop'); var id = s.model || s.file; if (!id) return PT.toast('Pick a model in the Library first'); slow('start', ANDROID ? { name: s.file } : { id: id }).then(after); };
   $('stopb').onclick = function () { op('stop').then(status); };
   $('cancel').onclick = function () { op('cancel').then(status); };
   $('go').onclick = function () { var q = $('q').value.trim(); if (!q) return; $('list').innerHTML = '<p class="mut">Searching…</p>'; slow('search', { query: q }).then(function (r) { r.ok ? draw(r.models) : ($('list').innerHTML = '<p class="mut">' + esc(r.error) + '</p>'); }); };

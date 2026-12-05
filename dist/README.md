@@ -1,17 +1,24 @@
 # Prebuilt APK
 
-`PyCmd-5.0.2.apk` — ready to install, nothing else needed.
+`PyCmd-5.1.0.apk` — ready to install, nothing else needed.
 
 | | |
 |---|---|
 | Package | `com.expstudio.pycmd.debug` |
-| Version | 5.0.2 |
+| Version | 5.1.0 |
 | Size | 27 MB |
 | Signed with | the key in [`keystore/`](../keystore/), committed so updates can install over it |
 | Works on | Android 7.0 (API 24) and newer, **arm64-v8a and x86_64** — every phone since about 2016, and emulators |
 | SHA-256 | see [SHA256SUMS.txt](SHA256SUMS.txt) |
 
 The universal APK, as in 2.7.0: one file for a phone and for an emulator.
+
+## What is new in 5.1.0
+
+- **Local AI now uses Ollama** as the default on Windows (installs it for you, model library + search, fast on CPU/GPU); AirLLM stays as the backup for the biggest models. The RAM-limit that blocked loading is removed.
+- **Office:** a suite of 15 tools (writer, spreadsheet with formulas/charts, slides, a video editor, PDF export, outline, planner, diagrams, forms, contacts, Markdown, records, a workbench, a snippet vault, a CV builder). Saved on your device.
+- **Design studio:** Paint rebuilt - layers, movable text/shapes, templates, filters, SVG/PNG/JPG export, plus a Simple mode that draws from a poseable skeleton of bones with keyframe animation and GIF export.
+- **Optimize is careful now:** never suggests PyCmd, Documents, photos or files in a project - only clearly-named copies and throwaway downloads.
 
 ## What is new in 5.0.2
 
