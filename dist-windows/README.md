@@ -37,6 +37,12 @@ describes that build and no other; a moving address would fail its own
 checksum the day after the next release. `latestUrl` always redirects to the
 newest release, and is the one to hand somebody or put on a page.
 
+## What is new in 7.7
+
+- **Web search for the AI agent:** it searches (DuckDuckGo, Bing, Wikipedia), reads the best page and answers from it with the link.
+- **✂ Compact:** the old part of a chat becomes a short summary (also automatic when a chat gets long), so long chats use far fewer tokens.
+- **Chats in your cloud:** up to 10 chats, saved compressed in your PyCmd cloud and synced between devices; long tool output is shortened when stored.
+
 ## What is new in 7.6
 
 - **The AI agent really acts now:** real tool calls. It saves files in the workspace, runs scripts and commands and reads their output, instead of pasting code for you to copy. On Windows it was missing its main tools - fixed.

@@ -347,11 +347,12 @@ def _h_look_set(host, payload):
 
 
 WHATS_NEW = {
-    "version": "7.6",
-    "title": "PyCmd for Windows 7.6",
+    "version": "7.7",
+    "title": "PyCmd for Windows 7.7",
     "items": [
-        ["The AI agent really acts", "It saves files in your workspace, runs scripts and commands and sees their output, adds notes and switches themes - no more pasting code for you to copy."],
-        ["It knows when it is done", "No repeated steps: it stops and sums up what it did."],
+        ["Web search", "The AI agent searches the web, reads pages and answers from them with the link."],
+        ["Compact chats", "✂ turns the old part of a chat into a short summary; it also happens by itself when a chat gets long."],
+        ["Chats in your cloud", "Up to 10 chats, saved compressed in your PyCmd cloud and synced between devices."],
     ],
 }
 
