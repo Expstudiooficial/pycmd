@@ -476,6 +476,11 @@ def downloaded() -> list:
     return out
 
 
+def _shards(model_id: str) -> str:
+    """AirLLM's split layers, one folder per model (AirLLM itself would put every model in the same one)."""
+    return os.path.join(root(), "shards", re.sub(r"[^\w.-]", "_", str(model_id).replace("/", "--")))
+
+
 def delete_model(model_id: str) -> dict:
     if _state["model"] == model_id:
         stop()
@@ -484,6 +489,7 @@ def delete_model(model_id: str) -> dict:
         return {"ok": False, "error": "bad model name"}
     shutil.rmtree(os.path.join(root(), "hf", "hub", name), ignore_errors=True)
     shutil.rmtree(os.path.join(root(), "shards", name), ignore_errors=True)
+    shutil.rmtree(_shards(model_id), ignore_errors=True)
     return {"ok": True}
 
 
@@ -507,14 +513,39 @@ def load():
         kw = dict(max_seq_len=int(args["max_seq_len"]), layer_shards_saving_path=args["shards"],
                   prefetching=bool(args["prefetch"]), delete_original=bool(args["delete_original"]))
         if args.get("compression") in ("4bit", "8bit"):
-            kw["compression"] = args["compression"]
+            try:
+                import bitsandbytes  # noqa: F401
+                kw["compression"] = args["compression"]
+            except Exception:
+                print("compression needs bitsandbytes, which is not installed - running without it", flush=True)
         if args.get("device") and args["device"] != "auto":
             kw["device"] = args["device"]
         state["model"] = AutoModel.from_pretrained(args["model"], **kw)
         state["tok"] = getattr(state["model"], "tokenizer", None) or AutoTokenizer.from_pretrained(args["model"], trust_remote_code=True)
         state["loaded"], state["step"] = True, "ready"
-    except Exception:
-        state["error"], state["step"] = traceback.format_exc()[-3000:], "failed"
+    except Exception as e:
+        print(traceback.format_exc(), flush=True)          # the whole story goes to the log
+        state["error"], state["step"] = friendly(e), "failed"
+def friendly(e):
+    t = (type(e).__name__ + ": " + str(e))
+    low = t.lower()
+    if "1455" in t or "paging file" in low or "commitment" in low:
+        return ("Windows ran out of memory while preparing the model (the first start loads one big file of it). "
+                "Close other apps, let Windows manage the page file size (System > About > Advanced > Performance), "
+                "or pick a smaller model. Details are in the Log tab.")
+    if "out of memory" in low and "cuda" in low:
+        return "The graphics card ran out of memory. In Settings pick Device: CPU only, or turn on 4-bit compression."
+    if "no space left" in low or "os error 112" in low or "disk full" in low:
+        return "The disk is full. Free some space (try the Optimize tab) or pick a smaller model."
+    if "401" in t or "gated" in low or "restricted" in low:
+        return "This model needs a Hugging Face sign-in and approval. Pick an open model from the Library."
+    if "404" in t or "repository not found" in low:
+        return "Hugging Face does not have that model (check the name)."
+    if "architectures" in low or "not supported" in low or "unrecognized" in low:
+        return "AirLLM cannot run this kind of model yet. Pick one from the suggested list."
+    if "connection" in low or "timed out" in low or "getaddrinfo" in low:
+        return "The download stopped (no connection?). Press Run again to carry on."
+    return t[-600:] + "  (full details in the Log tab)"
 def generate(messages, max_new, temperature, tools):
     tok, model = state["tok"], state["model"]
     try:
@@ -583,8 +614,11 @@ def _job_limit(proc, gb: float):
         k = ctypes.windll.kernel32
         job = k.CreateJobObjectW(None, None)
         info = EXT()
-        info.Basic.LimitFlags = 0x200 | 0x2000          # JOB_MEMORY limit + KILL_ON_JOB_CLOSE
-        info.JobMemoryLimit = int(gb * GB)
+        # A cap on the RAM it keeps (working set): Windows pages the rest out. A hard commit limit
+        # (0x200) made the one-time split fail with "paging file is too small" (os error 1455).
+        info.Basic.LimitFlags = 0x1 | 0x2000             # WORKINGSET + KILL_ON_JOB_CLOSE
+        info.Basic.MinimumWorkingSetSize = 32 * 1024 * 1024
+        info.Basic.MaximumWorkingSetSize = int(max(1.0, gb) * GB)
         k.SetInformationJobObject(job, 9, ctypes.byref(info), ctypes.sizeof(info))
         k.AssignProcessToJobObject(job, int(proc._handle))
         return job
@@ -617,7 +651,10 @@ def start(model_id: str = "") -> dict:
         comp = sets["compression"]
         if comp == "auto":
             comp = "4bit" if _gpu() else "none"
-        args = {"token": token, "port": port, "model": model_id, "shards": os.path.join(root(), "shards"),
+        legacy = os.path.join(root(), "shards")
+        for old in ("splitted_model", "splitted_model.4bit", "splitted_model.8bit"):
+            shutil.rmtree(os.path.join(legacy, old), ignore_errors=True)   # 8.0/8.1 shared one folder for every model
+        args = {"token": token, "port": port, "model": model_id, "shards": _shards(model_id),
                 "max_seq_len": sets["max_seq_len"], "prefetch": sets["prefetch"], "threads": sets["threads"],
                 "delete_original": sets["delete_original"], "compression": comp, "device": sets["device"]}
         env = dict(os.environ, HF_HOME=os.path.join(root(), "hf"), PYTHONNOUSERSITE="1", PYTHONUNBUFFERED="1",

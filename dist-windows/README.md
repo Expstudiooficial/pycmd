@@ -37,6 +37,12 @@ describes that build and no other; a moving address would fail its own
 checksum the day after the next release. `latestUrl` always redirects to the
 newest release, and is the one to hand somebody or put on a page.
 
+## What is new in 8.2
+
+- **Local AI starts reliably (Windows):** the RAM limit was a hard memory wall, so the first start of a model (which loads one big file of it to prepare it) failed with "paging file is too small" (os error 1455). It is now a cap on what stays in RAM; Windows pages out the rest.
+- **One folder per model:** AirLLM put every model's prepared layers in the same folder, so a second model could pick up the first one's layers. Each model now has its own; the old shared folder is cleared once.
+- **Plain errors + Try again:** memory, disk, sign-in-only and unsupported models are explained in words; the full details stay in the Log tab. 4-bit/8-bit compression is skipped instead of crashing when its library is missing.
+
 ## What is new in 8.1
 
 - **Local AI setup (Windows) shows real progress:** the 2.5 GB PyTorch download looked frozen because pip prints nothing without a console. Now: downloaded GB and %, a warning after 10 quiet minutes, Cancel, a CPU-only choice (about 200 MB), automatic fallback to the CPU build, and closing PyCmd stops setup and the local model.

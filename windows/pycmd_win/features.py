@@ -347,11 +347,12 @@ def _h_look_set(host, payload):
 
 
 WHATS_NEW = {
-    "version": "8.1",
-    "title": "PyCmd for Windows 8.1",
+    "version": "8.2",
+    "title": "PyCmd for Windows 8.2",
     "items": [
-        ["Local AI setup shows real progress", "The 2.5 GB PyTorch download used to look frozen: now you see GB and %, a Cancel button, a CPU-only choice (200 MB), and it falls back to the CPU build if the GPU one fails."],
-        ["Fixes", "Hidden buttons showed on some pages; Optimize skips OneDrive online-only files; saves from two pages no longer clash; closing PyCmd stops the local model and any setup."],
+        ["Local AI starts reliably", "The RAM limit made the first start fail with \"paging file is too small\": it is now a cap on what stays in RAM (Windows pages out the rest) instead of a hard wall."],
+        ["One folder per model", "Each model keeps its own prepared layers, so switching models never mixes them up."],
+        ["Plain errors", "Out of memory, full disk, sign-in-only models and unsupported models are explained in words, with Try again; details stay in the Log tab."],
     ],
 }
 
