@@ -91,6 +91,9 @@ fun MoreScreen(
             )
         }
         item {
+            DestinationRow(icon = PyIcons.Terminal, title = "AI agent", subtitle = "Ask PyCmd to do things for you - files, music, console, plugins and more", badge = "new", onClick = { onWebTool("agent") })
+        }
+        item {
             DestinationRow(icon = PyIcons.Tune, title = "Calculator", subtitle = "Scientific, converter, number bases, tip and dates", badge = "new", onClick = { onWebTool("calc") })
         }
         item {

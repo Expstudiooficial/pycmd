@@ -41,6 +41,23 @@ object ReleaseNotes {
 
     val ALL: List<ReleaseNote> = listOf(
         ReleaseNote(
+            versionCode = 45,
+            versionName = "4.4.0",
+            headline = "An AI agent that can run your whole PyCmd for you.",
+            added = listOf(
+                "AI agent (More): sign in, then ask in plain words. It can find, download, play and stop music, " +
+                    "make, edit and delete files, change the theme, use the console, plugins and Creator.",
+                "You see every step as a pill you can open. Ask mode asks before anything that changes things; " +
+                    "Auto runs on its own; Read only never changes anything.",
+                "Custom instructions, saved chats with search, export as Markdown, quick prompts, a usage meter " +
+                    "and a tool browser.",
+                "Each account gets 85,000 AI tokens and 50 requests a day.",
+            ),
+            fixed = listOf(
+                "At most 2 accounts can be made from one network address.",
+            ),
+        ),
+        ReleaseNote(
             versionCode = 44,
             versionName = "4.3.0",
             headline = "Four new tabs: Calculator, Timers, Paint and Journal - and a big bug sweep.",

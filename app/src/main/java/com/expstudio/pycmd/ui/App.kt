@@ -133,9 +133,10 @@ fun PyCmdRoot(viewModel: MainViewModel = viewModel()) {
     // The MCP server's hands on this screen (see mcp/McpBridge.kt): while the
     // app is showing, an agent's ui_* tools land here, on the main thread.
     val mcpActivity = androidx.compose.ui.platform.LocalContext.current as? android.app.Activity
+    val mcpAppearance = LocalAppearance.current
     androidx.compose.runtime.DisposableEffect(viewModel, mcpActivity) {
         com.expstudio.pycmd.mcp.McpBridge.handler = { action, args ->
-            mcpAction(action, args, viewModel, mcpActivity)
+            mcpAction(action, args, viewModel, mcpActivity, mcpAppearance)
         }
         onDispose { com.expstudio.pycmd.mcp.McpBridge.handler = null }
     }
@@ -664,7 +665,7 @@ fun PyCmdRoot(viewModel: MainViewModel = viewModel()) {
 
                 Tab.NOTES -> NotesScreen(onCall = viewModel::boardCall)
 
-                Tab.WEBTOOL -> WebToolScreen(page = webToolPage, onSave = viewModel::toolSave)
+                Tab.WEBTOOL -> WebToolScreen(page = webToolPage, onSave = viewModel::toolSave, onAgent = viewModel::agentCall)
 
                 Tab.CREATOR -> CreatorScreen(onCall = viewModel::creatorCall, onOpen = viewModel::creatorOpen)
 
@@ -1176,9 +1177,26 @@ private fun mcpAction(
     args: org.json.JSONObject,
     viewModel: MainViewModel,
     activity: android.app.Activity?,
+    appearance: Any? = null,
 ): org.json.JSONObject {
     val ok = { org.json.JSONObject().put("ok", true) }
     return when (action) {
+        // 4.4: the AI agent's music and theme tools
+        "music_play" -> {
+            val q = args.optString("query").lowercase().split(" ").filter { it.isNotBlank() }
+            val tracks = viewModel.music.value.tracks
+            val track = tracks.firstOrNull { t -> q.all { "${t.title} ${t.artist}".lowercase().contains(it) } } ?: tracks.firstOrNull().takeIf { q.isEmpty() }
+            if (track == null) org.json.JSONObject().put("ok", false).put("error", "no song matches - try music_library")
+            else { viewModel.playTrack(track); ok().put("playing", track.title) }
+        }
+        "music_pause" -> { viewModel.togglePlayback(); ok() }
+        "music_stop" -> { viewModel.stopMusic(); ok() }
+        "music_next" -> { viewModel.skipNext(); ok() }
+        "theme" -> {
+            val name = args.optString("name").trim().lowercase()
+            (appearance as? Appearance)?.choose(name)
+            ok().put("theme", name)
+        }
         "tabs" -> ok().put("open", viewModel.mcpScreenState().optString("tab"))
             .put("tabs", org.json.JSONArray(Tab.entries.filter { it != Tab.TOOL && it != Tab.PLUGIN_PANEL }
                 .map { it.name.lowercase() }))

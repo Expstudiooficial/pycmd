@@ -3828,6 +3828,8 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
     fun openWebTool(page: String) { _webTool.value = page; selectTab(Tab.WEBTOOL) }
 
     /** A file from a tool page into <workspace>/tools. */
+    fun agentCall(name: String, json: String): String = engine.agentCallBlocking(name, json)
+
     fun toolSave(name: String, data: String, base64: Boolean): String {
         val clean = name.replace(Regex("[^A-Za-z0-9 ._-]"), "_").trim('.', ' ').take(80).ifEmpty { "file.txt" }
         val dir = File(workspaceRootPath(), "tools").apply { mkdirs() }

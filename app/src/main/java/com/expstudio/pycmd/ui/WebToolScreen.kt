@@ -22,7 +22,12 @@ import androidx.compose.ui.viewinterop.AndroidView
  */
 @SuppressLint("SetJavaScriptEnabled")
 @Composable
-fun WebToolScreen(page: String, onSave: (String, String, Boolean) -> String, modifier: Modifier = Modifier) {
+fun WebToolScreen(
+    page: String,
+    onSave: (String, String, Boolean) -> String,
+    onAgent: (String, String) -> String = { _, _ -> "{\"ok\":false}" },
+    modifier: Modifier = Modifier,
+) {
     val context = LocalContext.current
     val theme = LocalPyTheme.current
     val corner = LocalCorner.current
@@ -30,6 +35,7 @@ fun WebToolScreen(page: String, onSave: (String, String, Boolean) -> String, mod
     val textScale = LocalTextScale.current
     val holder = remember { ToolHolder() }
     holder.onSave = onSave
+    holder.onAgent = onAgent
     val webView = remember(page) {
         WebView(context).apply {
             layoutParams = ViewGroup.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT)
@@ -58,6 +64,7 @@ fun WebToolScreen(page: String, onSave: (String, String, Boolean) -> String, mod
 
 private class ToolHolder {
     @Volatile var onSave: (String, String, Boolean) -> String = { _, _, _ -> "{\"ok\":false}" }
+    @Volatile var onAgent: (String, String) -> String = { _, _ -> "{\"ok\":false}" }
     var theme: String? = null
 }
 
@@ -66,4 +73,10 @@ private class ToolBridge(private val holder: ToolHolder) {
     fun save(name: String?, data: String?, base64: Boolean): String =
         runCatching { holder.onSave(name.orEmpty(), data.orEmpty(), base64) }
             .getOrElse { "{\"ok\":false,\"error\":" + org.json.JSONObject.quote(it.message ?: "could not save") + "}" }
+
+    /** The AI agent page: one step of its loop (chat, tool, tools, usage). */
+    @JavascriptInterface
+    fun agent(name: String?, json: String?): String =
+        runCatching { holder.onAgent(name.orEmpty(), json ?: "{}") }
+            .getOrElse { "{\"ok\":false,\"error\":" + org.json.JSONObject.quote(it.message ?: "agent failed") + "}" }
 }

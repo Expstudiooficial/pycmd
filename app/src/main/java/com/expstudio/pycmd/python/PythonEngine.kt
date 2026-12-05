@@ -1435,6 +1435,13 @@ object PythonEngine {
             .getOrElse { "{\"ok\":false,\"error\":" + JSONObject.quote(it.message ?: "board call failed") + "}" }
     }
 
+    /** 4.4: one step of the AI agent (pycmd_agent), blocking - the page calls it from its bridge thread. */
+    fun agentCallBlocking(name: String, json: String): String {
+        if (!::creator.isInitialized) return "{\"ok\":false,\"error\":\"Python is still starting - try again in a moment.\"}"
+        return runCatching { com.chaquo.python.Python.getInstance().getModule("pycmd_agent").callAttr("api", name, json, "Android").toString() }
+            .getOrElse { "{\"ok\":false,\"error\":" + JSONObject.quote(it.message ?: "agent call failed") + "}" }
+    }
+
     /** One call to Creator (pycmd_creator), answered as JSON text - blocking, like the board's. */
     fun creatorCallBlocking(name: String, json: String, workspace: String): String {
         if (!::creator.isInitialized) return "{\"ok\":false,\"error\":\"Python is still starting - try again in a moment.\"}"

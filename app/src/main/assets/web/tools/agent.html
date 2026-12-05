@@ -1,0 +1,190 @@
+<!doctype html>
+<html><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1"><title>AI agent</title>
+<script src="kit.js"></script>
+<style>
+html,body{height:100%;overflow:hidden}body{display:flex;flex-direction:column}
+.top{display:flex;gap:6px;align-items:center;padding:8px;border-bottom:1px solid var(--k-line);background:var(--k-sur);flex-wrap:wrap}
+.top b{font-size:15px}.meter{flex:1;min-width:120px;font-size:11px;color:var(--k-mut)}.bar{height:5px;border-radius:9px;background:var(--k-hi);overflow:hidden;margin-top:2px}.bar i{display:block;height:100%;background:var(--k-acc)}
+#log{flex:1;overflow:auto;padding:10px 12px 20px}
+.msg{margin:10px 0;max-width:860px}.msg.user{margin-left:auto;background:var(--k-hi);border:1px solid var(--k-line);border-radius:14px 14px 4px 14px;padding:8px 12px;width:fit-content;max-width:85%;white-space:pre-wrap}
+.msg.ai{line-height:1.55}.msg.ai pre{background:#0008;padding:8px;border-radius:8px;overflow:auto;font-size:12px}.msg.ai code{font-family:ui-monospace,monospace;background:#0005;padding:1px 4px;border-radius:4px}
+.meta{font-size:11px;color:var(--k-mut);display:flex;gap:8px;margin-top:3px}.meta button{padding:1px 7px;font-size:11px;border-radius:7px}
+.pill{border:1px solid var(--k-line);border-radius:12px;margin:6px 0;max-width:860px;background:var(--k-sur);overflow:hidden}
+.pill .h{display:flex;gap:8px;align-items:center;padding:6px 10px;cursor:pointer;font:12px ui-monospace,monospace}
+.pill .h .st{width:16px;text-align:center}.pill .h .nm{font-weight:700}.pill .h .ar{color:var(--k-mut);overflow:hidden;text-overflow:ellipsis;white-space:nowrap;flex:1}
+.pill .b{display:none;border-top:1px solid var(--k-line);padding:8px 10px;font:12px/1.45 ui-monospace,monospace;white-space:pre-wrap;word-break:break-word;max-height:260px;overflow:auto}
+.pill.open .b{display:block}.pill.err{border-color:var(--k-bad)}.pill .ask{display:flex;gap:6px;padding:0 10px 8px;flex-wrap:wrap}
+.think{color:var(--k-mut);font-size:13px;margin:8px 0}.think i{display:inline-block;animation:p 1s infinite}@keyframes p{50%{opacity:.2}}
+.foot{border-top:1px solid var(--k-line);padding:8px;background:var(--k-sur)}.chips{display:flex;gap:6px;overflow:auto;padding-bottom:6px}.chips button{white-space:nowrap;font-size:12px;padding:4px 10px;border-radius:99px}
+.in{display:flex;gap:6px;align-items:flex-end}#q{flex:1;resize:none;max-height:140px;min-height:42px}
+.side{position:fixed;inset:0;background:#0009;display:none;z-index:5}.side.on{display:flex;justify-content:flex-end}.side .p{width:min(440px,100%);height:100%;overflow:auto;background:var(--k-bg);border-left:1px solid var(--k-line);padding:12px}
+.side label{display:block;margin:10px 0 4px;font-size:12px;color:var(--k-mut)}.side textarea{width:100%;min-height:110px}.hist div{padding:7px;border-radius:8px;cursor:pointer;display:flex;gap:6px}.hist div:hover{background:var(--k-hi)}
+.empty{text-align:center;color:var(--k-mut);margin-top:12vh}.empty h1{font-size:22px;color:var(--k-fg)}
+</style></head>
+<body>
+<div class="top"><b>✦ Agent</b><span class="meter" id="meter">…</span>
+  <select id="mode" title="What it may do"><option value="ask">Ask before changes</option><option value="auto">Do it (auto)</option><option value="read">Read only</option></select>
+  <button id="newc" title="New chat">＋</button><button id="hist" title="Chats">☰</button><button id="set" title="Settings">⚙</button></div>
+<div id="log"></div>
+<div class="foot"><div class="chips" id="chips"></div>
+  <div class="in"><textarea id="q" rows="1" placeholder="Ask PyCmd to do something…"></textarea><button class="p" id="send">Send</button><button id="stop" hidden class="bad">Stop</button></div></div>
+<div class="side" id="side"><div class="p" id="panel"></div></div>
+<script>
+(function () {
+  var $ = function (i) { return document.getElementById(i); };
+  var S = Object.assign({ mode: 'ask', custom: '', steps: 8, enter: true, compact: false, allow: {}, font: 14, autoOpenErrors: true }, PT.get('agent.set', {}));
+  var chats = PT.get('agent.chats', []), cur = null, busy = false, stopped = false;
+  document.body.style.fontSize = S.font + 'px';
+  function saveSet() { PT.set('agent.set', S); }
+  function keepChats() { PT.set('agent.chats', chats.slice(0, 40)); }
+  // ---- the app: Android PyToolNative.agent (sync), PC PyTool.agent (promise)
+  function call(name, payload) {
+    try {
+      if (window.PyToolNative && window.PyToolNative.agent) return Promise.resolve(JSON.parse(window.PyToolNative.agent(name, JSON.stringify(payload || {}))));
+      if (window.PyTool && window.PyTool.agent) return window.PyTool.agent(name, payload || {});
+    } catch (e) { return Promise.resolve({ ok: false, error: String(e) }); }
+    return Promise.resolve({ ok: false, error: 'Open the AI agent inside the PyCmd app.' });
+  }
+  function later(fn) { return new Promise(function (r) { setTimeout(function () { r(fn()); }, 30); }); }
+  // ---- rendering
+  function md(t) {
+    return PT.esc(t).replace(/```(\w*)\n?([\s\S]*?)```/g, function (m, l, c) { return '<pre>' + c + '</pre>'; })
+      .replace(/`([^`\n]+)`/g, '<code>$1</code>').replace(/\*\*(.+?)\*\*/g, '<b>$1</b>').replace(/^- (.*)$/gm, '• $1').replace(/\n/g, '<br>');
+  }
+  function scroll() { var l = $('log'); l.scrollTop = l.scrollHeight; }
+  function time(t) { return new Date(t || Date.now()).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }); }
+  function draw() {
+    var l = $('log'); l.innerHTML = '';
+    if (!cur || !cur.items.length) {
+      l.innerHTML = '<div class="empty"><h1>What should PyCmd do?</h1><p>It can use your files, Python, the console and every plugin, Notes, Learn, music, Creator, themes and the screen.</p><p class="mut">Changes ask first unless you pick “Do it”. ' + S.steps + ' steps per request at most.</p></div>';
+      return;
+    }
+    cur.items.forEach(function (it, i) { l.appendChild(item(it, i)); });
+    scroll();
+  }
+  function item(it, i) {
+    if (it.role === 'user') { var u = PT.el('<div class="msg user"></div>'); u.textContent = it.content; return u; }
+    if (it.role === 'assistant') {
+      var a = PT.el('<div class="msg ai">' + md(it.content) + '<div class="meta"><span>' + time(it.at) + (it.tokens ? ' · ' + it.tokens + ' tokens' : '') + '</span><button>Copy</button>' + (i === cur.items.length - 1 ? '<button>Retry</button>' : '') + '</div></div>');
+      var bs = a.querySelectorAll('button');
+      bs[0].onclick = function () { try { navigator.clipboard.writeText(it.content); PT.toast('Copied'); } catch (e) {} };
+      if (bs[1]) bs[1].onclick = retry;
+      return a;
+    }
+    if (it.role === 'tool') {
+      var p = PT.el('<div class="pill' + (it.ok === false ? ' err' : '') + (it.open || (it.ok === false && S.autoOpenErrors && !S.compact) ? ' open' : '') + '"><div class="h"><span class="st"></span><span class="nm"></span><span class="ar"></span><span class="mut">▾</span></div><div class="b"></div></div>');
+      p.querySelector('.st').textContent = it.ok == null ? (it.waiting ? '?' : '…') : it.ok ? '✓' : '✕';
+      p.querySelector('.nm').textContent = it.name; p.querySelector('.ar').textContent = JSON.stringify(it.args || {});
+      p.querySelector('.b').textContent = 'args: ' + JSON.stringify(it.args || {}, null, 1) + (it.content ? '\n\n' + it.content : '');
+      p.querySelector('.h').onclick = function () { it.open = !p.classList.contains('open'); p.classList.toggle('open'); };
+      if (it.waiting) {
+        var ask = PT.el('<div class="ask"><span class="mut">Let it ' + PT.esc(it.name) + '?</span><button class="p">Allow</button><button>Always allow ' + PT.esc(it.name) + '</button><button class="bad">Deny</button></div>');
+        var b = ask.querySelectorAll('button');
+        b[0].onclick = function () { it.answer(true); }; b[1].onclick = function () { S.allow[it.name] = true; saveSet(); it.answer(true); }; b[2].onclick = function () { it.answer(false); };
+        p.appendChild(ask);
+      }
+      return p;
+    }
+    var n = PT.el('<div class="think"></div>'); n.textContent = it.content; return n;
+  }
+  function thinking(on, text) { var t = document.querySelector('.think.live'); if (t) t.remove(); if (on) { var d = PT.el('<div class="think live"><i>●</i> ' + PT.esc(text || 'Thinking…') + '</div>'); $('log').appendChild(d); scroll(); } }
+  function setBusy(b) { busy = b; $('send').hidden = b; $('stop').hidden = !b; $('q').disabled = b; }
+  // ---- the loop
+  function history() { return cur.items.filter(function (x) { return x.role !== 'note' && x.ok !== undefined || x.role !== 'tool'; }).map(function (x) { return x.role === 'tool' ? { role: 'tool', name: x.name, content: (x.ok === false ? 'ERROR: ' : '') + (x.content || '') } : { role: x.role, content: x.content }; }); }
+  function send(text) {
+    text = String(text || '').trim(); if (!text || busy) return;
+    if (!cur) newChat();
+    cur.items.push({ role: 'user', content: text, at: Date.now() });
+    if (!cur.title || cur.title === 'New chat') cur.title = text.slice(0, 40);
+    keepChats(); draw(); setBusy(true); stopped = false;
+    loop(0);
+  }
+  function loop(step) {
+    if (stopped) return finish('Stopped.');
+    if (step >= S.steps) return finish('I used all ' + S.steps + ' steps for this request. Say "go on" to let me continue.');
+    thinking(true, step ? 'Working… step ' + (step + 1) : 'Thinking…');
+    later(function () { return call('chat', { messages: history(), settings: S }); }).then(function (r) { return r; }).then(function (r) {
+      thinking(false);
+      if (stopped) return finish('Stopped.');
+      if (r.usage) meter(r.usage);
+      if (!r.ok) return finish('⚠ ' + (r.error || 'Something went wrong.') + (r.signed_out ? '' : ''), true);
+      if (r.type !== 'tool') { cur.items.push({ role: 'assistant', content: r.text || '(no answer)', at: Date.now(), tokens: r.tokens }); keepChats(); setBusy(false); return draw(); }
+      if (r.say) cur.items.push({ role: 'assistant', content: r.say, at: Date.now(), tokens: r.tokens });
+      var it = { role: 'tool', name: r.tool, args: r.args };
+      cur.items.push(it); draw();
+      var go = function (yes) {
+        it.waiting = false;
+        if (!yes) { it.ok = false; it.content = 'The user said no.'; keepChats(); draw(); return loop(step + 1); }
+        draw(); thinking(true, 'Running ' + r.tool + '…');
+        later(function () { return call('tool', { name: r.tool, args: r.args, settings: S }); }).then(function (t) {
+          thinking(false); it.ok = !!t.ok; it.content = t.text || t.error || ''; keepChats(); draw(); loop(step + 1);
+        });
+      };
+      if (S.mode === 'ask' && !r.read_only && r.known && !S.allow[r.tool]) { it.waiting = true; it.answer = go; draw(); }
+      else go(true);
+    });
+  }
+  function finish(text, err) { thinking(false); cur.items.push({ role: 'assistant', content: text, at: Date.now() }); keepChats(); setBusy(false); draw(); if (err) refresh(); }
+  function retry() { var last = cur.items.map(function (x) { return x.role; }).lastIndexOf('user'); if (last < 0) return; var text = cur.items[last].content; cur.items = cur.items.slice(0, last); send(text); }
+  function newChat() { cur = { id: Date.now().toString(36), title: 'New chat', at: Date.now(), items: [] }; chats.unshift(cur); keepChats(); draw(); }
+  // ---- usage meter
+  function meter(u) {
+    var tp = Math.min(100, u.tokens / u.token_limit * 100), rp = Math.min(100, u.requests / u.request_limit * 100);
+    $('meter').innerHTML = 'Today: ' + u.tokens.toLocaleString() + ' / ' + u.token_limit.toLocaleString() + ' tokens · ' + u.requests + ' / ' + u.request_limit + ' requests<div class="bar"><i style="width:' + Math.max(tp, rp) + '%"></i></div>';
+  }
+  function refresh() { call('usage', {}).then(function (r) { if (r.ok && r.usage) meter(r.usage); else $('meter').textContent = r.signed_out ? 'Sign in (Learn › Account) to use the agent' : 'offline'; }); }
+  // ---- panels
+  function panel(html, wire) { $('panel').innerHTML = html; $('side').classList.add('on'); wire(); }
+  $('side').onclick = function (e) { if (e.target === $('side')) $('side').classList.remove('on'); };
+  $('set').onclick = function () {
+    panel('<h2>Settings</h2><label>Your instructions (it follows these every time)</label><textarea id="sc">' + PT.esc(S.custom) + '</textarea>' +
+      '<label>Steps per request (each step is one AI request)</label><input id="ss" type="number" min="1" max="20" value="' + S.steps + '">' +
+      '<label>Text size</label><input id="sf" type="range" min="12" max="20" value="' + S.font + '">' +
+      '<label><input type="checkbox" id="se"' + (S.enter ? ' checked' : '') + '> Enter sends (Shift+Enter: new line)</label>' +
+      '<label><input type="checkbox" id="sk"' + (S.compact ? ' checked' : '') + '> Compact: keep tool details closed</label>' +
+      '<label><input type="checkbox" id="so"' + (S.autoOpenErrors ? ' checked' : '') + '> Open tools that failed</label>' +
+      '<label>Always allowed tools</label><div id="sa" class="mut"></div><div class="row" style="margin-top:12px"><button class="p" id="sv">Save</button><button id="tl">All tools</button><button id="ex">Export this chat</button><button class="bad" id="cl">Delete all chats</button></div>' +
+      '<p class="mut">Each account gets 85,000 tokens and 50 requests a day. The model is IBM Granite 4.0 Micro on Cloudflare. What it reads from your device goes to the model only while you chat.</p>', function () {
+      var al = Object.keys(S.allow); $('sa').innerHTML = al.length ? al.map(function (n) { return '<button data-n="' + PT.esc(n) + '">' + PT.esc(n) + ' ✕</button>'; }).join(' ') : 'none';
+      $('sa').querySelectorAll('button').forEach(function (b) { b.onclick = function () { delete S.allow[b.dataset.n]; saveSet(); b.remove(); }; });
+      $('sv').onclick = function () { S.custom = $('sc').value; S.steps = Math.max(1, Math.min(20, +$('ss').value || 8)); S.font = +$('sf').value; S.enter = $('se').checked; S.compact = $('sk').checked; S.autoOpenErrors = $('so').checked; saveSet(); document.body.style.fontSize = S.font + 'px'; $('side').classList.remove('on'); draw(); PT.toast('Saved'); };
+      $('tl').onclick = tools; $('ex').onclick = exportChat;
+      $('cl').onclick = function () { if ($('cl').dataset.sure) { chats = []; cur = null; keepChats(); newChat(); $('side').classList.remove('on'); } else { $('cl').dataset.sure = 1; $('cl').textContent = 'Sure?'; } };
+    });
+  };
+  function tools() {
+    call('tools', {}).then(function (r) {
+      panel('<h2>What it can use (' + (r.tools || []).length + ')</h2><input id="tf" placeholder="Find" style="width:100%"><div id="tlist"></div>', function () {
+        function list() { var q = $('tf').value.toLowerCase(); $('tlist').innerHTML = (r.tools || []).filter(function (t) { return !q || (t.name + t.about).toLowerCase().indexOf(q) >= 0; }).map(function (t) { return '<p><b>' + PT.esc(t.name) + '</b> ' + (t.read_only ? '<span class="mut">reads</span>' : '<span style="color:var(--k-acc)">changes</span>') + '<br><span class="mut">' + PT.esc(t.about) + '</span></p>'; }).join(''); }
+        $('tf').oninput = list; list();
+      });
+    });
+  }
+  function exportChat() { if (!cur) return; PT.save('agent-chat-' + cur.id + '.md', cur.items.map(function (x) { return x.role === 'tool' ? '> 🔧 ' + x.name + ' ' + JSON.stringify(x.args || {}) + (x.ok === false ? ' (failed)' : '') : (x.role === 'user' ? '**You:** ' : '**Agent:** ') + x.content; }).join('\n\n')); }
+  $('hist').onclick = function () {
+    panel('<h2>Chats</h2><input id="hf" placeholder="Search chats" style="width:100%"><div class="hist" id="hl"></div>', function () {
+      function list() {
+        var q = $('hf').value.toLowerCase(); $('hl').innerHTML = '';
+        chats.filter(function (c) { return !q || JSON.stringify(c.items).toLowerCase().indexOf(q) >= 0; }).forEach(function (c) {
+          var d = PT.el('<div><span class="grow"></span><span class="mut"></span><button>✕</button></div>'); d.querySelector('.grow').textContent = c.title; d.querySelector('.mut').textContent = new Date(c.at).toLocaleDateString();
+          d.onclick = function () { cur = c; draw(); $('side').classList.remove('on'); };
+          d.querySelector('button').onclick = function (e) { e.stopPropagation(); chats = chats.filter(function (x) { return x !== c; }); if (cur === c) cur = null; keepChats(); list(); };
+          $('hl').appendChild(d);
+        });
+      }
+      $('hf').oninput = list; list();
+    });
+  };
+  // ---- input
+  var QUICK = ['What can you do?', 'List my files', 'Find free lofi music and download one', 'Play some music', 'Make a Python script that prints the date and run it', 'Add a note: buy milk', 'Show my Creator games', 'Switch to the halloween theme', 'What is on my screen?', 'Run "pip list" in the console'];
+  QUICK.forEach(function (q) { var b = document.createElement('button'); b.textContent = q; b.onclick = function () { send(q); }; $('chips').appendChild(b); });
+  $('send').onclick = function () { var v = $('q').value; $('q').value = ''; grow(); send(v); };
+  $('stop').onclick = function () { stopped = true; var w = cur && cur.items.filter(function (x) { return x.waiting; })[0]; if (w) w.answer(false); };
+  $('q').onkeydown = function (e) { if (e.key === 'Enter' && S.enter && !e.shiftKey) { e.preventDefault(); $('send').click(); } };
+  function grow() { var q = $('q'); q.style.height = 'auto'; q.style.height = Math.min(140, q.scrollHeight) + 'px'; }
+  $('q').oninput = grow;
+  $('mode').value = S.mode; $('mode').onchange = function () { S.mode = $('mode').value; saveSet(); PT.toast({ ask: 'It asks before changing anything', auto: 'It acts without asking', read: 'It only reads' }[S.mode]); };
+  $('newc').onclick = function () { if (!busy) newChat(); };
+  cur = chats[0] || null; draw(); refresh();
+}());
+</script></body></html>
