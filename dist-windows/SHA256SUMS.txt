@@ -1,2 +1,1 @@
-# PyCmd for Windows 8.0 (build 27) has not been built yet.
-# The checksum appears here when a Windows release tag builds it.
+e398a972c03181803de220cdef729cadf891e6c4815859447519a727098c7431  PyCmd.exe
