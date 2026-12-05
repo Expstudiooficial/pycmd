@@ -37,6 +37,12 @@ describes that build and no other; a moving address would fail its own
 checksum the day after the next release. `latestUrl` always redirects to the
 newest release, and is the one to hand somebody or put on a page.
 
+## What is new in 7.5
+
+- **AI agent, much bigger:** one request can use up to 40,000 tokens. It knows its daily budget and wraps up before it runs out, and you get a warning.
+- **Keeps going by itself:** carries on after the daily reset (with that chat open), continues when its steps run out, retries, and queues your next messages. A token budget per task and a sound when it finishes.
+- **Routines:** tasks that run daily at a time or every few minutes while the agent tab is open.
+
 ## What is new in 7.4
 
 - **AI agent** in the side rail (✧): sign in, then ask in plain words. It uses files, console, music, plugins and Creator; every step is a pill. Ask / Auto / Read-only modes.

@@ -18,8 +18,11 @@ import os
 import re
 
 _REG = {"registry": None, "workspace": ""}
-MAX_RESULT = 1800          # characters of a tool's answer the model sees
-MAX_HISTORY = 24           # messages sent back each turn
+MAX_RESULT = 12000         # characters of a tool's answer the model sees
+OLD_RESULT = 600           # older tool answers are cut to this (auto-compact)
+KEEP_FULL = 12             # the last this-many messages are sent in full
+MAX_HISTORY = 80           # messages sent back each turn
+MAX_CHARS = 130000         # about 36k tokens: one request stays under the 40k cap
 TOOL_LINE = re.compile(r"TOOL\s*(\{.*\})", re.S)
 
 SYSTEM = """You are PyCmd Agent, built into the PyCmd app ({platform}). You help the user by using tools that control the app on their device: files in the workspace, Python, the Console (which runs shell commands, `pip`, `pcmd`, and every plugin's commands), Notes, Learn, cloud storage (450 KB), music (search free full songs, download, play, stop), Creator games, themes and the screen.
@@ -153,9 +156,35 @@ def _system(settings: dict, platform: str) -> str:
     others = len(_registry().tools) - len(core)
     if others > 0:
         tools += f"\n...and {others} more tools (Learn, cloud, servers, packages, git, plugins' own tools...): call find_tools({{\"query\": \"words\"}}) to see them."
-    custom = str(settings.get("custom") or "").strip()[:1500]
+    custom = str(settings.get("custom") or "").strip()[:4000]
     return SYSTEM.format(platform=platform, mode=MODES[mode], tools=tools,
-                         custom=("The user's own instructions:\n" + custom) if custom else "")
+                         custom=("The user's own instructions:\n" + custom) if custom else "") + _budget(settings)
+
+
+def _budget(settings: dict) -> str:
+    """Tells the model how much it has left, so it can plan and finish in time."""
+    b = settings.get("budget") or {}
+    u = b.get("usage") or {}
+    try:
+        left = int(u.get("token_limit", 85000)) - int(u.get("tokens", 0))
+        reqs = int(u.get("request_limit", 50)) - int(u.get("requests", 0))
+        frac = left / max(1, int(u.get("token_limit", 85000)))
+        step, steps = int(b.get("step", 0)) + 1, int(b.get("steps", 0))
+        task, task_cap = int(b.get("task_tokens", 0)), int(b.get("task_cap", 0))
+    except (TypeError, ValueError):
+        return ""
+    if not u:
+        return ""
+    lines = [f"\nBUDGET: {left:,} AI tokens and {reqs} requests left today (resets at midnight UTC). "
+             f"Each request may use up to 40,000 tokens."]
+    if steps:
+        lines.append(f"This task: step {step} of {steps}, {task:,} tokens used"
+                     + (f" of {task_cap:,}." if task_cap else "."))
+    if frac < 0.1 or reqs <= 2 or (task_cap and task > task_cap * 0.9) or (steps and step >= steps):
+        lines.append("WARNING: almost out. Finish NOW: say what is done and what is left, so it can continue later.")
+    elif frac < 0.25 or reqs <= 6 or (task_cap and task > task_cap * 0.7) or (steps and step >= steps - 2):
+        lines.append("Budget is getting low: use as few steps as you can and keep answers short.")
+    return "\n".join(lines)
 
 
 CALL_LINE = re.compile(r"(?:^|\n)\s*`*\s*([a-z][a-z0-9_]{1,40})\s*\((.*?)\)\s*`*\s*(?:$|\n)", re.S)
@@ -219,18 +248,32 @@ def chat(messages: list, settings: dict, platform: str = "Android") -> dict:
         return {"ok": False, "signed_out": True, "error": "Sign in to your PyCmd account (Learn › Account) to use the agent."}
     history = [m for m in (messages or []) if isinstance(m, dict) and m.get("role") in ("user", "assistant", "tool")]
     sent = [{"role": "system", "content": _system(settings or {}, platform)}]
-    for m in history[-MAX_HISTORY:]:
+    recent = history[-MAX_HISTORY:]
+    body = []
+    for i, m in enumerate(recent):
         role = "user" if m["role"] == "tool" else m["role"]
         content = str(m.get("content") or "")
         if m["role"] == "tool":
-            content = "Result of " + str(m.get("name") or "the tool") + ":\n" + content[:MAX_RESULT]
-        sent.append({"role": role, "content": content})
+            old = i < len(recent) - KEEP_FULL
+            limit = OLD_RESULT if old else MAX_RESULT
+            cut = content[:limit] + (f"\n...[{len(content) - limit} more characters cut]" if len(content) > limit else "")
+            content = "Result of " + str(m.get("name") or "the tool") + ":\n" + cut
+        body.append({"role": role, "content": content})
+    # auto-compact: drop the oldest turns until the request fits
+    while len(body) > 1 and sum(len(m["content"]) for m in body) + len(sent[0]["content"]) > MAX_CHARS:
+        body.pop(0)
+    if body and body[0]["role"] == "assistant":
+        body.insert(0, {"role": "user", "content": "(Earlier messages were left out to save tokens.)"})
+    sent.extend(body)
     try:
         code, reply = cloud._call("POST", "ai/chat", {"messages": sent}, token=cloud._signed_token(), allow=(429, 400, 502, 503))
     except Exception as error:  # noqa: BLE001 - offline, signed out
         return {"ok": False, "error": str(error)}
     if code != 200:
-        return {"ok": False, "error": reply.get("error", "The AI did not answer."), "usage": reply.get("usage")}
+        usage = reply.get("usage") or {}
+        return {"ok": False, "error": reply.get("error", "The AI did not answer."), "usage": reply.get("usage"),
+                "limit": code == 429, "retry": code in (502, 503) and "binding" not in str(reply.get("error", "")),
+                "reset_at": usage.get("reset_at", "")}
     text = reply.get("text", "")
     asked = _parse(text)
     result = {"ok": True, "text": text, "usage": reply.get("usage"), "tokens": reply.get("tokens", 0)}
@@ -256,7 +299,7 @@ def run_tool(name: str, args: dict, settings: dict) -> dict:
     reply = reg.call(name, args or {})
     parts = [c.get("text", "[image]") for c in reply.get("content", [])]
     text = "\n".join(parts)
-    return {"ok": not reply.get("isError"), "text": text[:MAX_RESULT * 3]}
+    return {"ok": not reply.get("isError"), "text": text[:MAX_RESULT * 4]}
 
 
 def api(name: str, payload: str = "{}", platform: str = "Android") -> str:

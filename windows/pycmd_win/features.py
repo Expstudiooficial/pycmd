@@ -347,11 +347,12 @@ def _h_look_set(host, payload):
 
 
 WHATS_NEW = {
-    "version": "7.4",
-    "title": "PyCmd for Windows 7.4",
+    "version": "7.5",
+    "title": "PyCmd for Windows 7.5",
     "items": [
-        ["AI agent", "Sign in, then ask in plain words: it uses your files, console, music, plugins and Creator. Every step is a pill you can open; Ask mode checks with you first."],
-        ["Daily limits", "85,000 AI tokens and 50 requests a day per account. At most 2 accounts per network address."],
+        ["Bigger AI jobs", "One request can use up to 40,000 tokens. The agent sees much more, knows its budget and finishes before it runs out."],
+        ["Keeps going by itself", "Carries on after the daily reset (with that chat open), keeps going when steps run out, retries, and queues your next messages."],
+        ["Routines", "Tasks that run every day at a time, or every few minutes, while the agent tab is open."],
     ],
 }
 
