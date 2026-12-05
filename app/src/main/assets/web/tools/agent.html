@@ -108,7 +108,7 @@ html,body{height:100%;overflow:hidden}body{display:flex;flex-direction:column}
     return c;
   }
   // ---- the loop
-  function history() { return cur.items.filter(function (x) { return x.role !== 'note' && x.ok !== undefined || x.role !== 'tool'; }).map(function (x) { return x.role === 'tool' ? { role: 'tool', name: x.name, content: (x.ok === false ? 'ERROR: ' : '') + (x.content || '') } : { role: x.role, content: x.content }; }); }
+  function history() { return cur.items.filter(function (x) { return x.role === 'user' || x.role === 'assistant' || (x.role === 'tool' && x.ok != null); }).map(function (x) { return x.role === 'tool' ? { role: 'tool', name: x.name, args: x.args || {}, content: (x.ok === false ? 'ERROR: ' : '') + (x.content || '') } : { role: x.role, content: x.content }; }); }
   function send(text, opt) {
     opt = opt || {}; text = String(text || '').trim(); if (!text) return;
     if (busy) { queue.push({ text: text, chat: cur && cur.id }); draw(); PT.toast('Queued - it runs when this is done'); return; }

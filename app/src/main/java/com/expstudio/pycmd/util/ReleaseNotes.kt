@@ -41,6 +41,16 @@ object ReleaseNotes {
 
     val ALL: List<ReleaseNote> = listOf(
         ReleaseNote(
+            versionCode = 47,
+            versionName = "4.6.0",
+            headline = "The AI agent now really does things: it saves files, runs code and finishes by itself.",
+            fixed = listOf(
+                "The agent used to paste code for you to copy. It now uses real tool calls: it saves files in your workspace, runs scripts and reports what happened.",
+                "It no longer repeats the same step; it stops and sums up when the job is done.",
+                "Asked for a script, it saves it as a file and then runs it.",
+            ),
+        ),
+        ReleaseNote(
             versionCode = 46,
             versionName = "4.5.0",
             headline = "The AI agent can do much bigger jobs, and keeps going by itself.",

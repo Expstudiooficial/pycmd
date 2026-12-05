@@ -29,8 +29,8 @@ android {
         applicationId = "com.expstudio.pycmd"
         minSdk = 24
         targetSdk = 35
-        versionCode = 46
-        versionName = "4.5.0"
+        versionCode = 47
+        versionName = "4.6.0"
 
         ndk {
             abiFilters += targetAbis
