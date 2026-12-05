@@ -347,11 +347,11 @@ def _h_look_set(host, payload):
 
 
 WHATS_NEW = {
-    "version": "7.3",
-    "title": "PyCmd for Windows 7.3",
+    "version": "7.4",
+    "title": "PyCmd for Windows 7.4",
     "items": [
-        ["Four new tabs", "Calculator (scientific, converter, bases, tip, dates), Timers (stopwatch, many timers, focus sessions, world clock), Paint and Journal."],
-        ["A bug sweep", "Console commands, cloud errors, downloads, Pages and the Notes board."],
+        ["AI agent", "Sign in, then ask in plain words: it uses your files, console, music, plugins and Creator. Every step is a pill you can open; Ask mode checks with you first."],
+        ["Daily limits", "85,000 AI tokens and 50 requests a day per account. At most 2 accounts per network address."],
     ],
 }
 
@@ -468,6 +468,17 @@ CREATOR_CALLS = ("languages", "catalogue", "build", "projects", "open_project", 
                  "delete_project", "save_file", "starter", "run", "from_code", "workspace_files",
                  "settings", "games", "game_load", "game_save", "game_delete", "game_rename",
                  "game_export", "cloud_usage")
+
+
+def _h_agent(host, payload):
+    """One step of the AI agent tab (pycmd_agent), with the PC's MCP tools."""
+    import pycmd_agent
+    from . import files, learn, mcp
+
+    learn._engine()                      # the account lives with PyCmd Learn
+    if pycmd_agent._REG["registry"] is None:
+        pycmd_agent.set_registry(mcp.build(host), files.root())
+    return json.loads(pycmd_agent.api(str(payload.get("call") or ""), json.dumps(payload.get("body") or {}), "Windows"))
 
 
 def _h_tool_save(host, payload):
@@ -1388,6 +1399,7 @@ HANDLERS = {
     **{f"creator.{name}": _creator(name) for name in CREATOR_CALLS},
     "creator.asset": _h_creator_asset,
     "tool.save": _h_tool_save,
+    "agent.step": _h_agent,
     "snippets": _h_snippets,
     "snippet.save": _h_snippet_save,
     "snippet.remove": _h_snippet_remove,

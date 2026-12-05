@@ -205,6 +205,7 @@ const TABS = [
   { id: 'snippets', name: 'Snippets', key: '❝' },
   { id: 'notes', name: 'Notes', key: '✐' },
   { id: 'creator', name: 'Creator', key: '✦' },
+  { id: 'agent', name: 'AI agent', key: '✧' },
   { id: 'calc', name: 'Calculator', key: '∑' },
   { id: 'timer', name: 'Timers', key: '⏱' },
   { id: 'paint', name: 'Paint', key: '✎' },

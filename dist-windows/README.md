@@ -37,6 +37,11 @@ describes that build and no other; a moving address would fail its own
 checksum the day after the next release. `latestUrl` always redirects to the
 newest release, and is the one to hand somebody or put on a page.
 
+## What is new in 7.4
+
+- **AI agent** in the side rail (✧): sign in, then ask in plain words. It uses files, console, music, plugins and Creator; every step is a pill. Ask / Auto / Read-only modes.
+- **Limits:** 85,000 AI tokens and 50 requests a day per account; at most 2 accounts per network address.
+
 ## What is new in 7.3
 
 - **Four new tabs:** Calculator, Timers, Paint and Journal.

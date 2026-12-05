@@ -715,7 +715,7 @@ function toolScreen(page, title) {
     const frame = el('iframe', { src: '/web/tools/' + page + '.html', title, style: 'width:100%;height:100%;border:0;background:var(--bg)' });
     const wire = () => {
       const view = frame.contentWindow; if (!view) return;
-      if (!view.PyTool) view.PyTool = { save: (name, data, base64) => PyCmd.call('tool.save', { name, data, base64 }) };
+      if (!view.PyTool) view.PyTool = { save: (name, data, base64) => PyCmd.call('tool.save', { name, data, base64 }), agent: (call, body) => PyCmd.call('agent.step', { call, body }) };
       if (window.lookFrame) window.lookFrame(frame);
     };
     frame.addEventListener('load', wire); holder.appendChild(frame); screen.appendChild(holder); setTimeout(wire, 0);
@@ -723,7 +723,7 @@ function toolScreen(page, title) {
 }
 
 Object.assign(window.Screens, {
-  calc: toolScreen('calc', 'Calculator'), timer: toolScreen('timer', 'Timers'),
+  agent: toolScreen('agent', 'AI agent'), calc: toolScreen('calc', 'Calculator'), timer: toolScreen('timer', 'Timers'),
   paint: toolScreen('paint', 'Paint'), journal: toolScreen('journal', 'Journal'),
   creator: Creator,
   learn: Learn, search: Search, git: Git, tasks: Tasks, tools: Tools, ports: Ports,

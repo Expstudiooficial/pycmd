@@ -1,2 +1,2 @@
-# PyCmd for Windows 7.3 (build 22) has not been built yet.
+# PyCmd for Windows 7.4 (build 23) has not been built yet.
 # The checksum appears here when a Windows release tag builds it.
