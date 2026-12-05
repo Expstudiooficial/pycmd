@@ -37,6 +37,11 @@ describes that build and no other; a moving address would fail its own
 checksum the day after the next release. `latestUrl` always redirects to the
 newest release, and is the one to hand somebody or put on a page.
 
+## What is new in 7.6
+
+- **The AI agent really acts now:** real tool calls. It saves files in the workspace, runs scripts and commands and reads their output, instead of pasting code for you to copy. On Windows it was missing its main tools - fixed.
+- It stops and sums up when the job is done, without repeating steps.
+
 ## What is new in 7.5
 
 - **AI agent, much bigger:** one request can use up to 40,000 tokens. It knows its daily budget and wraps up before it runs out, and you get a warning.

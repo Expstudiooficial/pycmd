@@ -347,12 +347,11 @@ def _h_look_set(host, payload):
 
 
 WHATS_NEW = {
-    "version": "7.5",
-    "title": "PyCmd for Windows 7.5",
+    "version": "7.6",
+    "title": "PyCmd for Windows 7.6",
     "items": [
-        ["Bigger AI jobs", "One request can use up to 40,000 tokens. The agent sees much more, knows its budget and finishes before it runs out."],
-        ["Keeps going by itself", "Carries on after the daily reset (with that chat open), keeps going when steps run out, retries, and queues your next messages."],
-        ["Routines", "Tasks that run every day at a time, or every few minutes, while the agent tab is open."],
+        ["The AI agent really acts", "It saves files in your workspace, runs scripts and commands and sees their output, adds notes and switches themes - no more pasting code for you to copy."],
+        ["It knows when it is done", "No repeated steps: it stops and sums up what it did."],
     ],
 }
 
