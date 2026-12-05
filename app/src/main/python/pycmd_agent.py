@@ -966,7 +966,15 @@ def store_get() -> dict:
         return {"ok": True, "data": {}}
 
 
+_store_lock = _threading_lock = __import__("threading").Lock()
+
+
 def store_put(items: dict) -> dict:
+    with _store_lock:                # two pages saving at once must not lose one of the saves
+        return _store_put(items)
+
+
+def _store_put(items: dict) -> dict:
     data = store_get()["data"]
     for key, value in (items or {}).items():
         key = str(key)[:120]
@@ -1002,7 +1010,7 @@ def job_start(call: str, body: dict, platform: str) -> dict:
     import threading
     import uuid
 
-    if call not in ("chat", "compact", "local", "chats_save", "chats_load", "optimize"):
+    if call not in ("chat", "compact", "local", "chats_save", "chats_load", "optimize", "store_put"):
         return {"ok": False, "error": f"{call} cannot run as a job"}
     jid = uuid.uuid4().hex[:12]
     _JOBS[jid] = {"done": False, "result": None, "progress": "", "started": __import__("time").time()}

@@ -78,7 +78,7 @@ PT.boot(function () {
   }
   function uploadNow() {
     clearTimeout(upT); if (!S.cloud || !upT) return; upT = 0;
-    call('chats_save', { chats: chats }).then(function (r) {
+    job('chats_save', { chats: chats }).then(function (r) {
       cloudInfo = r.ok ? 'In your cloud: ' + r.chats + ' chats, ' + Math.ceil(r.bytes / 1024) + ' KB · saved ' + time() : (r.signed_out ? '' : 'Cloud copy failed: ' + (r.error || ''));
     });
   }
@@ -86,7 +86,7 @@ PT.boot(function () {
   addEventListener('pagehide', uploadNow);
   function download() {
     if (!S.cloud) return;
-    later(function () { return call('chats_load', {}); }).then(function (r) {
+    job('chats_load', {}).then(function (r) {
       if (!r.ok || !r.chats) { if (r.signed_out) synced = false; else setTimeout(download, 30000); return; }
       synced = true; setTimeout(upload, 100);
       var byId = {}; chats.forEach(function (c) { byId[c.id] = c; });
@@ -243,8 +243,8 @@ PT.boot(function () {
     job('chat', { messages: history(), settings: settingsFor(step) }, function (p) { thinking(true, p + ' · ' + Math.round((Date.now() - t0) / 1000) + ' s'); }).then(function (r) {
       thinking(false);
       if (r.stopped) return finish('Stopped.');
-      if (!r.ok && r.local && r.retry && run.retries < 120) {   // the local model is still starting or loading
-        run.retries++; thinking(true, (r.error || 'Local model starting') + ' · waiting…');
+      if (!r.ok && r.local && r.retry) {   // the local model is still starting or loading (first time: downloading)
+        run.retries++; thinking(true, (r.error || 'Local model starting') + ' · waiting ' + Math.round(run.retries * 5 / 60) + ' min - Stop to give up');
         return setTimeout(function () { thinking(false); loop(step); }, 5000);
       }
       if (stopped) return finish('Stopped.');

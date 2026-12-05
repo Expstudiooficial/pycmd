@@ -15,7 +15,7 @@ label.f{display:block;margin:10px 0 3px;font-size:12px;color:var(--k-mut)}pre{wh
   <p class="mut" id="sub">Private AI that runs on this device. No account, no daily limits - just slower than the cloud.</p>
   <div id="prog" hidden><div class="row mut"><span id="step" class="grow"></span><span id="pct"></span><button id="cancel" hidden>Cancel</button></div><div class="bar"><i id="pbar" style="width:0"></i></div></div>
   <p id="err" style="color:var(--k-bad);white-space:pre-wrap" hidden></p>
-  <div class="row" id="setup" hidden><button class="p" id="install">Set up Local AI</button><span class="mut">Downloads Python, PyTorch and AirLLM (about 1-3 GB) into PyCmd's own folder. Nothing else on the PC changes.</span></div>
+  <div class="row" id="setup" hidden><button class="p" id="install">Set up Local AI</button><select id="build"><option value="auto">GPU build if there is an NVIDIA card (about 2.5 GB)</option><option value="cpu">CPU build only (about 200 MB, works everywhere)</option></select><span class="mut">Downloads Python, PyTorch and AirLLM into PyCmd's own folder. Nothing else on the PC changes. It can take a while - the bar shows real progress.</span></div>
 </div>
 <div class="card"><h2>This device</h2><div class="stat" id="stat"></div></div>
 <div class="card"><h2>Best for this device</h2><div class="picks" id="picks"><p class="mut">Working it out…</p></div></div>
@@ -58,7 +58,7 @@ PT.boot(function () {
       $('run').hidden = !!s.running; $('stopb').hidden = !s.running;
       $('setup').hidden = ANDROID || s.installed || s.installing; $('uninst').hidden = ANDROID || !s.installed;
       var busy = s.installing || (s.running && !srv.loaded);
-      $('prog').hidden = !busy && !s.downloading; $('cancel').hidden = !s.downloading;
+      $('prog').hidden = !busy && !s.downloading; $('cancel').hidden = !s.downloading && !s.installing;
       $('step').textContent = s.downloading ? 'Downloading ' + s.downloading + ': ' + s.step : s.installing ? s.step : srv.step || s.step || '';
       $('pct').textContent = s.progress ? Math.round(s.progress * 100) + '%' : ''; $('pbar').style.width = (s.progress ? s.progress * 100 : (busy ? 35 : 0)) + '%';
       var err = s.error || srv.error || ''; $('err').hidden = !err; $('err').textContent = err;
@@ -167,7 +167,9 @@ PT.boot(function () {
     op('settings', { values: v }).then(function (r) { PT.toast(r.ok ? 'Saved - applies the next time a model starts' : r.error); loadCatalogue(); });
   };
   // ---- buttons
-  $('install').onclick = function () { op('install').then(function (r) { if (!r.ok) PT.toast(r.error); status(); }); };
+  $('install').onclick = function () {
+    op('settings', { values: { gpu_build: $('build').value } }).then(function () { return op('install'); }).then(function (r) { if (!r.ok) PT.toast(r.error); status(); });
+  };
   $('uninst').onclick = function () { if ($('uninst').dataset.sure) op('uninstall').then(status); else { $('uninst').dataset.sure = 1; $('uninst').textContent = 'Sure? (models stay)'; } };
   $('run').onclick = function () { var s = (cat && cat.settings) || st.settings || {}; if (!s.model && !s.file) return PT.toast('Pick a model in the Library first'); slow('start', ANDROID ? { name: s.file } : { id: s.model }).then(after); };
   $('stopb').onclick = function () { op('stop').then(status); };

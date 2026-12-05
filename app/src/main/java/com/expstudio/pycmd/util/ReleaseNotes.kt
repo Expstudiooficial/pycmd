@@ -41,6 +41,18 @@ object ReleaseNotes {
 
     val ALL: List<ReleaseNote> = listOf(
         ReleaseNote(
+            versionCode = 50,
+            versionName = "5.0.1",
+            headline = "Fixes for Local AI, Optimize and saving.",
+            fixed = listOf(
+                "Buttons and bars that should be hidden showed anyway on some pages (Local AI, Optimize).",
+                "Optimize no longer reads files that live only online (OneDrive), and very big files are checked faster.",
+                "Two pages saving at the same moment could lose one save.",
+                "The chats' cloud copy no longer freezes the agent page while it uploads.",
+                "The agent waits for a local model that is still downloading instead of giving up after 10 minutes.",
+            ),
+        ),
+        ReleaseNote(
             versionCode = 49,
             versionName = "5.0.0",
             headline = "Local AI on your phone, an Optimize tab, a much better Notes board and Creator with about 500 blocks.",

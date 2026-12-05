@@ -1,17 +1,22 @@
 # Prebuilt APK
 
-`PyCmd-5.0.0.apk` — ready to install, nothing else needed.
+`PyCmd-5.0.1.apk` — ready to install, nothing else needed.
 
 | | |
 |---|---|
 | Package | `com.expstudio.pycmd.debug` |
-| Version | 5.0.0 |
+| Version | 5.0.1 |
 | Size | 27 MB |
 | Signed with | the key in [`keystore/`](../keystore/), committed so updates can install over it |
 | Works on | Android 7.0 (API 24) and newer, **arm64-v8a and x86_64** — every phone since about 2016, and emulators |
 | SHA-256 | see [SHA256SUMS.txt](SHA256SUMS.txt) |
 
 The universal APK, as in 2.7.0: one file for a phone and for an emulator.
+
+## What is new in 5.0.1
+
+- **Local AI setup (Windows) shows real progress:** the 2.5 GB PyTorch download looked frozen because pip prints nothing without a console. Now: downloaded GB and %, a warning after 10 quiet minutes, Cancel, a CPU-only choice (about 200 MB), automatic fallback to the CPU build, and closing PyCmd stops setup and the local model.
+- **Fixes:** hidden buttons showed on some pages; Optimize skips OneDrive online-only files; two pages saving at once no longer lose a save; the chats' cloud copy no longer freezes the page; the agent keeps waiting for a local model that is still downloading.
 
 ## What is new in 5.0.0
 
