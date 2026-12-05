@@ -1,2 +1,1 @@
-# PyCmd for Windows 8.2 (build 29) has not been built yet.
-# The checksum appears here when a Windows release tag builds it.
+ee83d6ed0e5e5c24e7c6e00736002a32b0cc718f40c0940ed51589252baf1341  PyCmd.exe
