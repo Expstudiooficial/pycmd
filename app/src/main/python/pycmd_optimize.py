@@ -168,6 +168,9 @@ def scan(roots: list, min_mb: float = 50, old_days: int = 180, progress=None, li
                     continue
                 if not stat.S_ISREG(st.st_mode) or os.path.realpath(full) == me:
                     continue
+                # OneDrive and similar: files that only live online. Reading them would download them all.
+                if getattr(st, "st_file_attributes", 0) & (0x400000 | 0x40000 | 0x1000):
+                    continue
                 size, age = st.st_size, (now - st.st_mtime) / DAY      # ctime changes on copy/chmod: not "use"
                 usage[top] = usage.get(top, 0) + size
                 files.append((full, size, age))
@@ -218,7 +221,11 @@ def scan(roots: list, min_mb: float = 50, old_days: int = 180, progress=None, li
             if len(group) < 2:
                 continue
             full = {}
-            for p in group:
+            if time.time() - start > limit_seconds * 2:
+                break
+            if size > 4 * 1024 ** 3:        # huge files: the start, the end and the size already match
+                full = {"same": group}
+            for p in group if size <= 4 * 1024 ** 3 else []:
                 h = _full(p) if size > 128 * 1024 else _quick(p, size)
                 if h:
                     full.setdefault(h, []).append(p)

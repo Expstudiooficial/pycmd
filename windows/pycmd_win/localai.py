@@ -67,7 +67,7 @@ SUPPORTED_EXTRA = {"ChatGLMModel", "ChatGLMForConditionalGeneration", "QWenLMHea
                    "Qwen4ExpForConditionalGeneration"}
 
 _state = {"proc": None, "job": None, "port": 0, "token": "", "model": "", "installing": False, "step": "",
-          "progress": 0.0, "error": "", "started": 0, "loaded": False}
+          "progress": 0.0, "error": "", "started": 0, "loaded": False, "pip": None, "cancel": False, "last_output": 0.0}
 _lock = threading.Lock()
 
 
@@ -105,7 +105,8 @@ def settings() -> dict:
             "max_new_tokens": int(s.get("max_new_tokens") or 512), "temperature": float(s.get("temperature") or 0.3),
             "threads": int(s.get("threads") or 0), "prefetch": bool(s.get("prefetch", True)),
             "delete_original": bool(s.get("delete_original", True)), "device": s.get("device", "auto"),
-            "autostart": bool(s.get("autostart", False)), "keep_loaded": bool(s.get("keep_loaded", True))}
+            "autostart": bool(s.get("autostart", False)), "keep_loaded": bool(s.get("keep_loaded", True)),
+            "gpu_build": s.get("gpu_build", "auto")}
 
 
 def save_settings(values: dict) -> dict:
@@ -203,19 +204,59 @@ def _run(args: list, label: str, share: tuple, timeout: int = 3600) -> None:
         env = dict(clean_env(), **{k: env[k] for k in ("PIP_DISABLE_PIP_VERSION_CHECK", "PYTHONNOUSERSITE", "HF_HOME")})
     except Exception:  # noqa: BLE001
         pass
+    if len(args) > 2 and args[1:3] == ["-m", "pip"] and args[3:4] == ["install"]:
+        # Without a console pip shows no progress at all, so a 2.5 GB download looked frozen.
+        # "raw" prints "Progress <done> of <total>" lines we can turn into a real bar.
+        args = args[:4] + ["--progress-bar", "raw", "--no-cache-dir", "--retries", "10", "--timeout", "60"] + args[4:]
+    _log("$ " + " ".join(args))
     proc = subprocess.Popen(args, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True, env=env, cwd=root(),
                             creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0))
-    start = time.time()
+    _state["pip"], _state["last_output"] = proc, time.time()
+    start, what, logged = time.time(), "", -1
+
+    def watchdog():                         # says so when nothing has moved for a long time
+        while proc.poll() is None:
+            time.sleep(15)
+            quiet = time.time() - _state["last_output"]
+            if quiet > 600 and "no progress" not in _state["step"]:
+                _state["step"] += f" - no progress for {int(quiet // 60)} min (slow or no connection?)"
+    threading.Thread(target=watchdog, daemon=True).start()
     for line in proc.stdout:
+        _state["last_output"] = time.time()
+        if _state["cancel"]:
+            proc.kill()
+            raise RuntimeError("Cancelled")
+        prog = re.match(r"Progress (\d+) of (\d+)", line.strip())
+        if prog:
+            done, total = int(prog.group(1)), max(1, int(prog.group(2)))
+            pct = done / total
+            if total > 20 * (1 << 20):         # big files move the bar; small ones would just flicker
+                _state["progress"] = share[0] + (share[1] - share[0]) * 0.9 * pct
+            size = lambda n: f"{n / (1 << 30):.2f} GB" if total > (1 << 30) else f"{n // (1 << 20)} MB"
+            _state["step"] = f"{label}: {what} {size(done)} of {size(total)} ({int(pct * 100)}%)".replace("  ", " ")
+            if int(pct * 20) != logged:          # the log gets every 5%, not every chunk
+                logged = int(pct * 20)
+                _log(line)
+            continue
         _log(line)
         m = re.search(r"(Downloading|Collecting|Installing|Successfully)\s+(\S+)", line)
         if m:
-            _state["step"] = f"{label}: {m.group(1).lower()} {m.group(2)[:60]}"
-            _state["progress"] = min(share[1] - 0.01, _state["progress"] + (share[1] - share[0]) * 0.03)
+            name = m.group(2).split("/")[-1].replace("%2B", "+")
+            short = " ".join(name.split("-")[:2]) if name.endswith((".whl", ".tar.gz")) else name
+            if m.group(1) == "Downloading":
+                what = short[:40]
+            word = {"Installing": "unpacking and installing (big packages take several minutes, the bar waits)",
+                    "Successfully": "done"}.get(m.group(1), m.group(1).lower() + " " + short[:50])
+            _state["step"] = f"{label}: {word}"
+            logged = -1
         if time.time() - start > timeout:
             proc.kill()
             raise RuntimeError(f"{label} took too long")
-    if proc.wait() != 0:
+    code = proc.wait()
+    _state["pip"] = None
+    if _state["cancel"]:
+        raise RuntimeError("Cancelled")
+    if code != 0:
         raise RuntimeError(f"{label} failed - see the log")
 
 
@@ -228,11 +269,16 @@ def install(force: bool = False) -> dict:
     if installed() and not force:
         return {"ok": True, "installed": True}
     free = shutil.disk_usage(root()).free / GB
-    if free < 6:
-        return {"ok": False, "error": f"Setting up needs about 5 GB free; there is {free:.1f} GB."}
+    gpu_wanted = bool(_gpu()) and settings().get("gpu_build", "auto") != "cpu"
+    need = 9 if gpu_wanted else 3
+    if free < need:
+        if gpu_wanted and free >= 3:
+            gpu_wanted = False                 # not enough room for the GPU build: the CPU one still works
+        else:
+            return {"ok": False, "error": f"Setting up needs about {need} GB free; there is {free:.1f} GB."}
 
     def work():
-        _state.update(installing=True, error="", progress=0.0)
+        _state.update(installing=True, error="", progress=0.0, cancel=False)
         try:
             pydir = os.path.join(root(), "python")
             if force and os.path.isdir(pydir):
@@ -260,10 +306,18 @@ def install(force: bool = False) -> dict:
             gp = os.path.join(root(), "get-pip.py")
             _download(GET_PIP, gp, "Downloading pip", (0.08, 0.1))
             _run([py, gp, "--no-warn-script-location"], "Installing pip", (0.1, 0.15))
-            gpu = _gpu()
+            gpu = gpu_wanted
             index = "https://download.pytorch.org/whl/cu124" if gpu else "https://download.pytorch.org/whl/cpu"
-            _run([py, "-m", "pip", "install", "--no-warn-script-location", "torch>=2.4", "--index-url", index],
-                 "Installing PyTorch" + (" (GPU)" if gpu else " (CPU)"), (0.15, 0.7))
+            try:
+                _run([py, "-m", "pip", "install", "--no-warn-script-location", "torch>=2.4", "--index-url", index],
+                     "Installing PyTorch" + (" (GPU, about 2.5 GB)" if gpu else " (CPU, about 200 MB)"), (0.15, 0.7))
+            except RuntimeError as error:
+                if not gpu or "Cancelled" in str(error):
+                    raise
+                _log(f"GPU build failed ({error}) - trying the CPU build")
+                gpu = False
+                _run([py, "-m", "pip", "install", "--no-warn-script-location", "torch>=2.4", "--index-url",
+                      "https://download.pytorch.org/whl/cpu"], "Installing PyTorch (CPU, about 200 MB)", (0.15, 0.7))
             _run([py, "-m", "pip", "install", "--no-warn-script-location", AIRLLM], "Installing AirLLM", (0.7, 0.95))
             if gpu:
                 try:
@@ -287,7 +341,30 @@ def install(force: bool = False) -> dict:
                     pass
 
     threading.Thread(target=work, daemon=True).start()
-    return {"ok": True, "started": True}
+    return {"ok": True, "started": True, "gpu": gpu_wanted}
+
+
+def cancel() -> dict:
+    """Stops a setup that is under way; the next Set up starts that step again."""
+    _state["cancel"] = True
+    proc = _state.get("pip")
+    if proc and proc.poll() is None:
+        proc.kill()
+    return {"ok": True}
+
+
+def _on_exit() -> None:
+    """Closing PyCmd stops the local server and any setup, so nothing keeps running unseen."""
+    try:
+        cancel()
+        stop()
+    except Exception:  # noqa: BLE001
+        pass
+
+
+import atexit as _atexit  # noqa: E402
+
+_atexit.register(_on_exit)
 
 
 def uninstall() -> dict:
@@ -605,10 +682,30 @@ def status() -> dict:
             out["server"] = _server("GET", "/health", timeout=3)
         except Exception as error:  # noqa: BLE001
             out["server"] = {"ok": False, "step": f"starting ({error.__class__.__name__})"}
+        if not out["server"].get("loaded"):
+            detail = _last_progress()
+            if detail:
+                out["server"]["step"] = str(out["server"].get("step") or "loading") + " - " + detail
     elif proc is not None and proc.poll() is not None:
         out["error"] = out["error"] or f"The local model stopped (exit {proc.returncode}) - the log says why. " \
                                        "If it hit the RAM limit, raise it or pick a smaller model."
     return out
+
+
+def _last_progress() -> str:
+    """The newest download / split progress the model server printed (tqdm lines in the log)."""
+    try:
+        with open(_log_path(), "rb") as f:
+            f.seek(max(0, os.path.getsize(_log_path()) - 6000))
+            tail = f.read().decode("utf-8", "replace")
+    except OSError:
+        return ""
+    bits = re.findall(r"([^\r\n|]{0,40})\|[^|\r\n]*\|\s*([^\r\n]{0,60})", tail) or []
+    if not bits:
+        return ""
+    name, rest = bits[-1]
+    pct = re.search(r"(\d+)%", name)
+    return (name.strip()[-30:] + " " + rest.strip()[:40]).strip() if not pct else f"{name.strip()[-30:]} {rest.strip()[:40]}"
 
 
 def log_tail(lines: int = 80) -> dict:
@@ -645,6 +742,8 @@ def api(op: str, body: dict) -> dict:
         return {"ok": True, **machine()}
     if op == "install":
         return install(bool(body.get("force")))
+    if op == "cancel":
+        return cancel()
     if op == "uninstall":
         return uninstall()
     if op == "catalogue":

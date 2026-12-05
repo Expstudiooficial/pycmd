@@ -347,14 +347,11 @@ def _h_look_set(host, payload):
 
 
 WHATS_NEW = {
-    "version": "8.0",
-    "title": "PyCmd for Windows 8.0",
+    "version": "8.1",
+    "title": "PyCmd for Windows 8.1",
     "items": [
-        ["Local AI (AirLLM)", "PyCmd sets up AirLLM for you and runs big open models on this PC - a library with search, a best-model pick, a RAM limit Windows enforces, run and stop. The agent can use it with no daily limits."],
-        ["Switch AI mid-chat", "Cloud or local, any time in the same chat."],
-        ["Optimize", "Finds exact copies, junk, unfinished downloads and big forgotten files; deleting goes to the Recycle Bin. Old PyCmd copies are now removed by themselves."],
-        ["Chats that stay", "Agent chats, Journal, Timers and Paint no longer vanish after a restart. Rename, pin and duplicate chats."],
-        ["Notes and Creator", "A much better Notes board; Creator Advanced mode with about 500 blocks, block search and a Run JavaScript block."],
+        ["Local AI setup shows real progress", "The 2.5 GB PyTorch download used to look frozen: now you see GB and %, a Cancel button, a CPU-only choice (200 MB), and it falls back to the CPU build if the GPU one fails."],
+        ["Fixes", "Hidden buttons showed on some pages; Optimize skips OneDrive online-only files; saves from two pages no longer clash; closing PyCmd stops the local model and any setup."],
     ],
 }
 

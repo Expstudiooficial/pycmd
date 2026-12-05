@@ -1,7 +1,7 @@
 /* Shared by the four tool tabs (Calculator, Timers, Paint, Journal): look, storage, saving, toast. */
 (function () {
   var css = ':root{--k-bg:var(--bg,#0b0f0c);--k-fg:var(--fg,#e6ede7);--k-sur:var(--surface,#121915);--k-hi:var(--surface-high,#1a231e);--k-line:var(--outline,#26332b);--k-mut:var(--muted,#8b9a90);--k-acc:var(--accent,#5fd38d);--k-on:var(--on-accent,#04140a);--k-bad:var(--danger,#e8635f)}' +
-    '*{box-sizing:border-box}html,body{margin:0;background:var(--k-bg);color:var(--k-fg);font:14px/1.45 system-ui,"Segoe UI",Roboto,sans-serif}' +
+    '[hidden]{display:none!important}*{box-sizing:border-box}html,body{margin:0;background:var(--k-bg);color:var(--k-fg);font:14px/1.45 system-ui,"Segoe UI",Roboto,sans-serif}' +
     'button,input,select,textarea{font:inherit;color:inherit}button{background:var(--k-hi);border:1px solid var(--k-line);border-radius:10px;padding:7px 12px;cursor:pointer}' +
     'button:hover{border-color:var(--k-acc)}button.p,button.on{background:var(--k-acc);color:var(--k-on);border-color:var(--k-acc);font-weight:600}button.bad{color:var(--k-bad)}' +
     'input,select,textarea{background:var(--k-bg);border:1px solid var(--k-line);border-radius:9px;padding:7px 9px;min-width:0}input:focus,textarea:focus{outline:none;border-color:var(--k-acc)}' +

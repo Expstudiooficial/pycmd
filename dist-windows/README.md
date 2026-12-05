@@ -37,6 +37,11 @@ describes that build and no other; a moving address would fail its own
 checksum the day after the next release. `latestUrl` always redirects to the
 newest release, and is the one to hand somebody or put on a page.
 
+## What is new in 8.1
+
+- **Local AI setup (Windows) shows real progress:** the 2.5 GB PyTorch download looked frozen because pip prints nothing without a console. Now: downloaded GB and %, a warning after 10 quiet minutes, Cancel, a CPU-only choice (about 200 MB), automatic fallback to the CPU build, and closing PyCmd stops setup and the local model.
+- **Fixes:** hidden buttons showed on some pages; Optimize skips OneDrive online-only files; two pages saving at once no longer lose a save; the chats' cloud copy no longer freezes the page; the agent keeps waiting for a local model that is still downloading.
+
 ## What is new in 8.0
 
 - **Local AI:** on Windows PyCmd sets up AirLLM and runs open models on the PC (library + search, best-model pick, RAM limit, run/stop); on Android open models run on the phone with Google's LiteRT-LM. Private, free, no daily limits. The AI agent can switch between cloud and local mid-chat.

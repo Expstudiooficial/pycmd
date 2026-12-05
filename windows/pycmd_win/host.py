@@ -36,8 +36,8 @@ import traceback
 
 from . import (android, builtins, bundle, disk, files, install, known,
                langs, portable, runner, setup_all, store, toolchains, updates)
-VERSION = "8.0"
-BUILD = 27
+VERSION = "8.1"
+BUILD = 28
 
 _engine_ready = False
 
