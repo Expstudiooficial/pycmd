@@ -1,2 +1,1 @@
-# PyCmd for Windows 8.3 (build 30) has not been built yet.
-# The checksum appears here when a Windows release tag builds it.
+a73f6540a087e7076a24d3123ae30e9586dcedd3a1b33a92a69e184c4ef2ffc4  PyCmd.exe
