@@ -41,6 +41,20 @@ object ReleaseNotes {
 
     val ALL: List<ReleaseNote> = listOf(
         ReleaseNote(
+            versionCode = 46,
+            versionName = "4.5.0",
+            headline = "The AI agent can do much bigger jobs, and keeps going by itself.",
+            added = listOf(
+                "One AI request can now use up to 40,000 tokens (was 700 for its answer), and it sees far more of your files and results.",
+                "The agent knows how much of today's budget is left and wraps up neatly before it runs out. You get a warning too.",
+                "If the daily limit stops a task, it carries on by itself once the limits reset - while PyCmd is open on that chat.",
+                "Routines: tasks that run every day at a time, or every so many minutes, while the agent tab is open.",
+                "Up to 100 steps per message, then it keeps going by itself (you choose how often); a token budget per task.",
+                "Type the next thing while it works - messages queue up. It retries by itself when the AI does not answer, and plays a sound when a long task is done.",
+                "Old tool results are shortened by themselves, so long chats use fewer tokens.",
+            ),
+        ),
+        ReleaseNote(
             versionCode = 45,
             versionName = "4.4.0",
             headline = "An AI agent that can run your whole PyCmd for you.",

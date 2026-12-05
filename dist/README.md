@@ -1,17 +1,23 @@
 # Prebuilt APK
 
-`PyCmd-4.4.0.apk` — ready to install, nothing else needed.
+`PyCmd-4.5.0.apk` — ready to install, nothing else needed.
 
 | | |
 |---|---|
 | Package | `com.expstudio.pycmd.debug` |
-| Version | 4.4.0 |
+| Version | 4.5.0 |
 | Size | 27 MB |
 | Signed with | the key in [`keystore/`](../keystore/), committed so updates can install over it |
 | Works on | Android 7.0 (API 24) and newer, **arm64-v8a and x86_64** — every phone since about 2016, and emulators |
 | SHA-256 | see [SHA256SUMS.txt](SHA256SUMS.txt) |
 
 The universal APK, as in 2.7.0: one file for a phone and for an emulator.
+
+## What is new in 4.5.0
+
+- **AI agent, much bigger:** one request can use up to 40,000 tokens. It knows its daily budget and wraps up before it runs out, and you get a warning.
+- **Keeps going by itself:** carries on after the daily reset (with that chat open), continues when its steps run out, retries, and queues your next messages. A token budget per task and a sound when it finishes.
+- **Routines:** tasks that run daily at a time or every few minutes while the agent tab is open.
 
 ## What is new in 4.4.0
 
