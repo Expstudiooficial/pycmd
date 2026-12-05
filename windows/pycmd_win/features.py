@@ -347,12 +347,13 @@ def _h_look_set(host, payload):
 
 
 WHATS_NEW = {
-    "version": "8.2",
-    "title": "PyCmd for Windows 8.2",
+    "version": "8.3",
+    "title": "PyCmd for Windows 8.3",
     "items": [
-        ["Local AI starts reliably", "The RAM limit made the first start fail with \"paging file is too small\": it is now a cap on what stays in RAM (Windows pages out the rest) instead of a hard wall."],
-        ["One folder per model", "Each model keeps its own prepared layers, so switching models never mixes them up."],
-        ["Plain errors", "Out of memory, full disk, sign-in-only models and unsupported models are explained in words, with Try again; details stay in the Log tab."],
+        ["Local AI now uses Ollama", "Ollama runs open models fast on your PC and is the default - PyCmd installs it for you, with a model library and search. AirLLM stays as the backup for the very biggest models. The old RAM limit that blocked loading is gone."],
+        ["Office", "A suite of 15 tools: writer, spreadsheet, slides, a video editor, PDF export, planner, diagrams, forms, contacts, Markdown, records, a workbench, a snippet vault and a CV builder. Saved on your device."],
+        ["Design studio", "Paint is now a full design maker (layers, shapes, text, templates, filters, SVG export) with a Simple skeleton-drawing mode and keyframe animation (GIF export)."],
+        ["Optimize is careful now", "It never suggests PyCmd, Documents, photos or files inside a project - only clearly-named copies and throwaway downloads."],
     ],
 }
 

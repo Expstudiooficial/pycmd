@@ -59,7 +59,7 @@ hiddenimports = [
     "pycmd_langs.rust_interp", "pycmd_langs.rust_parser",
     "pycmd_langs.rust_stdlib", "pycmd_langs.rust_values",
     "pycmd_langs.pcmd", "pycmd_langs.pcmd_engine", "pycmd_creator", "pycmd_creator_blocks", "pycmd_agent", "pycmd_optimize",
-    "pycmd_win.localai", "pycmd_win.tidy",
+    "pycmd_win.localai", "pycmd_win.tidy", "pycmd_win.ollama",
     # PyCmd Learn: the engine loads its course modules by name, and the
     # Windows-only courses are loaded the same way from pycmd_win.courses.
     "pycmd_teach",

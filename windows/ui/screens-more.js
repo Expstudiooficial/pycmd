@@ -726,7 +726,7 @@ function toolScreen(page, title) {
 }
 
 Object.assign(window.Screens, {
-  agent: toolScreen('agent', 'AI agent'), localai: toolScreen('localai', 'Local AI'), optimize: toolScreen('optimize', 'Optimize'), calc: toolScreen('calc', 'Calculator'), timer: toolScreen('timer', 'Timers'),
+  agent: toolScreen('agent', 'AI agent'), localai: toolScreen('localai', 'Local AI'), optimize: toolScreen('optimize', 'Optimize'), office: toolScreen('office', 'Office'), calc: toolScreen('calc', 'Calculator'), timer: toolScreen('timer', 'Timers'),
   paint: toolScreen('paint', 'Paint'), journal: toolScreen('journal', 'Journal'),
   creator: Creator,
   learn: Learn, search: Search, git: Git, tasks: Tasks, tools: Tools, ports: Ports,

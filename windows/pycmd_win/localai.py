@@ -106,7 +106,8 @@ def settings() -> dict:
             "threads": int(s.get("threads") or 0), "prefetch": bool(s.get("prefetch", True)),
             "delete_original": bool(s.get("delete_original", True)), "device": s.get("device", "auto"),
             "autostart": bool(s.get("autostart", False)), "keep_loaded": bool(s.get("keep_loaded", True)),
-            "gpu_build": s.get("gpu_build", "auto")}
+            "gpu_build": s.get("gpu_build", "auto"), "backend": s.get("backend", "ollama"),
+            "ollama_model": s.get("ollama_model", ""), "keep_minutes": int(s.get("keep_minutes") or 5)}
 
 
 def save_settings(values: dict) -> dict:
@@ -670,7 +671,7 @@ def start(model_id: str = "") -> dict:
         proc = subprocess.Popen([python_exe(), script, json.dumps(args)], stdout=log, stderr=subprocess.STDOUT,
                                 cwd=root(), env=env, creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0))
         _state.update(proc=proc, port=port, token=token, model=model_id, started=time.time(), error="",
-                      job=_job_limit(proc, sets["ram_gb"]))
+                      job=None)   # no hard OS memory cap: it broke loading; the slider only guides model choice
         _log(f"started {model_id} on port {port} (RAM limit {sets['ram_gb']} GB, compression {comp})")
     return {"ok": True, "started": True, "model": model_id}
 
@@ -755,6 +756,9 @@ def log_tail(lines: int = 80) -> dict:
 
 def chat(messages: list, tools: list = None, max_new: int = 0, temperature: float = -1) -> dict:
     """For the AI agent: one answer from the local model. No limits - it is this PC."""
+    if settings().get("backend", "ollama") == "ollama":
+        from . import ollama
+        return ollama.chat(messages, tools, max_new, temperature)
     st = status()
     if not st["running"]:
         if not installed():
@@ -772,6 +776,29 @@ def chat(messages: list, tools: list = None, max_new: int = 0, temperature: floa
 
 
 def api(op: str, body: dict) -> dict:
+    body = body or {}
+    if op == "backend":                       # switch between Ollama (default) and AirLLM
+        name = body.get("name")
+        if name in ("ollama", "airllm"):
+            from .features import _settings_get, _settings_put
+            d = _settings_get("localai", {}) or {}
+            d["backend"] = name
+            _settings_put("localai", d)
+        return {"ok": True, "backend": settings().get("backend")}
+    if op == "settings" and body.get("values"):
+        from .features import _settings_get, _settings_put
+        d = _settings_get("localai", {}) or {}
+        d.update({k: v for k, v in body["values"].items()})
+        _settings_put("localai", d)
+        return {"ok": True, "settings": settings()}
+    backend = settings().get("backend", "ollama")
+    if backend == "ollama" and op not in ("uninstall", "estimate"):
+        from . import ollama
+        return ollama.api(op, body)
+    return _airllm_api(op, body)
+
+
+def _airllm_api(op: str, body: dict) -> dict:
     body = body or {}
     if op == "status":
         return status()

@@ -37,6 +37,13 @@ describes that build and no other; a moving address would fail its own
 checksum the day after the next release. `latestUrl` always redirects to the
 newest release, and is the one to hand somebody or put on a page.
 
+## What is new in 8.3
+
+- **Local AI now uses Ollama** as the default on Windows (installs it for you, model library + search, fast on CPU/GPU); AirLLM stays as the backup for the biggest models. The RAM-limit that blocked loading is removed.
+- **Office:** a suite of 15 tools (writer, spreadsheet with formulas/charts, slides, a video editor, PDF export, outline, planner, diagrams, forms, contacts, Markdown, records, a workbench, a snippet vault, a CV builder). Saved on your device.
+- **Design studio:** Paint rebuilt - layers, movable text/shapes, templates, filters, SVG/PNG/JPG export, plus a Simple mode that draws from a poseable skeleton of bones with keyframe animation and GIF export.
+- **Optimize is careful now:** never suggests PyCmd, Documents, photos or files in a project - only clearly-named copies and throwaway downloads.
+
 ## What is new in 8.2
 
 - **Local AI starts reliably (Windows):** the RAM limit was a hard memory wall, so the first start of a model (which loads one big file of it to prepare it) failed with "paging file is too small" (os error 1455). It is now a cap on what stays in RAM; Windows pages out the rest.
