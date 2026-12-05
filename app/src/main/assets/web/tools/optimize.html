@@ -1,0 +1,128 @@
+<!doctype html>
+<html><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Optimize</title>
+<script src="kit.js"></script>
+<style>
+.bar{height:9px;border-radius:9px;background:var(--k-hi);overflow:hidden;margin:6px 0}.bar i{display:block;height:100%;background:var(--k-acc)}
+.big{font:700 26px system-ui}.sum{display:grid;grid-template-columns:repeat(auto-fit,minmax(130px,1fr));gap:8px}.sum div{background:var(--k-hi);border-radius:10px;padding:9px}
+.it{display:flex;gap:9px;align-items:flex-start;padding:8px 0;border-bottom:1px solid var(--k-line)}.it .grow{min-width:0}.it .p{word-break:break-all;font-family:ui-monospace,monospace;font-size:12px}
+.conf{height:4px;width:70px;border-radius:4px;background:var(--k-hi);overflow:hidden;display:inline-block;vertical-align:middle}.conf i{display:block;height:100%;background:var(--k-acc)}
+.chip{font-size:12px;padding:4px 10px;border-radius:99px}.tag{font-size:11px;padding:1px 7px;border-radius:99px;border:1px solid var(--k-line)}.tag.safe{color:var(--k-acc);border-color:var(--k-acc)}
+.sticky{position:sticky;bottom:0;background:var(--k-sur);border-top:1px solid var(--k-line);padding:8px;display:flex;gap:8px;align-items:center;flex-wrap:wrap}
+details summary{cursor:pointer;color:var(--k-mut)}
+</style></head>
+<body><div class="wrap">
+<div class="card"><div class="row"><h2 class="grow" style="margin:0">Optimize</h2><button id="quick">⚡ Quick clean</button><button class="p" id="scan">Scan</button></div>
+  <p class="mut">Finds exact copies, junk that rebuilds itself, leftovers and big files you have not touched for a long time - and says why for each. Nothing is deleted until you tick it and press Delete<span id="rb"></span>.</p>
+  <div id="disk"></div>
+  <div id="prog" hidden><div class="row mut"><span id="step" class="grow">Scanning…</span><span id="secs"></span></div><div class="bar"><i id="pb" style="width:30%"></i></div></div>
+</div>
+<div class="card"><details id="opts"><summary>Folders and rules</summary>
+  <div id="roots" style="margin-top:8px"></div>
+  <div class="row" style="margin-top:6px"><input id="addp" class="grow" placeholder="Add another folder (full path)"><button id="add">Add</button></div>
+  <div class="row" style="margin-top:8px"><span class="mut">Big file:</span><input id="minmb" type="number" value="50" min="1" style="width:80px"><span class="mut">MB or more, unchanged for</span><input id="olddays" type="number" value="180" min="7" style="width:80px"><span class="mut">days</span></div>
+</details></div>
+<div id="out"></div>
+<div class="card"><details><summary>How it decides</summary><div class="mut" style="margin-top:8px;line-height:1.6">
+  <b>Exact copies</b> - files are grouped by size, then by a quick fingerprint of their start and end, then by a full hash, so only byte-for-byte identical files count. The copy that looks like the original stays (not in Downloads or Temp, no “(1)” or “Copy of” in the name, shortest path, oldest).<br>
+  <b>Junk that rebuilds itself</b> - caches (__pycache__, .cache…), build output that sits next to its project file (node_modules with package.json, build with build.gradle, target with Cargo.toml…), temp files, unfinished downloads and old logs.<br>
+  <b>Leftovers</b> - archives whose contents are already unpacked beside them, installers in Downloads untouched for a month, old PyCmd copies.<br>
+  <b>Forgotten big files</b> - large files unchanged for months; the score grows with age and size and is lower for photos and documents than for videos, disk images and archives.<br>
+  Each suggestion gets a confidence; the list is sorted by space saved × confidence. Files changed in the last week, system folders and settings folders are never suggested.</div></details></div>
+</div>
+<div class="sticky" id="act" hidden><span id="selinfo" class="grow"></span><button id="safe">Tick all safe</button><button id="none">Untick all</button><button class="bad" id="del">Delete ticked</button></div>
+<script>
+PT.boot(function () {
+  var $ = function (i) { return document.getElementById(i); }, res = null, ticked = {}, filter = 'all', roots = PT.get('opt.roots', null);
+  function app(call, body) {
+    try {
+      if (window.PyToolNative) return Promise.resolve(JSON.parse(window.PyToolNative.agent(call, JSON.stringify(body || {}))));
+      if (window.PyTool) return window.PyTool.agent(call, body || {});
+    } catch (e) { return Promise.resolve({ ok: false, error: String(e) }); }
+    return Promise.resolve({ ok: false, error: 'Open Optimize inside the PyCmd app.' });
+  }
+  function job(op, body, onp) {
+    return app('job_start', { call: 'optimize', body: { op: op, body: body || {} } }).then(function (j) {
+      if (!j.ok) return j;
+      return new Promise(function (res) { (function poll() { app('job_poll', { job: j.job }).then(function (p) { if (!p.ok || p.done) return res(p.ok ? p.result : p); if (onp) onp(p.progress); setTimeout(poll, 400); }); }()); });
+    });
+  }
+  function size(n) { n = +n || 0; var u = ['B', 'KB', 'MB', 'GB', 'TB'], i = 0; while (n >= 1024 && i < 4) { n /= 1024; i++; } return (i < 2 ? Math.round(n) : n.toFixed(1)) + ' ' + u[i]; }
+  var KIND = { duplicate: '⧉ Exact copies', cache: '♻ Caches', build: '🏗 Build output', temp: '🧹 Temp files', partial: '⬇ Unfinished downloads', log: '📜 Old logs', installer: '📦 Old installers', archive: '🗜 Unpacked archives', 'old-big': '🐘 Big & forgotten', empty: '📁 Empty folders' };
+  function drawRoots() {
+    $('roots').innerHTML = '';
+    (roots || []).forEach(function (r, i) {
+      var d = PT.el('<label class="row" style="padding:3px 0"><input type="checkbox"' + (r.off ? '' : ' checked') + '><span class="grow"></span><button>✕</button></label>');
+      d.querySelector('.grow').textContent = r.label + ' - ' + r.path;
+      d.querySelector('input').onchange = function (e) { r.off = !e.target.checked; PT.set('opt.roots', roots); };
+      d.querySelector('button').onclick = function (e) { e.preventDefault(); roots.splice(i, 1); PT.set('opt.roots', roots); drawRoots(); };
+      $('roots').appendChild(d);
+    });
+  }
+  $('add').onclick = function () { var p = $('addp').value.trim(); if (!p) return; roots.push({ label: p.split(/[\\/]/).filter(Boolean).pop() || p, path: p }); PT.set('opt.roots', roots); $('addp').value = ''; drawRoots(); };
+  function disk() {
+    app('optimize', { op: 'disk' }).then(function (r) {
+      $('disk').innerHTML = (r.disks || []).map(function (d) { var p = d.used / d.total * 100; return '<div class="row mut"><span class="grow">' + PT.esc(d.path) + '</span><span>' + size(d.free) + ' free of ' + size(d.total) + '</span></div><div class="bar"><i style="width:' + p.toFixed(1) + '%' + (p > 90 ? ';background:var(--k-bad)' : '') + '"></i></div>'; }).join('');
+    });
+  }
+  function scan() {
+    $('prog').hidden = false; $('scan').disabled = true; var t0 = Date.now(), timer = setInterval(function () { $('secs').textContent = Math.round((Date.now() - t0) / 1000) + ' s'; }, 500);
+    job('scan', { roots: (roots || []).filter(function (r) { return !r.off; }), min_mb: +$('minmb').value, old_days: +$('olddays').value }, function (p) { if (p) $('step').textContent = p; }).then(function (r) {
+      clearInterval(timer); $('prog').hidden = true; $('scan').disabled = false;
+      if (!r.ok) return PT.toast(r.error || 'The scan failed');
+      res = r; ticked = {}; r.items.forEach(function (it) { if (it.safety === 'safe' && it.confidence >= 0.85) ticked[it.path] = 1; });
+      PT.set('opt.last', { at: Date.now(), safe: r.safe_bytes, all: r.all_bytes });
+      draw();
+    });
+  }
+  function draw() {
+    if (!res) return; var r = res, kinds = {};
+    r.items.forEach(function (it) { kinds[it.kind] = (kinds[it.kind] || 0) + it.bytes; });
+    var h = '<div class="card"><div class="sum"><div><span class="mut">Safe to free</span><div class="big">' + size(r.safe_bytes) + '</div></div><div><span class="mut">Everything found</span><div class="big">' + size(r.all_bytes) + '</div></div><div><span class="mut">Looked at</span><div class="big">' + r.files.toLocaleString() + '</div><span class="mut">files in ' + r.seconds + ' s</span></div><div><span class="mut">Copy groups</span><div class="big">' + r.duplicate_groups + '</div></div></div>';
+    h += '<div class="row" style="margin-top:10px"><button class="chip' + (filter === 'all' ? ' on' : '') + '" data-k="all">All (' + r.count + ')</button><button class="chip' + (filter === 'safe' ? ' on' : '') + '" data-k="safe">Safe only</button>';
+    Object.keys(kinds).sort(function (a, b) { return kinds[b] - kinds[a]; }).forEach(function (k) { h += '<button class="chip' + (filter === k ? ' on' : '') + '" data-k="' + k + '">' + (KIND[k] || k) + ' · ' + size(kinds[k]) + '</button>'; });
+    h += '</div><div id="items"></div></div>';
+    if (r.biggest && r.biggest.length) h += '<div class="card"><details><summary>Biggest files in these folders</summary>' + r.biggest.map(function (b) { return '<div class="row mut"><span class="grow" style="word-break:break-all">' + PT.esc(b.path) + '</span><span>' + size(b.bytes) + ' · ' + b.days + ' d</span></div>'; }).join('') + '</details></div>';
+    $('out').innerHTML = h;
+    $('out').querySelectorAll('[data-k]').forEach(function (b) { b.onclick = function () { filter = b.dataset.k; draw(); }; });
+    var list = r.items.filter(function (it) { return filter === 'all' || (filter === 'safe' ? it.safety === 'safe' : it.kind === filter); }).slice(0, 600);
+    var box = $('items');
+    list.forEach(function (it) {
+      var d = PT.el('<label class="it"><input type="checkbox"' + (ticked[it.path] ? ' checked' : '') + '><div class="grow"><div class="p"></div><div class="mut"></div><div class="row" style="gap:6px;margin-top:3px"><span class="tag' + (it.safety === 'safe' ? ' safe' : '') + '">' + (it.safety === 'safe' ? 'safe' : 'check first') + '</span><span class="tag">' + (KIND[it.kind] || it.kind) + '</span><span class="conf" title="confidence"><i style="width:' + Math.round(it.confidence * 100) + '%"></i></span><span class="mut">' + Math.round(it.confidence * 100) + '%</span></div></div><b>' + size(it.bytes) + '</b></label>');
+      d.querySelector('.p').textContent = it.path; d.querySelector('.grow .mut').textContent = it.why;
+      d.querySelector('input').onchange = function (e) { if (e.target.checked) ticked[it.path] = 1; else delete ticked[it.path]; sel(); };
+      box.appendChild(d);
+    });
+    if (r.items.length > 600 && filter === 'all') box.appendChild(PT.el('<p class="mut">Showing the top 600 - pick a group above to see the rest.</p>'));
+    sel();
+  }
+  function sel() {
+    var n = 0, b = 0; (res ? res.items : []).forEach(function (it) { if (ticked[it.path]) { n++; b += it.bytes; } });
+    $('act').hidden = !res || !res.items.length; $('selinfo').textContent = n + ' ticked · ' + size(b);
+  }
+  $('safe').onclick = function () { res.items.forEach(function (it) { if (it.safety === 'safe') ticked[it.path] = 1; }); draw(); };
+  $('none').onclick = function () { ticked = {}; draw(); };
+  $('del').onclick = function () {
+    var paths = Object.keys(ticked); if (!paths.length) return;
+    if (!$('del').dataset.sure) { $('del').dataset.sure = 1; $('del').textContent = 'Sure? Delete ' + paths.length; setTimeout(function () { delete $('del').dataset.sure; $('del').textContent = 'Delete ticked'; }, 4000); return; }
+    delete $('del').dataset.sure; $('del').textContent = 'Deleting…';
+    job('delete', { paths: paths, roots: roots }).then(function (r) {
+      $('del').textContent = 'Delete ticked';
+      if (!r.ok) return PT.toast(r.error || 'Could not delete');
+      PT.toast('Freed ' + size(r.freed) + (r.recycle_bin ? ' (in the Recycle Bin)' : '') + (r.failed.length ? ' · ' + r.failed.length + ' could not be removed' : ''));
+      var gone = {}; r.deleted.forEach(function (p) { gone[p] = 1; delete ticked[p]; });
+      res.items = res.items.filter(function (it) { return !gone[it.path]; }); res.count = res.items.length;
+      res.safe_bytes = res.items.filter(function (it) { return it.safety === 'safe'; }).reduce(function (a, it) { return a + it.bytes; }, 0);
+      res.all_bytes = res.items.reduce(function (a, it) { return a + it.bytes; }, 0);
+      draw(); disk();
+    });
+  };
+  $('quick').onclick = function () {
+    $('quick').disabled = true; $('quick').textContent = 'Cleaning…';
+    job('quick').then(function (r) { $('quick').disabled = false; $('quick').textContent = '⚡ Quick clean'; PT.toast(r.ok ? 'Freed ' + size(r.freed) + ' (caches, old temp files' + (r.copies ? ', ' + r.copies + ' old PyCmd copies' : '') + ')' : r.error); disk(); });
+  };
+  $('scan').onclick = scan;
+  if (!window.PyToolNative) $('rb').textContent = ' (on Windows it goes to the Recycle Bin)';
+  if (!roots) app('optimize', { op: 'roots' }).then(function (r) { roots = r.roots || []; PT.set('opt.roots', roots); drawRoots(); }); else drawRoots();
+  disk();
+});
+</script></body></html>

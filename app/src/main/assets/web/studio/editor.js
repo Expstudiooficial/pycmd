@@ -37,6 +37,10 @@
     t.textContent = text; t.hidden = false; clearTimeout(toastT); toastT = setTimeout(function () { t.hidden = true; }, ms || 2600);
   };
   ST.is3D = function () { return ST.game && ST.game.mode === '3d'; };
+  /* How sharp the editor's canvases are drawn. A phone screen has 3 dots per pixel: drawing 9 dots for each one is what made the views lag. */
+  var coarse = window.matchMedia ? window.matchMedia('(pointer: coarse)') : null;
+  ST.coarse = function () { return !!(coarse && coarse.matches); };
+  ST.dpr = function () { return Math.min(ST.coarse() ? 1.5 : 2, window.devicePixelRatio || 1); };
   ST.scene = function () { var g = ST.game; return g.scenes.filter(function (s) { return s.id === ST.sceneId; })[0] || g.scenes[0]; };
   ST.obj = function (id) { var l = ST.scene().objects; for (var i = 0; i < l.length; i++) if (l[i].id === id) return l[i]; return null; };
   ST.selected = function () { return ST.sel.map(ST.obj).filter(Boolean); };
@@ -148,12 +152,15 @@
     var all = parts === 'all', want = function (p) { return all || (parts && parts.indexOf(p) >= 0); };
     var u = $('bUndo'), r = $('bRedo'); if (u) u.disabled = !ST.past.length; if (r) r.disabled = !ST.future.length;
     if (want('top')) ST.drawTop();
-    if (want('outliner')) ST.drawLeft();
-    if (want('inspector')) ST.drawInspector();
+    // a panel that is not on the screen (phones show one at a time) is drawn when it is shown, not on every change
+    if (want('outliner')) { if (shown('pLeft')) ST.drawLeft(); else ST.stale.left = 1; }
+    if (want('inspector')) { if (shown('pRight')) ST.drawInspector(); else ST.stale.right = 1; }
     if (want('events') && ST.events) ST.events.draw();
     if (want('anim') && ST.animator) ST.animator.draw();
-    if (want('view') || all) ST.redraw();
+    if (want('view') || all) { if (shown('pCenter') || ST.playing) ST.redraw(); else ST.stale.view = 1; }
   };
+  ST.stale = {};
+  function shown(id) { var p = $(id); return !p || innerWidth >= 900 || p.classList.contains('show'); }
   ST.redraw = function (rebuild) { if (ST.view) ST.view.draw(rebuild); };
   ST.select = function (ids, add) {
     if (!Array.isArray(ids)) ids = ids ? [ids] : [];
@@ -291,7 +298,11 @@
 
   // ================================================================ saving and opening
   ST.cleanGame = function () {
-    var g = ST.copy(ST.game);
+    // pictures and sounds are big (megabytes of text) and never edited through this copy: share them instead of copying them on every save
+    var g0 = ST.game, assets = g0.assets || [], g;
+    g0.assets = [];
+    try { g = ST.copy(g0); } finally { g0.assets = assets; }
+    g.assets = assets.slice();
     g.scenes.forEach(function (sc) { sc.objects.forEach(function (o) { for (var k in o) if (k[0] === '_') delete o[k]; }); });
     return g;
   };
@@ -517,7 +528,7 @@
         (texts[1] ? '<script>' + safe(texts[1]) + '<\/script>\n' : '') + '<script>' + safe(texts[0]) + '<\/script>\n' +
         '<script>var GAME=' + json + ';var b=document.getElementById("b");function fit(){var s=Math.min(innerWidth/GAME.width,innerHeight/GAME.height);' +
         'b.style.width=Math.floor(GAME.width*s)+"px";b.style.height=Math.floor(GAME.height*s)+"px"}addEventListener("resize",fit);fit();' +
-        'new PyStudio.Game(document.getElementById("c"),GAME,{}).start();document.getElementById("c").focus();<\/script>\n<!-- made with PyCmd Creator Studio --></body></html>\n';
+        'new PyStudio.Game(document.getElementById("c"),GAME,{allowJS:true}).start();document.getElementById("c").focus();<\/script>\n<!-- made with PyCmd Creator Studio --></body></html>\n';
       return PC.call('game_export', { html: html, name: g.name });
     }).then(function (r) {
       if (r && r.ok) ST.toast('Exported ' + r.path + ' (' + Math.ceil(r.bytes / 1024) + ' KB) - open it in any browser.', 5000);
@@ -597,7 +608,8 @@
     if (document.activeElement && document.activeElement.blur) document.activeElement.blur();   // typing must not go into a field behind the game
     document.body.appendChild(win); ST.playing = true;
     if (ST.consoleClear) ST.consoleClear();
-    setTimeout(function () { if (!over && !ready && ST.playing && !inline) { line('(playing in the page - this WebView keeps frames apart)', 'info'); runInline(); } }, PC.host() === 'android' ? 0 : 2500);
+    var hasJS = JSON.stringify(g.scenes).indexOf('"op":"js') >= 0;   // JavaScript blocks only run in the sandboxed frame
+    setTimeout(function () { if (!over && !ready && ST.playing && !inline) { line('(playing in the page - this WebView keeps frames apart' + (hasJS ? '; JavaScript blocks are skipped here)' : ')'), 'info'); runInline(); } }, PC.host() === 'android' && !hasJS ? 0 : 2500);
   };
 
   // ================================================================ top bar
@@ -1229,6 +1241,8 @@
     if (withScene) setTimeout(function () { ST.redraw(); }, 30);
     Array.prototype.forEach.call($('mtabs').children, function (b) { b.classList.toggle('on', b.dataset.p === id && (!dock || b.dataset.d === dock)); });
     if (id === 'pCenter') setTimeout(function () { ST.redraw(); }, 30);
+    if (id === 'pLeft' && ST.stale.left) { ST.stale.left = 0; ST.drawLeft(); }
+    if (id === 'pRight' && ST.stale.right) { ST.stale.right = 0; ST.drawInspector(); }
   };
   ST.showDock = function (tab) {
     ST.dockTab = tab;

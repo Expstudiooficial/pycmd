@@ -37,6 +37,15 @@ describes that build and no other; a moving address would fail its own
 checksum the day after the next release. `latestUrl` always redirects to the
 newest release, and is the one to hand somebody or put on a page.
 
+## What is new in 8.0
+
+- **Local AI:** on Windows PyCmd sets up AirLLM and runs open models on the PC (library + search, best-model pick, RAM limit, run/stop); on Android open models run on the phone with Google's LiteRT-LM. Private, free, no daily limits. The AI agent can switch between cloud and local mid-chat.
+- **Optimize tab:** finds exact copies, caches, build junk, unfinished downloads and big forgotten files, explains each, frees what you tick (Windows: to the Recycle Bin). Windows removes old PyCmd copies by itself.
+- **Chats that stay:** agent chats (and Journal, Timers, Paint) survive restarts; rename, pin, duplicate; the cloud copy is always the newest.
+- **Notes board** rebuilt: Markdown, tick lists, tags, due dates, kanban, templates, cross-board search, mini map, smoother on phones.
+- **Creator Advanced:** about 500 blocks, block search and a Run JavaScript block with a guide.
+- **Security fixes** across the app and the cloud.
+
 ## What is new in 7.7
 
 - **Web search for the AI agent:** it searches (DuckDuckGo, Bing, Wikipedia), reads the best page and answers from it with the link.

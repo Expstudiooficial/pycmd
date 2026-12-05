@@ -165,6 +165,11 @@ def _drop_note(workspace: str, text: str, color: str = "yellow") -> str:
     return board.get("name", "Board")
 
 
+def _due_note(card: dict) -> str:
+    due = str(card.get("due") or "")
+    return f"  (due {due})" if re.fullmatch(r"\d{4}-\d{2}-\d{2}", due) else ""
+
+
 def _markdown(board: dict) -> str:
     cards = sorted(board.get("cards") or [], key=lambda c: (c.get("y", 0), c.get("x", 0)))
     titles, lines = {}, [f"# {board.get('name') or 'Board'}", ""]
@@ -175,7 +180,7 @@ def _markdown(board: dict) -> str:
         if kind in ("heading", "frame"):
             lines += [f"## {text or kind}", ""]
         elif kind == "todo":
-            lines += [f"**{text or 'To do'}**"]
+            lines += [f"**{text or 'To do'}**" + _due_note(card)]
             lines += [f"- [{'x' if i.get('done') else ' '}] {i.get('t', '')}" for i in card.get("items", [])]
             lines.append("")
         elif kind == "code":
@@ -185,7 +190,7 @@ def _markdown(board: dict) -> str:
         elif kind == "link":
             lines += [f"[{text or card.get('url')}]({card.get('url', '')})", ""]
         else:
-            lines += [text, ""]
+            lines += [text + _due_note(card), ""]
     arrows = [f"- {titles.get(l.get('from'), '?')} -> {titles.get(l.get('to'), '?')}"
               + (f" ({l['label']})" if l.get("label") else "") for l in board.get("links") or []]
     if arrows:
@@ -283,7 +288,7 @@ def _call(name: str, body: dict, workspace: str) -> dict:
         board_id = str(body.get("id") or data.get("current") or "")
         if board_id not in rows:
             board_id = next(iter(rows))
-        if data.get("current") != board_id:
+        if data.get("current") != board_id and not body.get("peek"):
             data["current"] = board_id
             _write(workspace, data)
         return {"ok": True, "id": board_id, "board": rows[board_id]}
@@ -343,12 +348,12 @@ def _call(name: str, body: dict, workspace: str) -> dict:
         with open(full, "rb") as handle:
             raw = handle.read()
         return {"ok": True, "src": f"data:{IMAGE_TYPES[extension]};base64," + base64.b64encode(raw).decode("ascii")}
-    if name in ("export_markdown", "export_png"):
+    if name in ("export_markdown", "export_png", "export_json"):
         board = body.get("board") or {}
-        if not board.get("cards") and name == "export_markdown":
+        if not board.get("cards") and name in ("export_markdown", "export_json"):
             return {"ok": False, "error": "That board is empty."}
         stem = _SAFE.sub("", str(board.get("name") or "board")).strip() or "board"
-        relative = f"boards/{stem}.{'md' if name == 'export_markdown' else 'png'}"
+        relative = f"boards/{stem}.{ {'export_markdown': 'md', 'export_json': 'json'}.get(name, 'png') }"
         full = os.path.join(workspace, *relative.split("/"))
         if name == "export_png" and not str(body.get("png") or "").startswith("data:image/png;base64,"):
             return {"ok": False, "error": "no picture to save"}
@@ -356,6 +361,9 @@ def _call(name: str, body: dict, workspace: str) -> dict:
         if name == "export_markdown":
             with open(full, "w", encoding="utf-8") as handle:
                 handle.write(_markdown(board))
+        elif name == "export_json":
+            with open(full, "w", encoding="utf-8") as handle:
+                json.dump(board, handle, indent=1)
         else:
             data_url = str(body.get("png") or "")
             if not data_url.startswith("data:image/png;base64,"):

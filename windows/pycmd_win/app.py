@@ -662,6 +662,12 @@ def main(argv=None) -> int:
     host.window = window
     _boot(host, window)
     updates.start_background_check(host)
+    try:
+        from . import tidy
+
+        tidy.start_background(host)   # old PyCmd copies (versions/, _MEI temp folders, stray PyCmd.exe)
+    except Exception:  # noqa: BLE001
+        pass
     webview.start(debug=bool(os.environ.get("PYCMD_DEBUG")))
     server.shutdown()
     return 0

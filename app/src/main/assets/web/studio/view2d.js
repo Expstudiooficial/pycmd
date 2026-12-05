@@ -77,9 +77,17 @@
   };
 
   // ---------------------------------------------------------------- drawing
+  /* Drawing is batched: any number of changes in one frame (a drag sends a pointer move every few ms) draw once. */
   V.draw = function (rebuild) {
-    if (rebuild) this.loadImages();
-    var self = this, c = this.canvas, s = this.size(), dpr = Math.min(2, window.devicePixelRatio || 1);
+    if (rebuild) { this.loadImages(); this.paint(); return; }
+    if (this.raf) return;
+    var self = this;
+    this.raf = requestAnimationFrame(function () { self.raf = 0; self.paint(); });
+  };
+  V.paint = function () {
+    if (this.raf) { cancelAnimationFrame(this.raf); this.raf = 0; }
+    if (!this.canvas.isConnected) return;
+    var self = this, c = this.canvas, s = this.size(), dpr = ST.dpr();
     if (c.width !== Math.round(s.w * dpr) || c.height !== Math.round(s.h * dpr)) { c.width = Math.round(s.w * dpr); c.height = Math.round(s.h * dpr); }
     var ctx = this.ctx, g = ST.game, sc = ST.scene(), z = this.cam.z;
     ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
@@ -122,7 +130,7 @@
       ctx.strokeRect(Math.min(b.x0, b.x1), Math.min(b.y0, b.y1), Math.abs(b.x1 - b.x0), Math.abs(b.y1 - b.y0));
     }
     var hint = document.getElementById('vhint');
-    if (hint) hint.textContent = Math.round(z * 100) + '% · ' + (ST.sel.length ? ST.sel.length + ' selected · ' : '') + (window.matchMedia('(pointer: coarse)').matches ? 'drag to move · pinch to zoom · two fingers to pan' : 'drag · Shift+click adds · Space+drag or middle button pans · wheel zooms');
+    if (hint) { var ht = Math.round(z * 100) + '% · ' + (ST.sel.length ? ST.sel.length + ' selected · ' : '') + (ST.coarse() ? 'drag to move · pinch to zoom · two fingers to pan' : 'drag · Shift+click adds · Space+drag or middle button pans · wheel zooms'); if (hint.textContent !== ht) hint.textContent = ht; }
   };
   V.drawGrid = function (ctx, step) {
     var z = this.cam.z, g = ST.game; if (step * z < 6) return;
@@ -159,7 +167,7 @@
     if (sel.length === 1 && !sel[0].locked) {
       var hs = this.handles(sel[0]);
       ctx.beginPath(); ctx.moveTo(hs[1].x, hs[1].y); ctx.lineTo(hs[8].x, hs[8].y); ctx.stroke();
-      var big = window.matchMedia('(pointer: coarse)').matches ? 1.5 : 1;
+      var big = ST.coarse() ? 1.5 : 1;
       hs.forEach(function (h) {
         ctx.fillStyle = h.k === 'rot' ? '#5fd38d' : '#fff'; ctx.strokeStyle = '#2a8a55';
         ctx.beginPath();
@@ -184,7 +192,7 @@
   };
   V.hitHandle = function (sx, sy) {
     var one = ST.one(); if (!one || S.is3D(one) || one.locked) return null;
-    var hs = this.handles(one), r = window.matchMedia('(pointer: coarse)').matches ? 18 : 9;
+    var hs = this.handles(one), r = ST.coarse() ? 18 : 9;
     // a small object would be covered by its own handles: shrink the grab area of the edge and corner
     // handles so the middle of it can still be dragged. The rotate handle sits outside, it keeps its full size.
     var d = disp(one), z = this.cam.z, minDim = Math.min(Math.abs((d.w || 0) * (d.sx == null ? 1 : d.sx)), Math.abs((d.h || 0) * (d.sy == null ? 1 : d.sy))) * z;

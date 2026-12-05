@@ -347,12 +347,14 @@ def _h_look_set(host, payload):
 
 
 WHATS_NEW = {
-    "version": "7.7",
-    "title": "PyCmd for Windows 7.7",
+    "version": "8.0",
+    "title": "PyCmd for Windows 8.0",
     "items": [
-        ["Web search", "The AI agent searches the web, reads pages and answers from them with the link."],
-        ["Compact chats", "✂ turns the old part of a chat into a short summary; it also happens by itself when a chat gets long."],
-        ["Chats in your cloud", "Up to 10 chats, saved compressed in your PyCmd cloud and synced between devices."],
+        ["Local AI (AirLLM)", "PyCmd sets up AirLLM for you and runs big open models on this PC - a library with search, a best-model pick, a RAM limit Windows enforces, run and stop. The agent can use it with no daily limits."],
+        ["Switch AI mid-chat", "Cloud or local, any time in the same chat."],
+        ["Optimize", "Finds exact copies, junk, unfinished downloads and big forgotten files; deleting goes to the Recycle Bin. Old PyCmd copies are now removed by themselves."],
+        ["Chats that stay", "Agent chats, Journal, Timers and Paint no longer vanish after a restart. Rename, pin and duplicate chats."],
+        ["Notes and Creator", "A much better Notes board; Creator Advanced mode with about 500 blocks, block search and a Run JavaScript block."],
     ],
 }
 
@@ -479,6 +481,12 @@ def _h_agent(host, payload):
     learn._engine()                      # the account lives with PyCmd Learn
     if pycmd_agent._REG["registry"] is None:
         pycmd_agent.set_registry(mcp.build(host), files.root())
+    if "local_ops" not in pycmd_agent._REG:
+        from . import localai, tidy
+
+        pycmd_agent._REG["local_ops"] = localai.api           # Local AI (AirLLM) page
+        pycmd_agent._REG["local_chat"] = localai.chat         # the agent on the local model
+        pycmd_agent._REG["tidy"] = tidy                       # Optimize: old PyCmd copies
     return json.loads(pycmd_agent.api(str(payload.get("call") or ""), json.dumps(payload.get("body") or {}), "Windows"))
 
 
@@ -523,7 +531,7 @@ def _h_creator_asset(host, payload):
 
 
 BOARD_CALLS = ("listing", "load", "save", "create", "remove", "images", "image",
-               "export_markdown", "export_png", "note", "import_text", "sync")
+               "export_markdown", "export_png", "export_json", "note", "import_text", "sync")
 
 
 def _h_notes_moved(host, payload):

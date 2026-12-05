@@ -27,6 +27,7 @@ html,body{height:100%;overflow:hidden}body{display:flex;flex-direction:column}
 </style></head>
 <body>
 <div class="top"><b>✦ Agent</b><span class="meter" id="meter">…</span>
+  <select id="prov" title="Which AI answers - switch any time, even mid-chat"><option value="cloud">☁ Cloud</option><option value="local">💻 Local</option></select>
   <select id="mode" title="What it may do"><option value="ask">Ask before changes</option><option value="auto">Do it (auto)</option><option value="read">Read only</option></select>
   <button id="cmp" title="Compact this chat (summarise it to save tokens)">✂</button><button id="rout" title="Routines">⏱</button><button id="newc" title="New chat">＋</button><button id="hist" title="Chats">☰</button><button id="set" title="Settings">⚙</button></div>
 <div id="banner"></div><div id="log"></div>
@@ -34,11 +35,11 @@ html,body{height:100%;overflow:hidden}body{display:flex;flex-direction:column}
   <div class="in"><textarea id="q" rows="1" placeholder="Ask PyCmd to do something…"></textarea><button class="p" id="send">Send</button><button id="stop" hidden class="bad">Stop</button></div></div>
 <div class="side" id="side"><div class="p" id="panel"></div></div>
 <script>
-(function () {
+PT.boot(function () {
   var $ = function (i) { return document.getElementById(i); };
   var S = Object.assign({ mode: 'ask', custom: '', steps: 25, enter: true, compact: false, allow: {}, font: 14, autoOpenErrors: true,
     taskCap: 40000, rounds: 3, autoRetry: true, autoResume: true, sound: true, warn: true, routines: [],
-    autoCompact: true, compactAt: 60000, cloud: true }, PT.get('agent.set', {}));
+    autoCompact: true, compactAt: 60000, cloud: true, provider: 'cloud' }, PT.get('agent.set', {}));
   var MAX_CHATS = 10, MAX_ITEMS = 400, MAX_TEXT = 20000, MAX_TOOL = 6000, OLD_TOOL = 800;
   if (S.steps === 8) S.steps = 25; // the old default
   var chats = PT.get('agent.chats', []), cur = null, busy = false, stopped = false, usage = null, queue = [], run = null;
@@ -57,25 +58,37 @@ html,body{height:100%;overflow:hidden}body{display:flex;flex-direction:column}
     return c;
   }
   function keepChats() {
-    if (chats.length > MAX_CHATS) { var gone = chats.slice(MAX_CHATS); chats = chats.slice(0, MAX_CHATS); gone.forEach(forget); }
+    order();
+    while (chats.length > MAX_CHATS) {   // the oldest chat that is not pinned and not open goes
+      var i = chats.length - 1; while (i > 0 && (chats[i].pin || chats[i] === cur)) i--;
+      forget(chats[i]); chats.splice(i, 1);
+    }
     if (cur) { cur.upd = Date.now(); slim(cur); }
     try { PT.set('agent.chats', chats); } catch (e) { chats.forEach(function (c) { OLD_TOOL = 300; slim(c); }); PT.set('agent.chats', chats); }
     upload();
   }
+  function order() { chats.sort(function (a, b) { return (b.pin ? 1 : 0) - (a.pin ? 1 : 0) || (b.upd || b.at || 0) - (a.upd || a.at || 0); }); }
   var deleted = PT.get('agent.deleted', []);
   function forget(c) { deleted.unshift(c.id); deleted = deleted.slice(0, 80); PT.set('agent.deleted', deleted); }
   // ---- the cloud copy (compressed, in your 450 KB cloud storage)
-  var upT = 0, cloudInfo = '';
+  var upT = 0, cloudInfo = '', synced = false;   // never upload before the cloud copy was read and merged
   function upload() {
-    if (!S.cloud) return; clearTimeout(upT);
-    upT = setTimeout(function () { later(function () { return call('chats_save', { chats: chats }); }).then(function (r) {
-      cloudInfo = r.ok ? 'In your cloud: ' + r.chats + ' chats, ' + Math.ceil(r.bytes / 1024) + ' KB' : (r.signed_out ? '' : 'Cloud copy failed: ' + (r.error || ''));
-    }); }, 6000);
+    if (!S.cloud || !synced) return; clearTimeout(upT);
+    upT = setTimeout(uploadNow, 2500);
   }
+  function uploadNow() {
+    clearTimeout(upT); if (!S.cloud || !upT) return; upT = 0;
+    call('chats_save', { chats: chats }).then(function (r) {
+      cloudInfo = r.ok ? 'In your cloud: ' + r.chats + ' chats, ' + Math.ceil(r.bytes / 1024) + ' KB · saved ' + time() : (r.signed_out ? '' : 'Cloud copy failed: ' + (r.error || ''));
+    });
+  }
+  document.addEventListener('visibilitychange', function () { if (document.hidden) uploadNow(); });
+  addEventListener('pagehide', uploadNow);
   function download() {
     if (!S.cloud) return;
     later(function () { return call('chats_load', {}); }).then(function (r) {
-      if (!r.ok || !r.chats) return;
+      if (!r.ok || !r.chats) { if (r.signed_out) synced = false; else setTimeout(download, 30000); return; }
+      synced = true; setTimeout(upload, 100);
       var byId = {}; chats.forEach(function (c) { byId[c.id] = c; });
       var added = 0;
       r.chats.forEach(function (c) {
@@ -84,7 +97,7 @@ html,body{height:100%;overflow:hidden}body{display:flex;flex-direction:column}
         if (!mine) { chats.push(c); added++; }
         else if ((c.upd || 0) > (mine.upd || 0) && mine !== cur) { chats[chats.indexOf(mine)] = c; added++; }
       });
-      chats.sort(function (a, b) { return (b.upd || b.at || 0) - (a.upd || a.at || 0); });
+      order();
       if (added) { chats = chats.slice(0, MAX_CHATS); if (!cur) cur = chats[0]; PT.set('agent.chats', chats); draw(); PT.toast('Synced ' + added + ' chat' + (added > 1 ? 's' : '') + ' from your cloud'); }
       cloudInfo = 'In your cloud: ' + r.chats.length + ' chats, ' + Math.ceil((r.bytes || 0) / 1024) + ' KB';
     });
@@ -101,6 +114,23 @@ html,body{height:100%;overflow:hidden}body{display:flex;flex-direction:column}
     return Promise.resolve({ ok: false, error: 'Open the AI agent inside the PyCmd app.' });
   }
   function later(fn) { return new Promise(function (r) { setTimeout(function () { r(fn()); }, 30); }); }
+  // Slow calls (the AI) run as background jobs in the app, so the page never freezes; onProgress gets status text.
+  function job(name, payload, onProgress) {
+    return call('job_start', { call: name, body: payload }).then(function (j) {
+      if (!j.ok) return call(name, payload);              // an older app: call directly
+      return new Promise(function (res) {
+        (function poll() {
+          if (stopped) return res({ ok: false, error: 'Stopped.', stopped: true });
+          call('job_poll', { job: j.job }).then(function (p) {
+            if (!p.ok) return res(p);
+            if (p.done) return res(p.result || { ok: false, error: 'No answer.' });
+            if (onProgress && p.progress) onProgress(p.progress);
+            setTimeout(poll, 400);
+          });
+        }());
+      });
+    });
+  }
   // ---- rendering
   function md(t) {
     return PT.esc(t).replace(/```(\w*)\n?([\s\S]*?)```/g, function (m, l, c) { return '<pre>' + c + '</pre>'; })
@@ -171,7 +201,7 @@ html,body{height:100%;overflow:hidden}body{display:flex;flex-direction:column}
     var old = cur.items.slice(0, cut), was = old.filter(function (x) { return x.role !== 'note'; }).length;
     var msgs = old.filter(function (x) { return x.role !== 'note'; }).map(function (x) { return x.role === 'tool' ? { role: 'tool', name: x.name, args: x.args, content: x.content } : { role: x.role, content: x.content }; });
     thinking(true, 'Compacting the chat…');
-    later(function () { return call('compact', { messages: msgs, words: S.compactWords || 350 }); }).then(function (r) {
+    job('compact', { messages: msgs, words: S.compactWords || 350, provider: S.provider }).then(function (r) {
       thinking(false);
       if (r.usage) meter(r.usage);
       if (!r.ok || !r.summary) { if (manual) PT.toast('Could not compact: ' + (r.error || 'no answer')); return then && then(); }
@@ -196,24 +226,31 @@ html,body{height:100%;overflow:hidden}body{display:flex;flex-direction:column}
     loop(0);
   }
   function settingsFor(step) {
-    var o = {}; ['mode', 'custom'].forEach(function (k) { o[k] = S[k]; });
+    var o = {}; ['mode', 'custom', 'provider'].forEach(function (k) { o[k] = S[k]; });
     o.budget = { usage: usage, step: step, steps: S.steps, task_tokens: run ? run.tokens : 0, task_cap: S.taskCap };
     return o;
   }
   function note(text) { cur.items.push({ role: 'note', content: text, at: Date.now() }); keepChats(); draw(); }
   function loop(step) {
     if (stopped) return finish('Stopped.');
-    if (S.taskCap && run.tokens >= S.taskCap) return finish('This task used its budget of ' + S.taskCap.toLocaleString() + ' tokens (' + run.tokens.toLocaleString() + '). Say "go on" to give it more, or raise the task budget in Settings.');
+    if (S.taskCap && S.provider !== 'local' && run.tokens >= S.taskCap) return finish('This task used its budget of ' + S.taskCap.toLocaleString() + ' tokens (' + run.tokens.toLocaleString() + '). Say "go on" to give it more, or raise the task budget in Settings.');
     if (step >= S.steps) {
       if (run.rounds < S.rounds) { run.rounds++; note('↻ Used ' + S.steps + ' steps - carrying on by itself (' + run.rounds + ' of ' + S.rounds + ').'); return loop(0); }
       return finish('I used all ' + S.steps + ' steps' + (S.rounds ? ' ' + (S.rounds + 1) + ' times' : '') + ' for this request. Say "go on" to let me continue.');
     }
     thinking(true, step ? 'Working… step ' + (step + 1) + (run.tokens ? ' · ' + run.tokens.toLocaleString() + ' tokens so far' : '') : 'Thinking…');
-    later(function () { return call('chat', { messages: history(), settings: settingsFor(step) }); }).then(function (r) {
+    var t0 = Date.now(), local = S.provider === 'local';
+    job('chat', { messages: history(), settings: settingsFor(step) }, function (p) { thinking(true, p + ' · ' + Math.round((Date.now() - t0) / 1000) + ' s'); }).then(function (r) {
       thinking(false);
+      if (r.stopped) return finish('Stopped.');
+      if (!r.ok && r.local && r.retry && run.retries < 120) {   // the local model is still starting or loading
+        run.retries++; thinking(true, (r.error || 'Local model starting') + ' · waiting…');
+        return setTimeout(function () { thinking(false); loop(step); }, 5000);
+      }
       if (stopped) return finish('Stopped.');
       if (r.usage) meter(r.usage);
-      if (r.tokens) run.tokens += r.tokens;
+      if (r.tokens && !r.local) run.tokens += r.tokens;
+      if (r.local) localMeter(r);
       if (!r.ok && r.limit) {
         cur.resume = { at: r.reset_at || (r.usage && r.usage.reset_at) || nextReset() };
         return finish('⏸ ' + (r.error || 'The daily AI limit was reached.'), true);
@@ -264,8 +301,10 @@ html,body{height:100%;overflow:hidden}body{display:flex;flex-direction:column}
     if (chats.length >= MAX_CHATS) { var old = chats[chats.length - 1]; PT.toast('Up to ' + MAX_CHATS + ' chats - removed the oldest: ' + (old.title || '').slice(0, 30)); }
     cur = { id: Date.now().toString(36), title: 'New chat', at: Date.now(), items: [] }; chats.unshift(cur); keepChats(); draw(); }
   // ---- usage meter
+  function localMeter(r) { $('meter').innerHTML = '<span>💻 Local model · no limits' + (r && r.seconds ? ' · last answer ' + r.seconds + ' s' : '') + '</span><div class="bar"><i style="width:100%;opacity:.35"></i></div>'; }
   function meter(u) {
     usage = u;
+    if (S.provider === 'local') return localMeter();
     var tp = Math.min(100, u.tokens / u.token_limit * 100), rp = Math.min(100, u.requests / u.request_limit * 100), hi = Math.max(tp, rp);
     var reset = u.reset_at ? ' · resets in ' + left(Date.parse(u.reset_at) - Date.now()) : '';
     $('meter').innerHTML = '<span' + (hi > 75 ? ' class="warn"' : '') + '>Today: ' + u.tokens.toLocaleString() + ' / ' + u.token_limit.toLocaleString() + ' tokens · ' + u.requests + ' / ' + u.request_limit + ' requests' + (hi > 50 ? reset : '') + '</span><div class="bar"><i style="width:' + hi + '%' + (hi > 90 ? ';background:var(--k-bad)' : '') + '"></i></div>';
@@ -314,9 +353,19 @@ html,body{height:100%;overflow:hidden}body{display:flex;flex-direction:column}
       function list() {
         var q = $('hf').value.toLowerCase(); $('hl').innerHTML = '';
         chats.filter(function (c) { return !q || JSON.stringify(c.items).toLowerCase().indexOf(q) >= 0; }).forEach(function (c) {
-          var d = PT.el('<div><span class="grow"></span><span class="mut"></span><button>✕</button></div>'); d.querySelector('.grow').textContent = c.title; d.querySelector('.mut').textContent = new Date(c.upd || c.at || Date.now()).toLocaleDateString();
-          d.onclick = function () { cur = c; draw(); $('side').classList.remove('on'); };
-          d.querySelector('button').onclick = function (e) { e.stopPropagation(); forget(c); chats = chats.filter(function (x) { return x !== c; }); if (cur === c) cur = null; keepChats(); list(); };
+          var d = PT.el('<div' + (c === cur ? ' style="background:var(--k-hi)"' : '') + '><span class="grow"></span><span class="mut"></span><button title="Rename">✎</button><button title="Pin">' + (c.pin ? '📌' : '📍') + '</button><button title="Duplicate">⧉</button><button title="Delete">✕</button></div>');
+          d.querySelector('.grow').textContent = (c.pin ? '📌 ' : '') + c.title; d.querySelector('.mut').textContent = new Date(c.upd || c.at || Date.now()).toLocaleDateString() + ' · ' + c.items.length;
+          d.onclick = function () { if (busy) return PT.toast('Wait for this task or press Stop'); cur = c; draw(); $('side').classList.remove('on'); };
+          var bt = d.querySelectorAll('button');
+          bt[0].onclick = function (e) {
+            e.stopPropagation(); var g = d.querySelector('.grow'), inp = document.createElement('input'); inp.value = c.title; inp.className = 'grow'; g.replaceWith(inp); inp.focus(); inp.select();
+            inp.onclick = function (ev) { ev.stopPropagation(); };
+            var done = function () { var v = inp.value.trim(); if (v) { c.title = v.slice(0, 60); c.upd = Date.now(); keepChats(); } list(); };
+            inp.onkeydown = function (ev) { if (ev.key === 'Enter') done(); if (ev.key === 'Escape') list(); }; inp.onblur = done;
+          };
+          bt[1].onclick = function (e) { e.stopPropagation(); c.pin = !c.pin; c.upd = Date.now(); keepChats(); list(); };
+          bt[2].onclick = function (e) { e.stopPropagation(); if (chats.length >= MAX_CHATS) return PT.toast('Up to ' + MAX_CHATS + ' chats - delete one first'); var copy = JSON.parse(JSON.stringify(c)); copy.id = Date.now().toString(36); copy.title = (c.title + ' (copy)').slice(0, 60); copy.pin = false; copy.upd = Date.now(); delete copy.resume; chats.unshift(copy); keepChats(); list(); };
+          bt[3].onclick = function (e) { e.stopPropagation(); forget(c); chats = chats.filter(function (x) { return x !== c; }); if (cur === c) cur = chats[0] || null; keepChats(); draw(); list(); };
           $('hl').appendChild(d);
         });
       }
@@ -389,9 +438,16 @@ html,body{height:100%;overflow:hidden}body{display:flex;flex-direction:column}
   $('q').onkeydown = function (e) { if (e.key === 'Enter' && S.enter && !e.shiftKey) { e.preventDefault(); $('send').click(); } };
   function grow() { var q = $('q'); q.style.height = 'auto'; q.style.height = Math.min(140, q.scrollHeight) + 'px'; }
   $('q').oninput = grow;
+  $('prov').value = S.provider || 'cloud';
+  $('prov').onchange = function () {
+    S.provider = $('prov').value; saveSet();
+    if (cur && cur.items.length) note(S.provider === 'local' ? '💻 Switched to the local model - the chat carries on.' : '☁ Switched to the cloud model - the chat carries on.');
+    if (S.provider === 'local') { localMeter(); call('local', { op: 'status' }).then(function (s) { if (s.ok && !s.running) PT.toast('No local model running - it starts by itself, or open Local AI to pick one'); }); }
+    else refresh();
+  };
   $('mode').value = S.mode; $('mode').onchange = function () { S.mode = $('mode').value; saveSet(); PT.toast({ ask: 'It asks before changing anything', auto: 'It acts without asking', read: 'It only reads' }[S.mode]); };
   $('newc').onclick = function () { if (!busy) newChat(); };
   chats = chats.slice(0, MAX_CHATS); chats.forEach(slim);
   cur = chats[0] || null; draw(); refresh(); setTimeout(tick, 1500); setTimeout(download, 800);
-}());
+});
 </script></body></html>

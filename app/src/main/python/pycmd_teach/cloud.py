@@ -175,6 +175,8 @@ def derive_key(username: str, password: str) -> str:
 
 def _call(method: str, path: str, body=None, token: str = "", allow=()):
     url = SERVER + "/" + path.lstrip("/")
+    if not url.startswith("https://") and not url.startswith("http://127.0.0.1"):
+        raise CloudError("The PyCmd server has to be https.")
     data = None if body is None else json.dumps(body).encode("utf-8")
     headers = {"Accept": "application/json", "User-Agent": _state["app"]}
     if data is not None:

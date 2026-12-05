@@ -471,7 +471,7 @@ const BOARD_CALLS = {
   save: (p) => PyCmd.call('board.save', p), create: (p) => PyCmd.call('board.create', p),
   remove: (p) => PyCmd.call('board.remove', p), images: (p) => PyCmd.call('board.images', p),
   image: (p) => PyCmd.call('board.image', p), export_markdown: (p) => PyCmd.call('board.export_markdown', p),
-  export_png: (p) => PyCmd.call('board.export_png', p), note: (p) => PyCmd.call('board.note', p),
+  export_png: (p) => PyCmd.call('board.export_png', p), export_json: (p) => PyCmd.call('board.export_json', p), note: (p) => PyCmd.call('board.note', p),
   sync: (p) => PyCmd.call('board.sync', p),
 };
 
@@ -715,7 +715,10 @@ function toolScreen(page, title) {
     const frame = el('iframe', { src: '/web/tools/' + page + '.html', title, style: 'width:100%;height:100%;border:0;background:var(--bg)' });
     const wire = () => {
       const view = frame.contentWindow; if (!view) return;
-      if (!view.PyTool) view.PyTool = { save: (name, data, base64) => PyCmd.call('tool.save', { name, data, base64 }), agent: (call, body) => PyCmd.call('agent.step', { call, body }) };
+      const ok = (call) => page === 'agent' || ['store_get', 'store_put'].includes(call) ||
+        (page === 'localai' && ['local', 'job_start', 'job_poll'].includes(call)) || (page === 'optimize' && ['optimize', 'job_start', 'job_poll'].includes(call));
+      if (!view.PyTool) view.PyTool = { save: (name, data, base64) => PyCmd.call('tool.save', { name, data, base64 }),
+        agent: (call, body) => ok(call) ? PyCmd.call('agent.step', { call, body }) : Promise.resolve({ ok: false, error: 'not allowed from this page' }) };
       if (window.lookFrame) window.lookFrame(frame);
     };
     frame.addEventListener('load', wire); holder.appendChild(frame); screen.appendChild(holder); setTimeout(wire, 0);
@@ -723,7 +726,7 @@ function toolScreen(page, title) {
 }
 
 Object.assign(window.Screens, {
-  agent: toolScreen('agent', 'AI agent'), calc: toolScreen('calc', 'Calculator'), timer: toolScreen('timer', 'Timers'),
+  agent: toolScreen('agent', 'AI agent'), localai: toolScreen('localai', 'Local AI'), optimize: toolScreen('optimize', 'Optimize'), calc: toolScreen('calc', 'Calculator'), timer: toolScreen('timer', 'Timers'),
   paint: toolScreen('paint', 'Paint'), journal: toolScreen('journal', 'Journal'),
   creator: Creator,
   learn: Learn, search: Search, git: Git, tasks: Tasks, tools: Tools, ports: Ports,

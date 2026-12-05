@@ -14,7 +14,7 @@ textarea{width:100%;min-height:300px;resize:vertical;line-height:1.6}.moods butt
 <div class="row mut"><span id="wc"></span><span class="grow"></span><span id="saved"></span></div></div></div>
 </div>
 <script>
-(function () {
+PT.boot(function () {
   var $ = function (i) { return document.getElementById(i); }, E = PT.get('journal', []), cur = null, MOODS = ['😀', '🙂', '😐', '😕', '😢', '😡', '😴', '🤩'];
   function today() { return new Date().toISOString().slice(0, 10); }
   function keep() { PT.set('journal', E); $('saved').textContent = 'saved'; drawList(); stats(); }
@@ -27,7 +27,7 @@ textarea{width:100%;min-height:300px;resize:vertical;line-height:1.6}.moods butt
     var q = $('q').value.toLowerCase(); E.sort(function (a, b) { return b.date.localeCompare(a.date); });
     $('list').innerHTML = '';
     E.filter(function (e) { return !q || (e.title + ' ' + e.body).toLowerCase().indexOf(q) >= 0; }).forEach(function (e) {
-      var d = PT.el('<div class="ent' + (e === cur ? ' on' : '') + '"><b>' + (e.mood || '') + ' ' + PT.esc(e.title || (e.body || '').split('\n')[0].slice(0, 40) || 'Untitled') + '</b><br><span class="mut">' + e.date + '</span></div>');
+      var d = PT.el('<div class="ent' + (e === cur ? ' on' : '') + '"><b>' + PT.esc(e.mood || '') + ' ' + PT.esc(e.title || (e.body || '').split('\n')[0].slice(0, 40) || 'Untitled') + '</b><br><span class="mut">' + PT.esc(e.date) + '</span></div>');
       d.onclick = function () { open(e); }; $('list').appendChild(d);
     });
     if (!E.length) $('list').innerHTML = '<p class="mut">No entries yet - press ＋ Today.</p>';
@@ -54,5 +54,5 @@ textarea{width:100%;min-height:300px;resize:vertical;line-height:1.6}.moods butt
   $('q').oninput = drawList;
   $('exp').onclick = function () { PT.save('journal.md', E.slice().sort(function (a, b) { return a.date.localeCompare(b.date); }).map(function (e) { return '## ' + e.date + ' ' + (e.mood || '') + ' ' + (e.title || '') + '\n\n' + (e.body || '') + '\n'; }).join('\n')); };
   drawList(); stats(); if (E[0]) open(E[0]); else moods();
-}());
+});
 </script></body></html>
