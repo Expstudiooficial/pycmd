@@ -1224,7 +1224,7 @@ private fun mcpAction(
         "open_file" -> {
             val root = java.io.File(viewModel.workspaceRootPath())
             val file = java.io.File(root, args.optString("path").trimStart('/'))
-            if (!file.canonicalPath.startsWith(root.canonicalPath) || !file.isFile) {
+            if (!file.canonicalPath.startsWith(root.canonicalPath + java.io.File.separator) || !file.isFile) {
                 org.json.JSONObject().put("ok", false).put("error", "no such file in the workspace")
             } else {
                 viewModel.openInEditor(file); ok()

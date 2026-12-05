@@ -41,6 +41,23 @@ object ReleaseNotes {
 
     val ALL: List<ReleaseNote> = listOf(
         ReleaseNote(
+            versionCode = 49,
+            versionName = "5.0.0",
+            headline = "Local AI on your phone, an Optimize tab, a much better Notes board and Creator with about 500 blocks.",
+            added = listOf(
+                "Local AI (More): open models run on the phone - private, free, no daily limits. A library with search, a best-model pick from your RAM and storage, download, run and stop, and settings.",
+                "The AI agent can switch between the cloud and your local model at any time, even in the middle of a chat.",
+                "Optimize (More): finds exact copies, caches, build junk, unfinished downloads and big forgotten files, says why, and frees the space you tick.",
+                "Chats: rename, pin and duplicate; they are kept by the app and survive restarts, and the cloud copy is always the newest one.",
+                "Notes board: Markdown, tick lists, tags and filters, due dates, kanban columns, templates, search across boards, a mini map, curved arrows and much smoother on phones.",
+                "Creator Advanced mode: about 500 blocks with a search bar, and a Run JavaScript block with a guide.",
+            ),
+            fixed = listOf(
+                "The agent's file tools now always use your workspace.",
+                "Security: only the agent page can run tools, hidden files are never served by Servers, the agent cannot open addresses on your own network, and the cloud only talks https.",
+            ),
+        ),
+        ReleaseNote(
             versionCode = 48,
             versionName = "4.7.0",
             headline = "The AI agent can search the web, compact long chats and keep them in your cloud.",

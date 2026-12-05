@@ -34,7 +34,7 @@
     if (g.mode === '3d' && !window.THREE) say('log', { text: '3D needs three.js, which did not load', kind: 'error' });
     var gm = null;
     try {
-      gm = new PyStudio.Game(canvas, g, { onLog: function (t, k) { say('log', { text: t, kind: k }); } });
+      gm = new PyStudio.Game(canvas, g, { allowJS: true, onLog: function (t, k) { say('log', { text: t, kind: k }); } });
       gm.start(scene); run = gm;
     } catch (e) {
       if (gm) { try { gm.stop(); } catch (x) {} }   // do not leave its key and pointer listeners behind

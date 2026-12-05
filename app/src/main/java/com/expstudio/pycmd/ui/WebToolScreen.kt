@@ -43,7 +43,7 @@ fun WebToolScreen(
             settings.javaScriptEnabled = true
             settings.domStorageEnabled = true
             settings.textZoom = 100
-            addJavascriptInterface(ToolBridge(holder), "PyToolNative")
+            addJavascriptInterface(ToolBridge(holder, page), "PyToolNative")
             webChromeClient = WebChromeClient()
             webViewClient = object : WebViewClient() {
                 override fun onPageFinished(view: WebView, url: String?) { holder.theme?.let { view.evaluateJavascript(it, null) } }
@@ -68,7 +68,15 @@ private class ToolHolder {
     var theme: String? = null
 }
 
-private class ToolBridge(private val holder: ToolHolder) {
+private class ToolBridge(private val holder: ToolHolder, private val page: String) {
+    /** Each tool page may only make the calls it needs: only the agent page can run tools. */
+    private fun allowed(name: String): Boolean = when (page) {
+        "agent" -> true
+        "localai" -> name in setOf("store_get", "store_put", "local", "job_start", "job_poll")
+        "optimize" -> name in setOf("store_get", "store_put", "optimize", "job_start", "job_poll")
+        else -> name == "store_get" || name == "store_put"
+    }
+
     @JavascriptInterface
     fun save(name: String?, data: String?, base64: Boolean): String =
         runCatching { holder.onSave(name.orEmpty(), data.orEmpty(), base64) }
@@ -77,6 +85,7 @@ private class ToolBridge(private val holder: ToolHolder) {
     /** The AI agent page: one step of its loop (chat, tool, tools, usage). */
     @JavascriptInterface
     fun agent(name: String?, json: String?): String =
-        runCatching { holder.onAgent(name.orEmpty(), json ?: "{}") }
+        if (!allowed(name.orEmpty())) "{\"ok\":false,\"error\":\"not allowed from this page\"}"
+        else runCatching { holder.onAgent(name.orEmpty(), json ?: "{}") }
             .getOrElse { "{\"ok\":false,\"error\":" + org.json.JSONObject.quote(it.message ?: "agent failed") + "}" }
 }

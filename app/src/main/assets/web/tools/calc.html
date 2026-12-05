@@ -37,7 +37,7 @@
 </div>
 </div>
 <script>
-(function () {
+PT.boot(function () {
   var $ = function (i) { return document.getElementById(i); };
   var deg = PT.get('calc.deg', true), mem = PT.get('calc.mem', 0), ans = 0, hist = PT.get('calc.hist', []);
   document.querySelectorAll('#tabs button').forEach(function (b) { b.onclick = function () { document.querySelectorAll('#tabs button').forEach(function (x) { x.classList.toggle('on', x === b); $(x.dataset.v).hidden = x !== b; }); }; });
@@ -120,5 +120,5 @@
   }
   ['bill', 'tip', 'ppl', 'pa', 'pb', 'd1', 'd2'].forEach(function (i) { $(i).oninput = more; });
   $('d1').valueAsDate = new Date(); $('d2').valueAsDate = new Date(Date.now() + 30 * 864e5); more();
-}());
+});
 </script></body></html>

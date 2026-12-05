@@ -411,6 +411,14 @@ def start_static(
         def __init__(self, *args, **kwargs):
             super().__init__(*args, directory=directory, **kwargs)
 
+        def send_head(self):
+            # Hidden files and folders (.pycmd with chats and settings, .git, .env...) are never served.
+            parts = self.path.split("?", 1)[0].split("#", 1)[0].split("/")
+            if any(p.startswith(".") and p not in (".", "..") or p.startswith("%2e") or p.startswith("%2E") for p in parts):
+                self.send_error(404, "Not found")
+                return None
+            return super().send_head()
+
         def list_directory(self, path):
             """A folder with no index.html, shown as something readable."""
             try:

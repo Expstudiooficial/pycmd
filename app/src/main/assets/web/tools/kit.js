@@ -9,10 +9,47 @@
     '.row{display:flex;gap:8px;align-items:center;flex-wrap:wrap}.grow{flex:1;min-width:0}.mut{color:var(--k-mut);font-size:12px}h2{margin:0 0 8px;font-size:16px}' +
     '.tabs{display:flex;gap:6px;flex-wrap:wrap;margin-bottom:12px}.toast{position:fixed;left:50%;bottom:18px;transform:translateX(-50%);background:#1d2530;color:#fff;padding:8px 14px;border-radius:10px;z-index:9}';
   var st = document.createElement('style'); st.textContent = css; document.head.appendChild(st);
-  var t = 0;
+  var t = 0, mem = {}, dirty = {}, pushT = 0;
+  function app(call, body, then) {
+    try {
+      if (window.PyToolNative && window.PyToolNative.agent) return then(JSON.parse(window.PyToolNative.agent(call, JSON.stringify(body))));
+      if (window.PyTool && window.PyTool.agent) return window.PyTool.agent(call, body).then(then, function () { then(null); });
+    } catch (e) {}
+    then(null);
+  }
+  addEventListener('pagehide', function () { PT.flush(); });
+  addEventListener('beforeunload', function () { PT.flush(); });
+  document.addEventListener('visibilitychange', function () { if (document.hidden) PT.flush(); });
   window.PT = {
-    get: function (k, d) { try { var v = localStorage.getItem('pt.' + k); return v == null ? d : JSON.parse(v); } catch (e) { return d; } },
-    set: function (k, v) { try { localStorage.setItem('pt.' + k, JSON.stringify(v)); } catch (e) {} },
+    get: function (k, d) { try { var v = mem.hasOwnProperty(k) ? mem[k] : localStorage.getItem('pt.' + k); return v == null ? d : JSON.parse(v); } catch (e) { return d; } },
+    /* Kept twice: in the page (fast) and by the app in a file (survives restarts - on Windows the page's own
+       storage is new on every start). */
+    set: function (k, v) {
+      var text = v == null ? null : JSON.stringify(v);
+      mem[k] = text; dirty[k] = 1;
+      try { if (text == null) localStorage.removeItem('pt.' + k); else localStorage.setItem('pt.' + k, text); } catch (e) {}
+      clearTimeout(pushT); pushT = setTimeout(PT.flush, 400);
+    },
+    flush: function () {
+      clearTimeout(pushT); var keys = Object.keys(dirty); if (!keys.length) return;
+      var items = {}; keys.forEach(function (k) { items[k] = mem[k]; }); dirty = {};
+      app('store_put', { items: items }, function (r) { if (r && r.ok === false && r.error) { PT.toast(r.error); } });
+    },
+    /* Runs the page once the app's copy is loaded (or after 2 s outside the app). */
+    boot: function (fn) {
+      var done = false, t0 = Date.now();
+      function go(data) {
+        if (done) return; done = true;
+        if (data) Object.keys(data).forEach(function (k) { mem[k] = data[k]; try { localStorage.setItem('pt.' + k, data[k]); } catch (e) {} });
+        PT.inApp = !!data;
+        try { fn(); } catch (e) { console.error(e); }
+      }
+      (function wait() {
+        if (window.PyToolNative || window.PyTool) return app('store_get', {}, function (r) { go(r && r.ok ? r.data || {} : {}); });
+        if (Date.now() - t0 > 2000) return go(null);
+        setTimeout(wait, 25);
+      }());
+    },
     toast: function (m) { var e = document.querySelector('.toast'); if (!e) { e = document.createElement('div'); e.className = 'toast'; document.body.appendChild(e); } e.textContent = m; e.hidden = false; clearTimeout(t); t = setTimeout(function () { e.hidden = true; }, 2400); },
     /* Saves into the workspace (tools/<name>) in the app; downloads in a browser. data: text, or a data: URL */
     save: function (name, data) {

@@ -1,0 +1,190 @@
+<!doctype html>
+<html><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Local AI</title>
+<script src="kit.js"></script>
+<style>
+.bar{height:7px;border-radius:9px;background:var(--k-hi);overflow:hidden;margin:6px 0}.bar i{display:block;height:100%;background:var(--k-acc);transition:width .4s}
+.stat{display:grid;grid-template-columns:repeat(auto-fit,minmax(120px,1fr));gap:8px}.stat div{background:var(--k-hi);border-radius:10px;padding:8px}.stat b{display:block;font-size:17px}
+.model{display:flex;gap:10px;align-items:center;padding:9px 0;border-bottom:1px solid var(--k-line);flex-wrap:wrap}.model .grow b{word-break:break-all}
+.tag{font-size:11px;padding:2px 7px;border-radius:99px;background:var(--k-hi);border:1px solid var(--k-line);white-space:nowrap}.tag.ok{color:var(--k-acc);border-color:var(--k-acc)}.tag.no{color:var(--k-bad);border-color:var(--k-bad)}
+.picks{display:grid;grid-template-columns:repeat(auto-fit,minmax(170px,1fr));gap:8px}.pick{background:var(--k-hi);border:1px solid var(--k-line);border-radius:12px;padding:10px}.pick b{display:block;word-break:break-all}
+label.f{display:block;margin:10px 0 3px;font-size:12px;color:var(--k-mut)}pre{white-space:pre-wrap;font-size:11px;max-height:260px;overflow:auto;background:var(--k-bg);padding:8px;border-radius:8px}
+.dot{display:inline-block;width:9px;height:9px;border-radius:50%;background:var(--k-mut);margin-right:5px}.dot.on{background:var(--k-acc);box-shadow:0 0 8px var(--k-acc)}
+</style></head>
+<body><div class="wrap">
+<div class="card"><div class="row"><h2 class="grow" style="margin:0"><span class="dot" id="dot"></span><span id="title">Local AI</span></h2><button class="p" id="run">Run</button><button class="bad" id="stopb" hidden>Stop</button></div>
+  <p class="mut" id="sub">Private AI that runs on this device. No account, no daily limits - just slower than the cloud.</p>
+  <div id="prog" hidden><div class="row mut"><span id="step" class="grow"></span><span id="pct"></span><button id="cancel" hidden>Cancel</button></div><div class="bar"><i id="pbar" style="width:0"></i></div></div>
+  <p id="err" style="color:var(--k-bad);white-space:pre-wrap" hidden></p>
+  <div class="row" id="setup" hidden><button class="p" id="install">Set up Local AI</button><span class="mut">Downloads Python, PyTorch and AirLLM (about 1-3 GB) into PyCmd's own folder. Nothing else on the PC changes.</span></div>
+</div>
+<div class="card"><h2>This device</h2><div class="stat" id="stat"></div></div>
+<div class="card"><h2>Best for this device</h2><div class="picks" id="picks"><p class="mut">Working it out…</p></div></div>
+<div class="card"><div class="tabs" id="tabs"><button class="on" data-v="lib">Library</button><button data-v="mine">Downloaded</button><button data-v="set">Settings</button><button data-v="try">Try it</button><button data-v="log">Log</button></div>
+  <div id="lib"><div class="row"><input id="q" class="grow" placeholder="Search open models on Hugging Face (e.g. qwen, coder, llama)"><button id="go">Search</button><button id="home">Suggested</button></div>
+    <div class="row" style="margin-top:6px"><label class="mut"><input type="checkbox" id="fits"> Only what fits</label><select id="sort"><option value="size">Smallest first</option><option value="big">Biggest first</option><option value="speed">Fastest first</option></select><span class="mut grow" id="count"></span></div>
+    <div id="list"></div></div>
+  <div id="mine" hidden><div id="mlist"></div></div>
+  <div id="set" hidden><div id="sform"></div><div class="row" style="margin-top:10px"><button class="p" id="save">Save settings</button><button class="bad" id="uninst" hidden>Remove Local AI</button></div></div>
+  <div id="try" hidden><textarea id="tq" rows="3" style="width:100%" placeholder="Ask the local model something">Say hello in five words.</textarea><div class="row"><button class="p" id="tgo">Ask</button><span class="mut" id="tinfo"></span></div><pre id="tout"></pre></div>
+  <div id="log" hidden><div class="row"><button id="lref">Refresh</button></div><pre id="lout"></pre></div>
+</div>
+<p class="mut">The AI agent can use the local model: pick “Local” at the top of the agent. Chats move freely between cloud and local models.</p>
+</div>
+<script>
+PT.boot(function () {
+  var $ = function (i) { return document.getElementById(i); }, ANDROID = !!window.PyToolNative, st = {}, cat = null, shown = [], mineRows = [];
+  function app(call, body) {
+    try {
+      if (window.PyToolNative) return Promise.resolve(JSON.parse(window.PyToolNative.agent(call, JSON.stringify(body || {}))));
+      if (window.PyTool) return window.PyTool.agent(call, body || {});
+    } catch (e) { return Promise.resolve({ ok: false, error: String(e) }); }
+    return Promise.resolve({ ok: false, error: 'Open Local AI inside the PyCmd app.' });
+  }
+  function op(name, body) { return app('local', { op: name, body: body || {} }); }
+  function slow(name, body) {   // network / long work in the background, so the page never freezes
+    return app('job_start', { call: 'local', body: { op: name, body: body || {} } }).then(function (j) {
+      if (!j.ok) return j;
+      return new Promise(function (res) { (function poll() { app('job_poll', { job: j.job }).then(function (p) { if (!p.ok || p.done) res(p.ok ? p.result : p); else setTimeout(poll, 500); }); }()); });
+    });
+  }
+  function gb(x) { return x == null ? '?' : (+x).toFixed(1) + ' GB'; }
+  function esc(s) { return PT.esc(s); }
+  // ---- status
+  function status() {
+    return op('status').then(function (s) {
+      st = s || {}; var srv = s.server || {}, ready = s.running && srv.loaded;
+      $('dot').className = 'dot' + (ready ? ' on' : '');
+      $('title').textContent = ready ? 'Running: ' + (s.model || '') : s.running ? 'Starting: ' + (s.model || '') : 'Local AI';
+      $('run').hidden = !!s.running; $('stopb').hidden = !s.running;
+      $('setup').hidden = ANDROID || s.installed || s.installing; $('uninst').hidden = ANDROID || !s.installed;
+      var busy = s.installing || (s.running && !srv.loaded);
+      $('prog').hidden = !busy && !s.downloading; $('cancel').hidden = !s.downloading;
+      $('step').textContent = s.downloading ? 'Downloading ' + s.downloading + ': ' + s.step : s.installing ? s.step : srv.step || s.step || '';
+      $('pct').textContent = s.progress ? Math.round(s.progress * 100) + '%' : ''; $('pbar').style.width = (s.progress ? s.progress * 100 : (busy ? 35 : 0)) + '%';
+      var err = s.error || srv.error || ''; $('err').hidden = !err; $('err').textContent = err;
+      clearTimeout(status.t); status.t = setTimeout(status, busy || s.downloading ? 1500 : 6000);
+      if (s.machine) machine(s.machine);
+      return s;
+    });
+  }
+  function machine(m) {
+    $('stat').innerHTML = [['RAM', gb(m.ram_total_gb) + '<span class="mut"> · ' + gb(m.ram_free_gb) + ' free</span>'], ['Free space', gb(m.disk_free_gb)],
+      ['Cores', m.cores || '?'], [ANDROID ? 'Phone' : 'GPU', ANDROID ? esc(m.device || m.abi || '') : (m.gpu && m.gpu.name ? esc(m.gpu.name) + ' · ' + gb(m.gpu.vram_gb) : 'none (CPU only)')],
+      ['Engine', ANDROID ? 'LiteRT-LM (built in)' : (m.installed ? 'AirLLM ready' : 'not set up')]].map(function (r) { return '<div><span class="mut">' + r[0] + '</span><b>' + r[1] + '</b></div>'; }).join('');
+  }
+  // ---- library
+  function tags(r) {
+    var t = '<span class="tag">' + gb(r.download_gb) + ' download</span><span class="tag ' + (r.fits_ram ? 'ok' : 'no') + '">needs ' + gb(r.ram_needed_gb) + ' RAM</span>';
+    if (r.sec_per_token != null) t += '<span class="tag">~' + r.sec_per_token + ' s / word</span>';
+    if (r.speed) t += '<span class="tag">' + r.speed + '</span>';
+    if (!r.fits_disk) t += '<span class="tag no">not enough space</span>';
+    if (r.downloaded) t += '<span class="tag ok">downloaded</span>';
+    return t;
+  }
+  function draw(rows) {
+    shown = rows || shown; var list = shown.slice();
+    if ($('fits').checked) list = list.filter(function (r) { return r.fits_ram && r.fits_disk; });
+    var s = $('sort').value, size = function (r) { return r.download_gb || 0; };
+    list.sort(function (a, b) { return s === 'big' ? size(b) - size(a) : s === 'speed' ? (a.sec_per_token || size(a)) - (b.sec_per_token || size(b)) : size(a) - size(b); });
+    $('count').textContent = list.length + ' models';
+    $('list').innerHTML = list.length ? '' : '<p class="mut">Nothing here. Try another search.</p>';
+    list.forEach(function (r) {
+      var d = PT.el('<div class="model"><div class="grow"><b></b><div class="mut"></div><div class="row" style="margin-top:4px">' + tags(r) + '</div></div><button class="p"></button></div>');
+      d.querySelector('b').textContent = r.id; d.querySelector('.mut').textContent = r.about || '';
+      var b = d.querySelector('button');
+      if (ANDROID) { b.textContent = r.downloaded ? 'Use' : 'Download'; b.onclick = function () { r.downloaded ? use(r) : download(r); }; }
+      else { b.textContent = st.model === r.id ? 'Running' : 'Use'; b.onclick = function () { use(r); }; }
+      $('list').appendChild(d);
+    });
+  }
+  function loadCatalogue() {
+    $('list').innerHTML = '<p class="mut">Loading models…</p>';
+    return slow('catalogue').then(function (c) {
+      if (!c.ok) { $('list').innerHTML = '<p class="mut">' + esc(c.error || 'Could not load the list (offline?)') + '</p>'; return; }
+      cat = c; if (c.machine) machine(c.machine); picks(c); draw(c.models); form(c.settings || st.settings || {});
+    });
+  }
+  function picks(c) {
+    var b = c.best || {}, by = {}; (c.models || []).forEach(function (r) { by[r.id] = r; });
+    var names = [['fast', '⚡ Fast', 'quick answers'], ['balanced', '⚖ Balanced', 'the best mix for this device'], ['smartest', '🧠 Smartest', 'slowest, but the cleverest that still runs']];
+    if (!b.fast) { $('picks').innerHTML = '<p class="mut">Nothing fits this device with the current RAM limit. Raise it in Settings or free some space.</p>'; return; }
+    $('picks').innerHTML = '';
+    names.forEach(function (n) {
+      var r = by[b[n[0]]]; if (!r) return;
+      var d = PT.el('<div class="pick"><span class="mut">' + n[1] + ' - ' + n[2] + '</span><b></b><div class="row" style="margin:6px 0">' + tags(r) + '</div><button class="p">' + (ANDROID && !r.downloaded ? 'Download' : 'Use this') + '</button></div>');
+      d.querySelector('b').textContent = r.id; d.querySelector('button').onclick = function () { ANDROID && !r.downloaded ? download(r) : use(r); };
+      $('picks').appendChild(d);
+    });
+  }
+  function download(r) { op('download', { id: r.id, file: r.file }).then(function (x) { PT.toast(x.ok ? 'Downloading ' + r.id + ' - you can leave this page' : x.error); status(); }); }
+  function use(r) {
+    PT.toast('Starting ' + r.id + (ANDROID ? '' : ' - the first start downloads and splits it, which takes a while'));
+    var arg = ANDROID ? { name: r.name || '' } : { id: r.id };
+    if (ANDROID && !arg.name) { return op('settings', { values: { model: r.id } }).then(function () { return mine(); }).then(function () { var f = mineRows.filter(function (m) { return m.id === r.id; })[0]; return slow('start', { name: f ? f.name : '' }); }).then(after); }
+    slow('start', arg).then(after);
+  }
+  function after(x) { if (x && !x.ok) PT.toast(x.error || 'Could not start'); else if (x && x.note) PT.toast(x.note); status(); }
+  // ---- downloaded
+  function mine() {
+    return op('downloaded').then(function (r) {
+      mineRows = r.models || [];
+      $('mlist').innerHTML = mineRows.length ? '' : '<p class="mut">' + (ANDROID ? 'No models yet - pick one in the Library.' : 'No models downloaded yet. Using one from the Library downloads it.') + '</p>';
+      mineRows.forEach(function (m) {
+        var d = PT.el('<div class="model"><div class="grow"><b></b><div class="mut">' + gb(m.gb) + '</div></div><button class="p">Run</button><button class="bad">Delete</button></div>');
+        d.querySelector('b').textContent = m.id;
+        var b = d.querySelectorAll('button');
+        b[0].onclick = function () { slow('start', ANDROID ? { name: m.name } : { id: m.id }).then(after); };
+        b[1].onclick = function () { if (b[1].dataset.sure) op('delete_model', { id: m.id, name: m.name }).then(function () { mine(); status(); }); else { b[1].dataset.sure = 1; b[1].textContent = 'Sure?'; } };
+        $('mlist').appendChild(d);
+      });
+    });
+  }
+  // ---- settings
+  function form(s) {
+    var m = (cat && cat.machine) || {}, max = Math.max(2, Math.floor((m.ram_total_gb || 8) - 0.5));
+    var f = '<label class="f">RAM the local AI may use: <b id="rv">' + (s.ram_gb || '') + '</b> GB of ' + gb(m.ram_total_gb) + (ANDROID ? ' (used to pick models)' : ' (Windows enforces it)') + '</label><input type="range" id="s_ram" min="1" max="' + max + '" step="0.5" value="' + (s.ram_gb || Math.round(max / 2)) + '" style="width:100%">';
+    if (!ANDROID) {
+      f += '<label class="f">Compression (smaller and faster to stream; 4-bit needs an NVIDIA GPU)</label><select id="s_compression"><option value="auto">Automatic</option><option value="none">None (best quality)</option><option value="8bit">8-bit</option><option value="4bit">4-bit (smallest)</option></select>';
+      f += '<label class="f">Device</label><select id="s_device"><option value="auto">Automatic (GPU if there is one)</option><option value="cpu">CPU only</option><option value="cuda">NVIDIA GPU</option></select>';
+      f += '<label class="f">Context length (tokens the model reads at once)</label><input type="number" id="s_max_seq_len" min="512" max="32768" step="512" value="' + (s.max_seq_len || 2048) + '">';
+      f += '<label class="f"><input type="checkbox" id="s_prefetch"' + (s.prefetch !== false ? ' checked' : '') + '> Load the next layer while computing (faster, a little more RAM)</label>';
+      f += '<label class="f"><input type="checkbox" id="s_delete_original"' + (s.delete_original !== false ? ' checked' : '') + '> Delete the original download after splitting (saves disk)</label>';
+    } else {
+      f += '<label class="f">Run on</label><select id="s_backend"><option value="cpu">CPU (works everywhere)</option><option value="gpu">GPU (faster on many phones)</option></select>';
+      f += '<label class="f">Context length</label><input type="number" id="s_context" min="512" max="32768" step="512" value="' + (s.context || 4096) + '">';
+    }
+    f += '<label class="f">Longest answer (tokens)</label><input type="number" id="s_max_new_tokens" min="32" max="8192" value="' + (s.max_new_tokens || 512) + '">';
+    f += '<label class="f">Creativity (temperature 0-1.5)</label><input type="number" id="s_temperature" min="0" max="1.5" step="0.1" value="' + (s.temperature != null ? s.temperature : 0.3) + '">';
+    f += '<label class="f">CPU threads (0 = automatic)</label><input type="number" id="s_threads" min="0" max="64" value="' + (s.threads || 0) + '">';
+    $('sform').innerHTML = f;
+    ['compression', 'device', 'backend'].forEach(function (k) { var e = $('s_' + k); if (e && s[k]) e.value = s[k]; });
+    $('s_ram').oninput = function () { $('rv').textContent = $('s_ram').value; };
+  }
+  $('save').onclick = function () {
+    var v = {}; ['ram', 'compression', 'device', 'max_seq_len', 'prefetch', 'delete_original', 'backend', 'context', 'max_new_tokens', 'temperature', 'threads'].forEach(function (k) {
+      var e = $('s_' + k); if (!e) return; var key = k === 'ram' ? 'ram_gb' : k; v[key] = e.type === 'checkbox' ? e.checked : e.type === 'number' || e.type === 'range' ? +e.value : e.value;
+    });
+    op('settings', { values: v }).then(function (r) { PT.toast(r.ok ? 'Saved - applies the next time a model starts' : r.error); loadCatalogue(); });
+  };
+  // ---- buttons
+  $('install').onclick = function () { op('install').then(function (r) { if (!r.ok) PT.toast(r.error); status(); }); };
+  $('uninst').onclick = function () { if ($('uninst').dataset.sure) op('uninstall').then(status); else { $('uninst').dataset.sure = 1; $('uninst').textContent = 'Sure? (models stay)'; } };
+  $('run').onclick = function () { var s = (cat && cat.settings) || st.settings || {}; if (!s.model && !s.file) return PT.toast('Pick a model in the Library first'); slow('start', ANDROID ? { name: s.file } : { id: s.model }).then(after); };
+  $('stopb').onclick = function () { op('stop').then(status); };
+  $('cancel').onclick = function () { op('cancel').then(status); };
+  $('go').onclick = function () { var q = $('q').value.trim(); if (!q) return; $('list').innerHTML = '<p class="mut">Searching…</p>'; slow('search', { query: q }).then(function (r) { r.ok ? draw(r.models) : ($('list').innerHTML = '<p class="mut">' + esc(r.error) + '</p>'); }); };
+  $('q').onkeydown = function (e) { if (e.key === 'Enter') $('go').click(); };
+  $('home').onclick = function () { $('q').value = ''; loadCatalogue(); };
+  $('fits').onchange = function () { draw(); }; $('sort').onchange = function () { draw(); };
+  $('tgo').onclick = function () {
+    var q = $('tq').value.trim(); if (!q) return; var t0 = Date.now(); $('tout').textContent = '…'; $('tinfo').textContent = 'thinking';
+    app('job_start', { call: 'chat', body: { messages: [{ role: 'user', content: q }], settings: { provider: 'local', mode: 'read' } } }).then(function (j) {
+      (function poll() { app('job_poll', { job: j.job }).then(function (p) { if (!p.done && p.ok) { $('tinfo').textContent = (p.progress || 'thinking') + ' · ' + Math.round((Date.now() - t0) / 1000) + ' s'; return setTimeout(poll, 700); } var r = p.result || p; $('tout').textContent = r.ok ? r.text : r.error; $('tinfo').textContent = Math.round((Date.now() - t0) / 1000) + ' s'; }); }());
+    });
+  };
+  function logs() { op('log', { lines: 120 }).then(function (r) { $('lout').textContent = r.log || '(empty)'; }); }
+  $('lref').onclick = logs;
+  document.querySelectorAll('#tabs button').forEach(function (b) { b.onclick = function () { document.querySelectorAll('#tabs button').forEach(function (x) { x.classList.toggle('on', x === b); $(x.dataset.v).hidden = x !== b; }); if (b.dataset.v === 'mine') mine(); if (b.dataset.v === 'log') logs(); }; });
+  status().then(function () { loadCatalogue(); });
+});
+</script></body></html>

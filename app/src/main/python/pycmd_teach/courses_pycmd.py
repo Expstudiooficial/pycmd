@@ -681,7 +681,7 @@ PYCMD = Course(
         U("Packages", "PyCmd 2: other people's code, one line away."),
         T("What a package is", "A package is a .pcmd file in a folder called pcmd_packages. "
           "`pcmd packages` lists them and `pcmd add graph` installs one; then `use graph`.",
-          '# after: pcmd add primes\n# use primes\n# print(primes.below(20))\nprint("packages")',
+          'print("packages")\n# after: pcmd add primes\n# use primes\n# print(primes.below(20))',
           "packages"),
         T("Your own library", "Any .pcmd file can be used by another: `use \"tools\" as t`. "
           "Its top-level names become t.name.",

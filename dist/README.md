@@ -1,17 +1,26 @@
 # Prebuilt APK
 
-`PyCmd-4.7.0.apk` — ready to install, nothing else needed.
+`PyCmd-5.0.0.apk` — ready to install, nothing else needed.
 
 | | |
 |---|---|
 | Package | `com.expstudio.pycmd.debug` |
-| Version | 4.7.0 |
+| Version | 5.0.0 |
 | Size | 27 MB |
 | Signed with | the key in [`keystore/`](../keystore/), committed so updates can install over it |
 | Works on | Android 7.0 (API 24) and newer, **arm64-v8a and x86_64** — every phone since about 2016, and emulators |
 | SHA-256 | see [SHA256SUMS.txt](SHA256SUMS.txt) |
 
 The universal APK, as in 2.7.0: one file for a phone and for an emulator.
+
+## What is new in 5.0.0
+
+- **Local AI:** on Windows PyCmd sets up AirLLM and runs open models on the PC (library + search, best-model pick, RAM limit, run/stop); on Android open models run on the phone with Google's LiteRT-LM. Private, free, no daily limits. The AI agent can switch between cloud and local mid-chat.
+- **Optimize tab:** finds exact copies, caches, build junk, unfinished downloads and big forgotten files, explains each, frees what you tick (Windows: to the Recycle Bin). Windows removes old PyCmd copies by itself.
+- **Chats that stay:** agent chats (and Journal, Timers, Paint) survive restarts; rename, pin, duplicate; the cloud copy is always the newest.
+- **Notes board** rebuilt: Markdown, tick lists, tags, due dates, kanban, templates, cross-board search, mini map, smoother on phones.
+- **Creator Advanced:** about 500 blocks, block search and a Run JavaScript block with a guide.
+- **Security fixes** across the app and the cloud.
 
 ## What is new in 4.7.0
 

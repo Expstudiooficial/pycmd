@@ -39,6 +39,12 @@
 
   // ---------------------------------------------------------------- names for dropdowns
   function names() {
+    // the whole game is walked for this, so keep the answer until something is edited (ST.rev changes on every edit and undo)
+    var key = ST.rev + '|' + ST.sceneId, hit = E._nm;
+    if (hit && hit.game === ST.game && hit.key === key) return hit.val;
+    var val = namesNow(); E._nm = { game: ST.game, key: key, val: val }; return val;
+  }
+  function namesNow() {
     var g = ST.game, sc = ST.scene(), objs = [], tags = {}, vars = {}, msgs = {};
     sc.objects.forEach(function (o) {
       objs.push(o.name); (o.tags || '').split(/\s+/).forEach(function (t) { if (t) tags['#' + t] = 1; });
@@ -58,7 +64,7 @@
      focus an input is one undo step, every keystroke is in the game at once, and nothing redraws -
      so an edit is never lost to a blur that never came (a drag, a menu, Play pressed) and the input
      keeps its focus while you type. */
-  function argInput(holder, key, kind, value, put, nm) {
+  function argInput(holder, key, kind, value, put, nm, spec) {
     var input, started = false, last = value == null ? '' : String(value);
     var live = function (v) {
       v = String(v);
@@ -67,6 +73,7 @@
     };
     var onPick = function () { live(input.value); started = false; };
     kind = kind || 'num';
+    if (kind === 'code') return codeInput(key, value, put, spec);
     if (kind.indexOf('choice:') === 0) {
       input = el('select', {}); kind.slice(7).split('|').forEach(function (c) { input.appendChild(el('option', { value: c, text: c })); });
       input.value = value; input.onchange = onPick;
@@ -118,45 +125,282 @@
       var m = /^\{(\w+)\}$/.exec(p);
       if (!m) { if (p.trim()) holder.appendChild(el('span', { text: p.trim() })); return; }
       var arg = (spec.args || {})[m[1]] || ['num', ''];
-      holder.appendChild(argInput(holder, m[1], arg[0], a[m[1]] == null ? arg[1] : a[m[1]], put, nm));
+      holder.appendChild(argInput(holder, m[1], arg[0], a[m[1]] == null ? arg[1] : a[m[1]], put, nm, spec));
     });
+  }
+
+  // ---------------------------------------------------------------- the JavaScript box
+  E.JS_EXAMPLES = [
+    { title: 'Move with the arrow keys', where: 'Put it in "every frame".', mode: 'run', code: 'const speed = 220;   // pixels per second\nif (input.key("ArrowLeft"))  me.x -= speed * game.dt;\nif (input.key("ArrowRight")) me.x += speed * game.dt;\nif (input.key("ArrowUp"))    me.y -= speed * game.dt;\nif (input.key("ArrowDown"))  me.y += speed * game.dt;' },
+    { title: 'Collect every coin that touches me', where: 'Put it in "every frame". Needs objects tagged coin.', mode: 'run', code: 'for (const coin of objects.all("#coin")) {\n  if (me.touching(coin)) {\n    destroy(coin);\n    vars.score += 1;\n    sound.sfx("coin");\n  }\n}' },
+    { title: 'Make an enemy every 1 to 3 seconds', where: 'Put it in "when the scene starts". It keeps going by itself.', mode: 'run', code: 'while (true) {\n  const e = spawn("Enemy", random(40, game.width - 40), -30);\n  e.vy = random(80, 200);\n  await wait(randint(1, 3));   // pause this code, not the game\n}' },
+    { title: 'Chase the player', where: 'Put it in "every frame".', mode: 'run', code: 'const p = objects.get("Player");\nif (p) {\n  const a = Math.atan2(p.y - me.y, p.x - me.x);\n  me.x += Math.cos(a) * 90 * game.dt;\n  me.y += Math.sin(a) * 90 * game.dt;\n}' },
+    { title: 'Shoot when Space is pressed', where: 'Put it in "every frame". Needs an object called Bullet.', mode: 'run', code: 'if (input.pressed("Space")) {\n  const b = spawn("Bullet", me.x, me.y - 30);\n  b.vy = -600;\n  sound.sfx("laser");\n}' },
+    { title: 'Game over and a saved best score', where: 'Put it in "every frame".', mode: 'run', code: 'if (vars.lives <= 0) {\n  if (vars.score > game.load("best", 0)) game.save("best", vars.score);\n  game.end("Game over! Score: " + vars.score);\n}' },
+    { title: 'Hit effect: shake, flash and sparks', where: 'Put it in a "when it starts touching" script.', mode: 'run', code: 'game.shake(10, 0.3);\ngame.flash("#ff0000", 0.2);\ngame.burst(me.x, me.y, 25, "#ffd166");\nsound.sfx("hit");\nvars.lives -= 1;' },
+    { title: 'A JavaScript value: distance to the pointer', where: 'For the "JavaScript value" and "if the JavaScript value" blocks.', mode: 'value', code: 'Math.hypot(me.x - input.x, me.y - input.y)' },
+    { title: 'A JavaScript condition: a pulse', where: 'For the "if the JavaScript value" block - true for half of every second.', mode: 'value', code: 'Math.sin(game.time * 2 * Math.PI) > 0' },
+    { title: 'Time guard: this loop is stopped, the game keeps going', where: 'Try it - after 100 ms you get a message with the line number.', mode: 'run', code: 'let n = 0;\nwhile (true) {\n  n++;   // never ends - the player stops it for you\n}' }
+  ];
+  E.JS_REF = [
+    ['game', 'time, dt (seconds since last frame), frame, fps, width, height, scene, over, gravity, timeScale, is3D'],
+    ['game.broadcast(msg)', 'send a message (like the Send message block)'],
+    ['game.goScene(name or number)', 'change scene; game.restart() starts this one again'],
+    ['game.end(text)', 'end the game with a message'],
+    ['game.shake(power, secs)  game.flash(colour, secs)', 'screen effects'],
+    ['game.burst(x, y, n, colour)', 'a burst of particles'],
+    ['game.message(text, secs)', 'a message on the screen'],
+    ['game.save(name, value)  game.load(name, fallback)', 'remember values on this device'],
+    ['game.camera', 'x, y, zoom, follow(name)'],
+    ['me  (also: self)', 'this object: x, y, z, rot, w, h, sx, sy, opacity, visible, color, text, vx, vy, name, tags, vars'],
+    ['me.moveBy(dx, dy)  me.moveTo(x, y)', 'move'],
+    ['me.say(text, secs)  me.show()  me.hide()  me.destroy()', 'looks and life'],
+    ['me.touching(name, tag or object)', 'true if touching it ("edge" and "mouse" work too)'],
+    ['me.distanceTo(name)  me.angleTo(name)  me.lookAt(name)', 'where others are (angles in degrees)'],
+    ['me.hasTag(t)  me.addTag(t)  me.clone(x, y)  me.push(fx, fy)  me.jump(power)', 'more helpers'],
+    ['objects.get(name)', 'one object, or null. It has the same helpers as me'],
+    ['objects.all(name or "#tag")  objects.count(...)  objects.tagged(tag)', 'lists and counts'],
+    ['objects.nearest(x, y, name)', 'the closest object'],
+    ['vars.score', 'read or write a variable (mine first, then the scene\'s, then the game\'s)'],
+    ['input.key(k)  input.pressed(k)  input.released(k)', 'keys: "Space", "ArrowLeft", "A" ...'],
+    ['input.x  input.y  input.down', 'the pointer in game coordinates'],
+    ['input.tiltX  input.tiltY', 'phone tilt'],
+    ['sound.beep(freq, secs)  sound.note("C5")  sound.sfx("coin")', 'play sounds; sound.play(name) plays an uploaded one'],
+    ['spawn(name, x, y, props)  destroy(objectOrName)', 'make and remove objects'],
+    ['await wait(secs)  await waitUntil(() => cond)  await nextFrame()', 'pause the code (the game goes on). Using await makes the block wait.'],
+    ['random(a, b)  randint(a, b)  choose(...)  clamp  lerp  dist  rad  deg  print(...)', 'small helpers; print writes to the log']
+  ];
+  E.jsHelp = function (mode, use) {
+    var body = el('div', { class: 'jshelp' });
+    body.appendChild(el('p', { text: mode === 'value' ? 'Write one expression, or code that ends with return. Whatever it gives back is the value.' : 'Write normal JavaScript. It runs every time the script reaches this block, inside the game only.' }));
+    var tips = el('ul', { class: 'jstips' });
+    ['Put it in "every frame" to run it all the time, or in "when the scene starts" for a loop with await.',
+      'A loop that runs for more than 100 ms is stopped, so a mistake cannot freeze the game. After 3 stops the block is switched off.',
+      'Mistakes show in the play log with the object name and line number. The game keeps going.',
+      'It cannot touch the editor, your files or the internet. It only sees the game.'].forEach(function (t) { tips.appendChild(el('li', { text: t })); });
+    body.appendChild(tips);
+    body.appendChild(el('h4', { text: 'What you can use' }));
+    var ref = el('div', { class: 'jsref' });
+    E.JS_REF.forEach(function (r) { ref.appendChild(el('div', { class: 'jsrow' }, el('code', { text: r[0] }), el('span', { text: r[1] }))); });
+    body.appendChild(ref);
+    body.appendChild(el('h4', { text: 'Examples - copy or use' }));
+    E.JS_EXAMPLES.forEach(function (x) {
+      if (x.mode !== mode) return;
+      var pre = el('pre', { class: 'jscode', text: x.code });
+      var copy = el('button', { text: 'Copy', onclick: function () {
+        var done = function () { ST.toast('Copied', 900); };
+        try { navigator.clipboard.writeText(x.code).then(done, function () { fallback(); }); } catch (e) { fallback(); }
+        function fallback() { var r = document.createRange(); r.selectNodeContents(pre); var sel = window.getSelection(); sel.removeAllRanges(); sel.addRange(r); try { document.execCommand('copy'); done(); } catch (e) { ST.toast('Select the code and copy it'); } }
+      } });
+      var useBtn = use ? el('button', { class: 'primary', text: 'Use this', onclick: function () { use(x.code); sh.close(); } }) : null;
+      body.appendChild(el('div', { class: 'jsex' }, el('b', { text: x.title }), el('div', { class: 'note', text: x.where }), pre, el('div', { class: 'row' }, copy, useBtn)));
+    });
+    var sh = ST.sheet('JavaScript help', body, [{ text: 'Close' }], { wide: true });
+  };
+  function codeInput(key, value, put, spec) {
+    var mode = spec && spec.codeMode || 'run', started = false, last = value == null ? '' : String(value);
+    var ta = el('textarea', { class: 'code', spellcheck: 'false', autocomplete: 'off', autocapitalize: 'off', wrap: 'off', rows: 3, 'aria-label': 'JavaScript code' });
+    ta.value = last;
+    var status = el('div', { class: 'codestat' });
+    function size() { ta.rows = Math.max(3, Math.min(16, ta.value.split('\n').length)); }
+    function check() { var why = S.jsCheck(ta.value, mode); status.textContent = why ? '⚠ ' + why : '✓ the code reads fine'; status.className = 'codestat' + (why ? ' bad' : ''); ta.classList.toggle('bad', !!why); }
+    function live() {
+      var v = ta.value; if (!started) { if (v === last) return; started = true; ST.remember(); }
+      last = v; put(key, v); ST.touched([]);
+    }
+    var help = el('button', { class: 'codehelp', text: '? Help', title: 'The list of helpers and copy-paste examples', onclick: function (e) {
+      e.stopPropagation(); E.jsHelp(mode, function (code) { ta.value = code; started = false; live(); size(); check(); });
+    } });
+    ta.addEventListener('input', function () { live(); size(); check(); });
+    ta.addEventListener('focus', function () { started = false; });
+    ta.addEventListener('pointerdown', function (e) { e.stopPropagation(); });
+    ta.addEventListener('keydown', function (e) {
+      e.stopPropagation();
+      if (e.key === 'Escape') { ta.blur(); return; }
+      var v = ta.value, s = ta.selectionStart, en = ta.selectionEnd;
+      if (e.key === 'Tab' && !e.ctrlKey && !e.altKey && !e.metaKey) {
+        e.preventDefault();
+        var ls = v.lastIndexOf('\n', s - 1) + 1;
+        if (s !== en || e.shiftKey) {   // indent or outdent every selected line
+          var block = v.slice(ls, en), lines = block.split('\n'), out = lines.map(function (l) { return e.shiftKey ? l.replace(/^( {1,2}|\t)/, '') : '  ' + l; }).join('\n');
+          ta.value = v.slice(0, ls) + out + v.slice(en); ta.selectionStart = ls; ta.selectionEnd = ls + out.length;
+        } else { ta.value = v.slice(0, s) + '  ' + v.slice(en); ta.selectionStart = ta.selectionEnd = s + 2; }
+        ta.dispatchEvent(new Event('input'));
+      } else if (e.key === 'Enter' && !e.ctrlKey && !e.metaKey && !e.shiftKey && s === en) {   // keep the indent of the line above
+        var line = v.slice(v.lastIndexOf('\n', s - 1) + 1, s), ind = /^[ \t]*/.exec(line)[0] + (/[{(\[]\s*$/.test(line) ? '  ' : '');
+        e.preventDefault(); ta.value = v.slice(0, s) + '\n' + ind + v.slice(en); ta.selectionStart = ta.selectionEnd = s + 1 + ind.length; ta.dispatchEvent(new Event('input'));
+      }
+    });
+    size(); check();
+    return el('div', { class: 'codebox' }, el('div', { class: 'codehead' }, el('span', { text: mode === 'value' ? 'JavaScript value' : 'JavaScript' }), help), ta, status);
   }
 
   // ---------------------------------------------------------------- drawing
   E.mount = function (body) {
     var wrap = el('div', { class: 'ev' }), pal = el('div', { class: 'palette' }), scripts = el('div', { class: 'scripts', id: 'evScripts' });
     wrap.appendChild(pal); wrap.appendChild(scripts); body.appendChild(wrap);
-    E.pal = pal; E.box = scripts;
+    E.pal = pal; E.box = scripts; E.sbox = null;
     var tools = document.getElementById('dockTools');
     tools.appendChild(el('button', { class: 'ghost', text: 'ƒx', title: 'Put a function, value, variable or object name into the input you were typing in', onclick: function (e) { E.helper(e.currentTarget); } }));
     tools.appendChild(el('button', { text: '⚡ Quick', title: 'Ready-made behaviours', onclick: function (e) { E.quickMenu(e.currentTarget); } }));
     tools.appendChild(el('button', { class: 'primary', text: '＋ When…', onclick: function (e) { E.addScriptMenu(e.currentTarget); } }));
     E.drawPalette(); E.draw();
   };
+  // ---------------------------------------------------------------- the palette (browse by category, or search everything)
+  var SYN = { color: 'colour', colour: 'color', picture: 'image', image: 'picture', sprite: 'picture', hp: 'health', health: 'var', speed: 'velocity', delete: 'destroy', remove: 'delete', hit: 'touch', collide: 'touch', fall: 'gravity', random: 'chance' };
+  var index = null, nodes = {};
+  function plainName(label) { return label.replace(/\{\w+\}/g, ' ').replace(/\s+/g, ' ').trim(); }
+  function words(t) { return String(t).toLowerCase().split(/[^a-z0-9]+/).filter(Boolean); }
+  function catName(id) { for (var i = 0; i < S.CATS.length; i++) if (S.CATS[i].id === id) return S.CATS[i].name; return id; }
+  function buildIndex() {
+    if (index) return index;
+    index = [];
+    Object.keys(S.OPS).forEach(function (k) {
+      var o = S.OPS[k], name = plainName(o.label).toLowerCase();
+      index.push({ kind: 'op', id: k, cat: o.cat, dim3: o.dim === '3d', name: name, nameWords: words(name), idText: k.replace(/_/g, ' '), catName: catName(o.cat).toLowerCase(), desc: String(o.desc || '').toLowerCase() });
+    });
+    Object.keys(S.EVENTS).forEach(function (k) {
+      var e = S.EVENTS[k], name = 'when ' + plainName(e.label.replace(/^when\s+/, '')).toLowerCase();
+      index.push({ kind: 'event', id: k, cat: 'events', obj: !!e.obj || S.OBJ_ONLY.indexOf(k) >= 0, name: name, nameWords: words(name + ' event'), idText: k, catName: 'events', desc: String(e.desc || '').toLowerCase() });
+    });
+    Object.keys(S.FUNCS).forEach(function (k) {
+      var doc = S.FUNCS[k], cut = doc.indexOf(' - '), name = (cut > 0 ? doc.slice(0, cut) : doc).toLowerCase(), cat = (S.FUNC_CAT || {})[k] || 'math';
+      index.push({ kind: 'fn', id: k, cat: cat, name: name, nameWords: words(k + ' function ' + name), idText: k.toLowerCase(), catName: catName(cat).toLowerCase(), desc: String(cut > 0 ? doc.slice(cut + 3) : '').toLowerCase() });
+    });
+    index.forEach(function (it) { it.descWords = words(it.desc); });
+    return index;
+  }
+  function subseq(w, text) { var j = 0; for (var i = 0; i < text.length && j < w.length; i++) if (text[i] === w[j]) j++; return j === w.length; }
+  /* How well an item fits the words typed: 0 = not at all. Every typed word has to fit somewhere. */
+  function score(it, terms) {
+    var total = 0;
+    for (var t = 0; t < terms.length; t++) {
+      var alts = [terms[t]], s = 0; if (SYN[terms[t]]) alts.push(SYN[terms[t]]);
+      for (var a = 0; a < alts.length; a++) {
+        var w = alts[a], sc = 0;
+        if (it.nameWords.indexOf(w) >= 0) sc = 12;
+        else if (it.nameWords.some(function (x) { return x.indexOf(w) === 0; })) sc = 9;
+        else if (it.name.indexOf(w) >= 0) sc = 7;
+        else if (it.idText.indexOf(w) >= 0) sc = 6;
+        else if (it.catName.indexOf(w) === 0 || it.cat === w) sc = 5;
+        else if (it.descWords.some(function (x) { return x.indexOf(w) === 0; })) sc = 3;
+        else if (it.desc.indexOf(w) >= 0) sc = 2;
+        else if (w.length >= 3 && subseq(w, it.name.replace(/\s/g, ''))) sc = 1;
+        if (sc > s) s = sc;
+      }
+      if (!s) return 0;
+      total += s;
+    }
+    return total - it.name.length * 0.01 + (it.kind === 'op' ? 0.5 : 0);
+  }
+  E.search = '';
+  E.find = function (query) {
+    var three = ST.is3D(), list = buildIndex().filter(function (it) { return !it.dim3 || three; });
+    var q = String(query || '').toLowerCase().trim(), terms = words(q);
+    if (!terms.length) {
+      var cat = E.cat === 'd3' && !three ? 'motion' : E.cat;
+      if (!cat) { var order = {}; S.CATS.forEach(function (c, i) { order[c.id] = i; }); return list.slice().sort(function (a, b) { return (order[a.cat] || 0) - (order[b.cat] || 0) || (a.kind === 'fn') - (b.kind === 'fn'); }); }
+      var rank = { op: 0, event: 0, fn: 1 };
+      return list.filter(function (it) { return it.cat === cat; }).sort(function (a, b) { return rank[a.kind] - rank[b.kind]; });
+    }
+    var hits = [];
+    list.forEach(function (it) { var s = score(it, terms); if (s > 0) hits.push({ it: it, s: s }); });
+    hits.sort(function (a, b) { return b.s - a.s || a.it.name.length - b.it.name.length; });
+    return hits.map(function (h) { return h.it; });
+  };
+  function node(it) {
+    var key = it.kind + ':' + it.id; if (nodes[key]) return nodes[key];
+    var n;
+    if (it.kind === 'op') {
+      var o = S.OPS[it.id], text = o.label.replace(/\{(\w+)\}/g, function (m, a) { var d = o.args[a] && o.args[a][1]; return '[' + (d === '' || d == null ? a : String(d).split('\n')[0].slice(0, 18)) + ']'; });
+      n = el('div', { class: 'pblock', style: '--c:' + catColor[o.cat], title: (o.desc ? o.desc + ' - ' : '') + 'Drag it into a script, or tap to add it' }, el('span', { text: text + (o.wrap ? ' …' : '') }));
+      E.dragSource(n, function () { return freshBlock(it.id); }, true);
+    } else if (it.kind === 'event') {
+      var ev = S.EVENTS[it.id];
+      n = el('div', { class: 'pblock pevent', style: '--c:#e09f0f', title: (ev.desc ? ev.desc + ' - ' : '') + 'Tap to start a new script with this event' }, el('span', { text: '⚑ ' + ev.label.replace(/\{(\w+)\}/g, function (m, a) { return '[' + a + ']'; }) }));
+      n.addEventListener('click', function () { E.addEvent(it.id); });
+    } else {
+      var doc = S.FUNCS[it.id];
+      n = el('div', { class: 'pblock pfn', style: '--c:' + (catColor[it.cat] || '#888'), title: 'A function for expressions. Tap an input on a block first, then tap this to put it in.' }, el('span', { text: 'ƒ ' + doc }));
+      n.addEventListener('click', function () { E.insertText(it.id + '()', true); });
+    }
+    if (it.desc) n.appendChild(el('div', { class: 'pdesc', text: it.desc }));
+    n.setAttribute('data-k', key); return n;
+  }
+  E.insertText = function (text, caretInside) {
+    var input = E.lastInput;
+    if (!input || !document.body.contains(input)) return ST.toast('Tap into an input on a block first, then tap the function.');
+    var s = input.selectionStart == null ? input.value.length : input.selectionStart, e = input.selectionEnd == null ? s : input.selectionEnd;
+    input.value = input.value.slice(0, s) + text + input.value.slice(e);
+    var at = s + text.length - (caretInside && /\)$/.test(text) ? 1 : 0);
+    input.dispatchEvent(new Event('input')); input.dispatchEvent(new Event('change')); input.focus();
+    try { input.setSelectionRange(at, at); } catch (x) { /* not a text input */ }
+  };
+  E.addEvent = function (type) {
+    var own = owner();
+    if (!own.obj && S.OBJ_ONLY.indexOf(type) >= 0) return ST.toast('That one is for an object - select one first.');
+    var s = freshScript(type);
+    ST.change(function () { own.scripts.push(s); E.focus = s.id; E.selBlock = null; }, ['events', 'outliner']);
+    ST.toast('Added "' + S.EVENTS[type].label.replace(/\{\w+\}/g, '…') + '"', 1400);
+  };
+  E.addItem = function (it) {
+    if (it.kind === 'op') E.tapAdd(freshBlock(it.id));
+    else if (it.kind === 'event') E.addEvent(it.id);
+    else E.insertText(it.id + '()', true);
+  };
   E.drawPalette = function () {
     var pal = E.pal; if (!pal) return;
-    pal.innerHTML = '';
-    var search = el('input', { placeholder: 'Find a block…', value: E.search, style: 'margin:6px 6px 0', oninput: function () { E.search = search.value; drawList(); } });
-    search.addEventListener('keydown', function (e) { e.stopPropagation(); });
-    pal.appendChild(search);
-    var cats = el('div', { class: 'cats' });
-    S.CATS.filter(function (c) { return c.id !== 'events' && (c.id !== 'd3' || ST.is3D()); }).forEach(function (c) {
-      cats.appendChild(el('span', { class: 'chip' + (E.cat === c.id ? ' on' : ''), style: '--c:' + c.color, text: c.name, onclick: function () { E.cat = c.id; E.search = ''; E.drawPalette(); } }));
-    });
-    pal.appendChild(cats);
-    var list = el('div', { class: 'scroll' }); pal.appendChild(list);
-    function drawList() {
-      list.innerHTML = '';
-      var q = E.search.toLowerCase();
-      opsFor().filter(function (k) { var o = S.OPS[k]; return q ? o.label.toLowerCase().indexOf(q) >= 0 || k.indexOf(q) >= 0 : o.cat === E.cat; }).forEach(function (k) {
-        var o = S.OPS[k], text = o.label.replace(/\{(\w+)\}/g, function (m, n) { var d = o.args[n] && o.args[n][1]; return '[' + (d === '' || d == null ? n : d) + ']'; });
-        var item = el('div', { class: 'pblock', style: '--c:' + catColor[o.cat], text: text + (o.wrap ? ' …' : ''), title: 'Drag it into a script, or tap to add it' });
-        E.dragSource(item, function () { return freshBlock(k); }, true);
-        list.appendChild(item);
+    var three = ST.is3D();
+    if (!E.sbox || E.sbox.pal !== pal) {
+      pal.innerHTML = '';
+      var input = el('input', { type: 'search', class: 'psearch', placeholder: 'Search blocks…', autocomplete: 'off', autocapitalize: 'off', spellcheck: 'false', enterkeyhint: 'go', 'aria-label': 'Search blocks' });
+      var count = el('span', { class: 'pcount', 'aria-live': 'polite' });
+      var clear = el('button', { class: 'ghost pclear', text: '✕', title: 'Clear (Esc)', hidden: true, onclick: function () { input.value = ''; run(); input.focus(); } });
+      var bar = el('div', { class: 'pbar2' }, input, clear, count);
+      var cats = el('div', { class: 'cats' }), list = el('div', { class: 'scroll plist' });
+      pal.appendChild(bar); pal.appendChild(cats); pal.appendChild(list);
+      var timer = 0;
+      E.sbox = { pal: pal, input: input, count: count, clear: clear, cats: cats, list: list, hot: -1, hits: [] };
+      var run = function () { E.search = input.value; clear.hidden = !input.value; E.sbox.hot = 0; fill(); };
+      input.addEventListener('input', function () { clearTimeout(timer); timer = setTimeout(run, 60); });
+      input.addEventListener('keydown', function (e) {
+        e.stopPropagation();
+        var sb = E.sbox;
+        if (e.key === 'Escape') { if (input.value) { input.value = ''; run(); e.preventDefault(); } else input.blur(); }
+        else if (e.key === 'Enter') { clearTimeout(timer); run(); var it = sb.hits[Math.max(0, sb.hot)]; if (it) { E.addItem(it); input.select(); } e.preventDefault(); }
+        else if (e.key === 'ArrowDown' || e.key === 'ArrowUp') { if (!sb.hits.length) return; sb.hot = Math.max(0, Math.min(sb.hits.length - 1, sb.hot + (e.key === 'ArrowDown' ? 1 : -1))); mark(true); e.preventDefault(); }
       });
-      if (!list.children.length) list.appendChild(el('p', { class: 'note pad', text: 'No block matches.' }));
+      input.addEventListener('search', function () { run(); });
     }
-    drawList();
+    var sb = E.sbox; sb.input.value = E.search;
+    sb.cats.innerHTML = '';
+    var chip = function (id, name, color) {
+      sb.cats.appendChild(el('span', { class: 'chip' + (E.cat === id && !E.search ? ' on' : ''), style: '--c:' + color, text: name, onclick: function () { E.cat = id; E.search = ''; sb.input.value = ''; sb.clear.hidden = true; sb.hot = -1; E.drawPalette(); } }));
+    };
+    chip('', 'All', '#8892a6'); chip('events', 'Events', '#e09f0f');
+    S.CATS.filter(function (c) { return c.id !== 'events' && (c.id !== 'd3' || three); }).forEach(function (c) { chip(c.id, c.name, c.color); });
+    function mark(scroll) {
+      var kids = sb.list.querySelectorAll('.pblock');
+      Array.prototype.forEach.call(kids, function (k) { k.classList.remove('hot'); });
+      var it = sb.hits[sb.hot]; if (!it || !E.search) return;
+      var n = sb.list.querySelector('[data-k="' + it.kind + ':' + it.id + '"]'); if (n) { n.classList.add('hot'); if (scroll && n.scrollIntoView) n.scrollIntoView({ block: 'nearest' }); }
+    }
+    function fill() {
+      var hits = E.find(E.search), searching = !!E.search.trim(), shown = hits.slice(0, E.limit || 150);
+      sb.hits = hits; sb.list.innerHTML = ''; sb.pal.classList.toggle('searching', searching);
+      var last = '';
+      shown.forEach(function (it) {
+        var h = ''; if (!searching) { if (!E.cat) h = catName(it.cat); else if (it.kind === 'fn') h = 'Functions (for inputs)'; }
+        if (h && h !== last) { last = h; sb.list.appendChild(el('div', { class: 'phead', text: h })); }
+        sb.list.appendChild(node(it));
+      });
+      if (hits.length > shown.length) sb.list.appendChild(el('button', { class: 'pmore', text: 'Show ' + (hits.length - shown.length) + ' more', onclick: function () { E.limit = (E.limit || 150) + 300; fill(); } }));
+      if (!hits.length) sb.list.appendChild(el('p', { class: 'note pad', text: 'No block matches "' + E.search.trim() + '". Try another word, like move, colour or timer.' }));
+      sb.count.textContent = hits.length + (hits.length === 1 ? ' block' : ' blocks');
+      if (searching) sb.list.scrollTop = 0;
+      mark(false);
+    }
+    E.limit = 150; fill();
   };
   E.draw = function () {
     var box = E.box; if (!box || !document.body.contains(box)) return;
@@ -351,7 +595,7 @@
   // ---------------------------------------------------------------- menus
   E.addScriptMenu = function (button) {
     var own = owner();
-    ST.menuAt(button, Object.keys(S.EVENTS).filter(function (k) { return own.obj || ['click', 'touch', 'clone'].indexOf(k) < 0; }).map(function (k) {
+    ST.menuAt(button, Object.keys(S.EVENTS).filter(function (k) { return own.obj || S.OBJ_ONLY.indexOf(k) < 0; }).map(function (k) {
       return { icon: '⚑', text: S.EVENTS[k].label.replace(/\{\w+\}/g, '…'), run: function () { var s = freshScript(k); ST.change(function () { own.scripts.push(s); E.focus = s.id; }, ['events', 'outliner']); setTimeout(function () { if (E.box) E.box.scrollTop = 1e9; }, 30); } };
     }));
   };
@@ -379,7 +623,7 @@
     var others = ST.scene().objects.filter(function (o) { return !own.obj || o.id !== own.obj.id; });
     var i0 = at();
     // click, touch and clone mean "this object": a scene has none
-    var sceneOK = ['click', 'touch', 'clone'].indexOf(s.on.type) < 0;
+    var sceneOK = S.OBJ_ONLY.indexOf(s.on.type) < 0;
     function copyTo(list) { var c = ST.copy(s); c.id = ST.uid('s'); ST.change(function () { list.push(c); }, ['events', 'outliner']); ST.toast('Copied'); }
     ST.menu(x, y, [
       { icon: '📋', text: 'Paste blocks at the end', disabled: !ST.blockClip, run: edit(function () { s.do = (s.do || []).concat(ST.copy(ST.blockClip)); }) },
@@ -411,8 +655,12 @@
       input.value = input.value.slice(0, s) + text + input.value.slice(e);
       input.dispatchEvent(new Event('input')); input.dispatchEvent(new Event('change')); input.focus();
     };
-    var items = [{ head: 'Functions' }];
-    Object.keys(S.FUNCS).forEach(function (f) { items.push({ text: S.FUNCS[f], run: function () { put(f + '()'); } }); });
+    var items = [];
+    S.CATS.forEach(function (c) {
+      var fs = Object.keys(S.FUNCS).filter(function (f) { return (S.FUNC_CAT[f] || 'math') === c.id; });
+      if (!fs.length) return; items.push({ head: 'Functions: ' + c.name });
+      fs.forEach(function (f) { items.push({ text: S.FUNCS[f], run: function () { put(f + '()'); } }); });
+    });
     items.push({ head: 'Values' });
     Object.keys(S.CONSTS).forEach(function (k) { items.push({ text: k + ' - ' + S.CONSTS[k], run: function () { put(k); } }); });
     ['x', 'y', 'z', 'rot', 'vx', 'vy', 'opacity', 'w', 'h'].forEach(function (k) { items.push({ text: k + ' - mine', run: function () { put(k); } }); });

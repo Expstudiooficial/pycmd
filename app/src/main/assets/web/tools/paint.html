@@ -15,14 +15,14 @@ canvas{position:absolute;left:50%;top:50%;transform:translate(-50%,-50%);backgro
 </div>
 <div id="stage"><canvas id="c"></canvas></div>
 <script>
-(function () {
+PT.boot(function () {
   var $ = function (i) { return document.getElementById(i); }, c = $('c'), x = c.getContext('2d'), tool = 'pen', past = [], future = [], start = null, snap = null;
   var TOOLS = [['pen', '✏'], ['marker', '🖍'], ['erase', '🧽'], ['line', '╱'], ['rect', '▭'], ['ellipse', '◯'], ['arrow', '➜'], ['fill', '🪣'], ['text', 'T'], ['pick', '💧'], ['spray', '💨']];
   TOOLS.forEach(function (t) { var b = document.createElement('button'); b.textContent = t[1]; b.title = t[0]; b.onclick = function () { tool = t[0]; draw(); }; b.dataset.t = t[0]; $('tools').appendChild(b); });
   function draw() { document.querySelectorAll('#tools button').forEach(function (b) { b.classList.toggle('on', b.dataset.t === tool); }); }
   function size(w, h, keep) { var old = keep && c.width ? x.getImageData(0, 0, c.width, c.height) : null; c.width = w; c.height = h; x.fillStyle = '#fff'; x.fillRect(0, 0, w, h); if (old) x.putImageData(old, 0, 0); fit(); }
   function fit() { var r = $('stage').getBoundingClientRect(), k = Math.min((r.width - 16) / c.width, (r.height - 16) / c.height, 4); c.style.width = c.width * k + 'px'; c.style.height = c.height * k + 'px'; }
-  function save() { past.push(x.getImageData(0, 0, c.width, c.height)); if (past.length > 40) past.shift(); future = []; PT.set('paint.img', null); }
+  function save() { past.push(x.getImageData(0, 0, c.width, c.height)); if (past.length > 40) past.shift(); future = []; }
   function at(e) { var r = c.getBoundingClientRect(); return { x: (e.clientX - r.left) / r.width * c.width, y: (e.clientY - r.top) / r.height * c.height }; }
   function style() { x.strokeStyle = x.fillStyle = $('col').value; x.lineWidth = +$('size').value; x.lineCap = x.lineJoin = 'round'; x.globalAlpha = tool === 'marker' ? .35 : 1; x.globalCompositeOperation = tool === 'erase' ? 'destination-out' : 'source-over'; }
   function shape(a, b) {
@@ -53,7 +53,7 @@ canvas{position:absolute;left:50%;top:50%;transform:translate(-50%,-50%);backgro
     else { x.putImageData(snap, 0, 0); shape(start, p); }
   };
   c.onpointerup = c.onpointercancel = function () { start = null; x.globalAlpha = 1; x.globalCompositeOperation = 'source-over'; keep(); };
-  function keep() { clearTimeout(keep.t); keep.t = setTimeout(function () { try { localStorage.setItem('pt.paint.img', c.toDataURL()); } catch (e) {} }, 600); }
+  function keep() { clearTimeout(keep.t); keep.t = setTimeout(function () { PT.set('paint.img', c.toDataURL()); }, 600); }
   $('undo').onclick = function () { if (past.length) { future.push(x.getImageData(0, 0, c.width, c.height)); var d = past.pop(); if (d.width !== c.width) size(d.width, d.height); x.putImageData(d, 0, 0); keep(); } };
   $('redo').onclick = function () { if (future.length) { past.push(x.getImageData(0, 0, c.width, c.height)); x.putImageData(future.pop(), 0, 0); keep(); } };
   $('clear').onclick = function () { save(); x.fillStyle = '#fff'; x.fillRect(0, 0, c.width, c.height); keep(); };
@@ -64,6 +64,6 @@ canvas{position:absolute;left:50%;top:50%;transform:translate(-50%,-50%);backgro
   addEventListener('keydown', function (e) { if ((e.ctrlKey || e.metaKey) && e.key === 'z') $('undo').click(); if ((e.ctrlKey || e.metaKey) && e.key === 'y') $('redo').click(); });
   addEventListener('resize', fit);
   size(800, 600); draw();
-  try { var s = localStorage.getItem('pt.paint.img'); if (s) { var im = new Image(); im.onload = function () { size(im.width, im.height); x.drawImage(im, 0, 0); }; im.src = s; } } catch (e) {}
-}());
+  try { var s = PT.get('paint.img', ''); if (s) { var im = new Image(); im.onload = function () { size(im.width, im.height); x.drawImage(im, 0, 0); }; im.src = s; } } catch (e) {}
+});
 </script></body></html>

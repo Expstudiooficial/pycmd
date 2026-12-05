@@ -12,9 +12,9 @@
     if (!this.ok) { host.appendChild(el('div', { class: 'note pad', text: '3D needs three.js, which did not load.' })); return; }
     this.canvas = el('canvas', {}); host.insertBefore(this.canvas, host.firstChild);
     this.hud = el('canvas', { style: 'pointer-events:none' }); host.insertBefore(this.hud, this.canvas.nextSibling);
-    try { this.renderer = new THREE.WebGLRenderer({ canvas: this.canvas, antialias: true }); }
+    try { this.renderer = new THREE.WebGLRenderer({ canvas: this.canvas, antialias: (window.devicePixelRatio || 1) < 1.75, powerPreference: 'high-performance' }); }
     catch (e) { this.ok = false; this.note = el('div', { class: 'note pad', text: 'This device cannot draw 3D (WebGL is off).' }); host.appendChild(this.note); return; }
-    this.renderer.shadowMap.enabled = true;
+    this.renderer.shadowMap.enabled = true; this.renderer.shadowMap.autoUpdate = false;   // the shadow map is redrawn only when an object changed (see sync)
     this.camera = new THREE.PerspectiveCamera(55, 1, 0.05, 2000);
     this.orbit = { yaw: 0.7, pitch: 0.5, dist: 14, t: new THREE.Vector3(0, 0.5, 0) };
     this.meshes = {}; this.images = {}; this.pointers = {}; this.lost = false;
@@ -67,7 +67,7 @@
     }
     var grid = new THREE.GridHelper(40, 40, 0x335544, 0x223322); grid.position.y = 0.002; grid.material.transparent = true; grid.material.opacity = 0.5;
     grid.visible = ST.settings.grid !== false; world.add(grid); this.grid = grid;
-    this.world = world; this.meshes = {}; this.boxes = [];
+    this.world = world; this.meshes = {}; this.boxes = []; this.sig = null;
   };
   V.sync = function () {
     var self = this, sc = ST.scene(), seen = {};
@@ -80,6 +80,11 @@
       if (d.visible === false) { show.visible = true; show.opacity = 0.25; }
       S.sync3D(THREE, m, show, d.text, self.images);
     });
+    // the shadows only need drawing again when something that casts one moved, turned, changed size or was shown or hidden
+    var sig = 0, n = 0;
+    sc.objects.forEach(function (o0) { if (S.is3D(o0)) { var o = disp(o0); n++; sig += (+o.x || 0) * 1.3 + (+o.y || 0) * 1.7 + (+o.z || 0) * 1.9 + (+o.ry || 0) * 0.31 + (+o.rx || 0) * 0.37 + (+o.rz || 0) * 0.41 + ((+o.w || 1) * (o.sx == null ? 1 : o.sx)) * 2.3 + ((+o.h || 1) * (o.sy == null ? 1 : o.sy)) * 2.9 + ((+o.d || 1) * (o.sz == null ? 1 : o.sz)) * 3.1 + (o.visible === false ? 1000 : 0) + n * 0.001; } });
+    sig = sig + '|' + n + '|' + Object.keys(this.meshes).length;
+    if (sig !== this.sig) { this.sig = sig; this.renderer.shadowMap.needsUpdate = true; }
     for (var id in this.meshes) if (!seen[id]) { this.world.remove(this.meshes[id]); this.free(this.meshes[id]); delete this.meshes[id]; }
     this.boxes.forEach(function (b) { self.world.remove(b); if (!self.noDispose) { b.geometry.dispose(); b.material.dispose(); } }); this.boxes = [];
     ST.selected().forEach(function (o) {
@@ -100,14 +105,14 @@
     this.raf = requestAnimationFrame(function () {
       self.raf = 0;
       if (self.dead || self.lost) return;
-      var s = self.size(), dpr = Math.min(2, window.devicePixelRatio || 1);
+      var s = self.size(), dpr = ST.dpr();
       if (self.sz !== s.w + 'x' + s.h + '@' + dpr) { self.sz = s.w + 'x' + s.h + '@' + dpr; self.renderer.setPixelRatio(dpr); self.renderer.setSize(s.w, s.h, false); } // resizing clears the buffer: only when it changed
       self.camera.aspect = s.w / s.h; self.camera.updateProjectionMatrix();
       self.place(); self.sync();
       self.renderer.render(self.world, self.camera);
       self.drawHud(s, dpr);
       var hint = document.getElementById('vhint');
-      if (hint) hint.textContent = (ST.sel.length ? ST.sel.length + ' selected · ' : '') + 'tool: ' + (ST.settings.tool3 || 'move') + ' · drag empty space to look around · ' + (window.matchMedia('(pointer: coarse)').matches ? 'two fingers pan and zoom' : 'right-drag pans · wheel zooms');
+      if (hint) { var ht = (ST.sel.length ? ST.sel.length + ' selected · ' : '') + 'tool: ' + (ST.settings.tool3 || 'move') + ' · drag empty space to look around · ' + (ST.coarse() ? 'two fingers pan and zoom' : 'right-drag pans · wheel zooms'); if (hint.textContent !== ht) hint.textContent = ht; }
     });
   };
   /* The 2D things of a 3D game (score, buttons) sit on the screen, over the world. */

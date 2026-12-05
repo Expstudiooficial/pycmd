@@ -67,6 +67,84 @@ sun per scene. Tools: move along the ground, lift, turn, scale. The camera can f
 in third person, first person or from the top. Text, buttons and shapes added "on the screen"
 are the HUD.
 
+### The block library and the search box
+Events has about 570 blocks in 20 categories (Motion, Looks, Sound, Control, Variables, Physics,
+Camera, Animation, Game, 3D, Sensing, Timers, Lists, Text, Math, Effects, UI and HUD, Scenes,
+AI and paths, Save data, JavaScript). Pick a category chip, or type in **Search blocks**: it
+matches names, categories and descriptions, forgives typos (`jmp` finds jump), and every word
+you type must match. **Esc** clears it, **Enter** adds the first hit, the up and down arrows
+move the highlight. Events and functions show up in the results too: tap an event to start a
+script with it, tap a function (ƒ) to put it into the input you last used. On a phone the
+categories are one row you swipe sideways.
+
+### Run JavaScript
+Three blocks in the **JavaScript** category let you write normal JavaScript:
+- **run JavaScript** - statements, run every time the script reaches the block;
+- **set [variable] to the JavaScript value** - one expression (or code that ends in `return`);
+- **if the JavaScript value is true** - holds blocks, like "if".
+Inside any input you can also use the function `js("Math.round(x / 32)")`.
+
+The code runs **inside the game only** (the sandboxed player frame or an exported page), never in
+the editor, and it cannot reach your files or the internet. In the editor's quick-test mode
+that runs a game in the page itself, JavaScript blocks are skipped with a note - press Play.
+Mistakes show in the play log as `on "Player": Run JavaScript - line 3: message` and the game
+keeps going. Every `while` / `for` loop has a stopwatch: code that runs more than 100 ms in one
+go is stopped (after 3 stops the block switches itself off). A frame that takes over 120 ms is
+reported. The box has a monospace font, Tab / Shift+Tab indent, Enter keeps the indent, and
+a **? Help** button with this reference and copy-or-use examples.
+
+| You can use | What it is |
+|---|---|
+| `game` | `time dt frame fps width height scene over gravity timeScale is3D`, `broadcast(msg)`, `goScene(name or number)`, `restart()`, `end(text)`, `shake(power, secs)`, `flash(colour, secs)`, `burst(x, y, n, colour)`, `message(text, secs)`, `save(name, value)`, `load(name, fallback)`, `background(colour)`, `camera.x/y/zoom`, `camera.follow(name)` |
+| `me` / `self` | this object: `x y z rot w h sx sy opacity visible color text vx vy name tags vars`, `moveBy moveTo say show hide destroy touching distanceTo angleTo lookAt hasTag addTag clone push jump` |
+| `objects` | `get(name)`, `all(name or "#tag")`, `count(...)`, `tagged(tag)`, `nearest(x, y, name)`, `list()` - what they return has the same helpers as `me` |
+| `vars` | `vars.score` reads or writes a variable (mine, then the scene's, then the game's) |
+| `input` | `key(k) pressed(k) released(k)`, `x y down screenX screenY lastKey tiltX tiltY any` |
+| `sound` | `beep(freq, secs, wave)`, `note("C5", secs)`, `sfx("coin")`, `play(name)`, `stop()`, `volume(0-100)`, `speak(text)` |
+| `spawn(name, x, y, props)` `destroy(objOrName)` | make and remove objects |
+| `await wait(secs)` `await waitUntil(fn)` `await nextFrame()` | pause this code, not the game. Code with `await` makes its script wait. |
+| `random randint choose clamp lerp dist rad deg print` | small helpers; `print` writes to the log |
+
+Examples (the same ones are in the ? panel):
+```js
+// every frame: arrow keys
+const speed = 220;
+if (input.key("ArrowLeft"))  me.x -= speed * game.dt;
+if (input.key("ArrowRight")) me.x += speed * game.dt;
+
+// every frame: collect coins
+for (const coin of objects.all("#coin")) {
+  if (me.touching(coin)) { destroy(coin); vars.score += 1; sound.sfx("coin"); }
+}
+
+// when the scene starts: an enemy every 1-3 seconds
+while (true) {
+  const e = spawn("Enemy", random(40, game.width - 40), -30);
+  e.vy = random(80, 200);
+  await wait(randint(1, 3));
+}
+
+// every frame: chase the player
+const p = objects.get("Player");
+if (p) { const a = Math.atan2(p.y - me.y, p.x - me.x); me.x += Math.cos(a) * 90 * game.dt; me.y += Math.sin(a) * 90 * game.dt; }
+
+// every frame: shoot with Space (needs an object called Bullet)
+if (input.pressed("Space")) { const b = spawn("Bullet", me.x, me.y - 30); b.vy = -600; sound.sfx("laser"); }
+
+// game over with a saved best score
+if (vars.lives <= 0) {
+  if (vars.score > game.load("best", 0)) game.save("best", vars.score);
+  game.end("Game over! Score: " + vars.score);
+}
+```
+Tips: put code in **every frame** to run it all the time, or in **when the scene starts** for a
+loop with `await`. Keep blocks short; use `print(...)` to see values.
+
+### Speed
+The editor draws once per frame however many changes come in, sharpens canvases less on phones
+(at most 1.5 dots per pixel), skips redrawing panels you cannot see, redraws 3D shadows only when
+something moved, and does not copy pictures and sounds on every autosave.
+
 ### Saving
 Games are saved **on this device** by default, in the `creator` folder of your workspace
 (the Files tab shows them as `.pcgame`). **Save as…** can put a game in your **cloud** so it

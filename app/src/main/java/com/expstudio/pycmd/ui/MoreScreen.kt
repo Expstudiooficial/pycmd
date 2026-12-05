@@ -94,6 +94,12 @@ fun MoreScreen(
             DestinationRow(icon = PyIcons.Terminal, title = "AI agent", subtitle = "Ask PyCmd to do things for you - files, music, console, plugins and more", badge = "new", onClick = { onWebTool("agent") })
         }
         item {
+            DestinationRow(icon = PyIcons.Terminal, title = "Local AI", subtitle = "Open models on this phone: private, free, no limits", badge = "new", onClick = { onWebTool("localai") })
+        }
+        item {
+            DestinationRow(icon = PyIcons.Tune, title = "Optimize", subtitle = "Find big, old, duplicate and junk files and free up space", badge = "new", onClick = { onWebTool("optimize") })
+        }
+        item {
             DestinationRow(icon = PyIcons.Tune, title = "Calculator", subtitle = "Scientific, converter, number bases, tip and dates", badge = "new", onClick = { onWebTool("calc") })
         }
         item {
