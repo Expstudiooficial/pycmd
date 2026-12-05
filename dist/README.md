@@ -1,17 +1,23 @@
 # Prebuilt APK
 
-`PyCmd-4.6.0.apk` — ready to install, nothing else needed.
+`PyCmd-4.7.0.apk` — ready to install, nothing else needed.
 
 | | |
 |---|---|
 | Package | `com.expstudio.pycmd.debug` |
-| Version | 4.6.0 |
+| Version | 4.7.0 |
 | Size | 27 MB |
 | Signed with | the key in [`keystore/`](../keystore/), committed so updates can install over it |
 | Works on | Android 7.0 (API 24) and newer, **arm64-v8a and x86_64** — every phone since about 2016, and emulators |
 | SHA-256 | see [SHA256SUMS.txt](SHA256SUMS.txt) |
 
 The universal APK, as in 2.7.0: one file for a phone and for an emulator.
+
+## What is new in 4.7.0
+
+- **Web search for the AI agent:** it searches (DuckDuckGo, Bing, Wikipedia), reads the best page and answers from it with the link.
+- **✂ Compact:** the old part of a chat becomes a short summary (also automatic when a chat gets long), so long chats use far fewer tokens.
+- **Chats in your cloud:** up to 10 chats, saved compressed in your PyCmd cloud and synced between devices; long tool output is shortened when stored.
 
 ## What is new in 4.6.0
 

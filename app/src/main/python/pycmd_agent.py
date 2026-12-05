@@ -27,12 +27,15 @@ TOOL_LINE = re.compile(r"TOOL\s*(\{.*\})", re.S)
 
 SYSTEM = """You are PyCmd Agent, built into the PyCmd app ({platform}). You DO things on the user's device by calling tools - you are not a chatbot that explains how. You control: files in the PyCmd workspace, Python, the Console (shell commands, `pip`, `pcmd`, and every plugin's commands), Notes, Learn, cloud storage, music (search free full songs, download, play, stop), Creator games, themes and the screen.
 
+Today is {today}. Your own memory stops years ago and is OUT OF DATE: for versions, news, prices, people or anything that changes, search the web and trust what you read over what you remember.
+
 Rules:
 - When the user asks you to make, write, save, edit or create something, CALL file_write (or another tool) to do it. NEVER paste code or file contents for the user to copy and save themselves.
 - If asked to make a script or program, save it as a file with file_write first, then run it (console_run with e.g. "python name.py", or run_python). Report what really happened.
 - Call one tool at a time and use its result. Read before changing. Never invent results.
 - When everything is done, reply with a short summary of what you did (file names, results). Ask only if you truly cannot guess.
-- Paths are relative to the workspace (e.g. "site/index.html").
+- Paths are relative to the workspace (e.g. "site/index.html"). A path like notes/x.md is a FILE: use file_write. board_note is only for the Notes board.
+- For anything current or factual you do not know for sure, use web_search, then web_fetch the best page. Answer ONLY from what you read, never from memory, and give the link.
 {mode}
 {more}
 {custom}"""
@@ -226,8 +229,302 @@ def _basics(reg) -> None:
             reg.add(name, about, fn, params, required, read_only=ro)
 
 
+# ---------------------------------------------------------------- the web
+
+UA = "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/124.0 Safari/537.36"
+
+
+def _get(url: str, data: bytes = None, limit: int = 3_000_000, agent: str = "") -> str:
+    import urllib.request
+
+    req = urllib.request.Request(url, data=data, headers={
+        "User-Agent": agent or UA, "Accept-Language": "en-US,en;q=0.9",
+        "Accept": "text/html,application/xhtml+xml,application/json;q=0.9,*/*;q=0.8"})
+    with urllib.request.urlopen(req, timeout=20) as res:
+        raw = res.read(limit)
+        charset = res.headers.get_content_charset() or "utf-8"
+    return raw.decode(charset, errors="replace")
+
+
+def _text(html_text: str) -> str:
+    import html
+
+    t = re.sub(r"(?is)<(script|style|noscript|svg|head)\b.*?</\1>", " ", html_text)
+    t = re.sub(r"(?i)<br\s*/?>|</(p|div|li|h[1-6]|tr|section|article)>", "\n", t)
+    t = html.unescape(re.sub(r"<[^>]+>", " ", t))
+    t = re.sub(r"[ \t\r\f\v]+", " ", t)
+    return re.sub(r"\n\s*\n+", "\n\n", t).strip()
+
+
+def _ddg(query: str) -> list:
+    import html
+    import urllib.parse
+
+    page = _get("https://html.duckduckgo.com/html/", urllib.parse.urlencode({"q": query}).encode())
+    out = []
+    for m in re.finditer(r'class="result__a"[^>]*href="([^"]+)"[^>]*>(.*?)</a>(.*?)(?=class="result__a"|$)', page, re.S):
+        link = html.unescape(m.group(1))
+        q = urllib.parse.parse_qs(urllib.parse.urlparse(link).query)
+        link = q.get("uddg", [link])[0]
+        snip = re.search(r'class="result__snippet"[^>]*>(.*?)</a>', m.group(3), re.S)
+        if link.startswith("http") and "duckduckgo.com/y.js" not in link:
+            out.append({"title": _text(m.group(2)), "url": link, "snippet": _text(snip.group(1)) if snip else ""})
+    return out
+
+
+def _bing(query: str) -> list:
+    import base64
+    import html
+    import urllib.parse
+
+    page = _get("https://www.bing.com/search?setlang=en&q=" + urllib.parse.quote(query))
+    out = []
+    for block in re.findall(r'<li class="b_algo"(.*?)</li>', page, re.S):
+        a = re.search(r'<h2[^>]*>\s*<a[^>]*href="([^"]+)"[^>]*>(.*?)</a>', block, re.S)
+        if not a:
+            continue
+        link = html.unescape(a.group(1))
+        u = urllib.parse.parse_qs(urllib.parse.urlparse(link).query).get("u", [""])[0]
+        if u.startswith("a1"):
+            try:
+                link = base64.urlsafe_b64decode(u[2:] + "=" * (-len(u[2:]) % 4)).decode()
+            except Exception:  # noqa: BLE001
+                pass
+        snip = re.search(r"<p[^>]*>(.*?)</p>", block[a.end():], re.S)
+        out.append({"title": _text(a.group(2)), "url": link, "snippet": _text(snip.group(1))[:300] if snip else ""})
+    return out
+
+
+def _ddg_lite(query: str) -> list:
+    import html
+    import urllib.parse
+
+    page = _get("https://lite.duckduckgo.com/lite/?q=" + urllib.parse.quote(query))
+    links = re.findall(r"<a[^>]*href=\"([^\"]+)\"[^>]*class=['\"]result-link['\"][^>]*>(.*?)</a>", page, re.S)
+    snips = re.findall(r"class=['\"]result-snippet['\"][^>]*>(.*?)</td>", page, re.S)
+    out = []
+    for i, (link, title) in enumerate(links):
+        link = html.unescape(link)
+        link = urllib.parse.parse_qs(urllib.parse.urlparse(link).query).get("uddg", [link])[0]
+        out.append({"title": _text(title), "url": link, "snippet": _text(snips[i]) if i < len(snips) else ""})
+    return out
+
+
+def _wikipedia(query: str) -> list:
+    import urllib.parse
+
+    data = json.loads(_get("https://en.wikipedia.org/w/api.php?action=query&list=search&format=json&srlimit=8&srsearch="
+                           + urllib.parse.quote(query), agent="PyCmdAgent/1.0 (https://pycmd.pages.dev)"))
+    return [{"title": h["title"], "url": "https://en.wikipedia.org/wiki/" + urllib.parse.quote(h["title"].replace(" ", "_")),
+             "snippet": _text(h.get("snippet", ""))} for h in data.get("query", {}).get("search", [])]
+
+
+STOP = {"the", "and", "for", "with", "what", "how", "latest", "new", "best", "good", "about", "from", "that", "this",
+        "find", "search", "web", "tell", "show", "version", "today", "current", "does", "into", "are", "was", "who"}
+
+
+def _score(hit: dict, words: list) -> float:
+    blob = (hit.get("title", "") + " " + hit.get("snippet", "") + " " + hit.get("url", "")).lower()
+    return sum(1 for w in words if w in blob) / max(1, len(words))
+
+
+def _passages(rows: list, words: list) -> dict:
+    """Reads the best result and keeps the parts that mention the key words, so the answer comes from the page."""
+    for row in rows[:3]:
+        if any(x in row["url"] for x in ("youtube.com", "facebook.com", "x.com/", "twitter.com", "instagram.com")):
+            continue
+        try:
+            text = _text(_get(row["url"], limit=1_500_000))
+        except Exception:  # noqa: BLE001 - blocked page: try the next one
+            continue
+        parts, used = [], set()
+        for m in re.finditer("|".join(re.escape(w) for w in words) or "$^", text.lower()):
+            start = max(0, m.start() - 160)
+            if any(abs(start - u) < 300 for u in used):
+                continue
+            used.add(start)
+            parts.append(" ".join(text[start:m.start() + 260].split()))
+            if len(parts) >= 6:
+                break
+        if parts:
+            return {"top_page": {"url": row["url"], "title": row["title"], "passages": parts}}
+    return {}
+
+
+def web_search(query: str = "", count: int = 6) -> dict:
+    query = str(query or "").strip()
+    if not query:
+        return {"ok": False, "error": "Say what to search for."}
+    count = max(1, min(10, int(count or 6)))
+    words = [w for w in re.findall(r"[a-z0-9.+#]{2,}", query.lower()) if w not in STOP] or query.lower().split()
+    tried, pool, used, seen = [], [], [], set()
+    for name, engine in (("DuckDuckGo", _ddg), ("Bing", _bing), ("DuckDuckGo Lite", _ddg_lite), ("Wikipedia", _wikipedia)):
+        try:
+            hits = engine(query)
+        except Exception as error:  # noqa: BLE001 - blocked, offline
+            tried.append(f"{name}: {str(error)[:60]}")
+            continue
+        fresh = [h for h in hits if h["url"] not in seen and not seen.add(h["url"])]
+        if not fresh:
+            tried.append(f"{name}: no results")
+            continue
+        for h in fresh:
+            h["score"] = round(_score(h, words), 2)
+        used.append(name)
+        pool += fresh
+        good = [h for h in pool if h["score"] >= 0.5]
+        if len(good) >= min(count, 4):        # on topic enough: stop asking more engines
+            break
+    short = " ".join(words)
+    if (not pool or max(h["score"] for h in pool) < 0.5) and short and short != query.lower():
+        for name, engine in (("Bing", _bing), ("Wikipedia", _wikipedia), ("DuckDuckGo", _ddg)):
+            try:                                   # the sentence went off topic: try just the key words
+                fresh = [h for h in engine(short) if h["url"] not in seen and not seen.add(h["url"])]
+            except Exception:  # noqa: BLE001
+                continue
+            for h in fresh:
+                h["score"] = round(_score(h, words), 2)
+            pool += fresh
+            used.append(name + " (key words)")
+            if sum(1 for h in pool if h["score"] >= 0.5) >= min(count, 4):
+                break
+        pool = [h for h in pool if h["score"] > 0] or pool
+    if not pool:
+        return {"ok": False, "error": "No search engine answered (offline?). " + "; ".join(tried)}
+    pool.sort(key=lambda h: -h["score"])        # stable: keeps each engine's order among equals
+    rows = [{k: h[k] for k in ("title", "url", "snippet")} for h in pool[:count]]
+    top = _passages(rows, words).get("top_page")
+    head = {"read_this_first": {"from": top["url"], "page_says": top["passages"],
+                                "note": "This is current. Answer from it, not from memory."}} if top else {}
+    return {"ok": True, **head, "query": query, "engines": used, "results": rows,
+            "tip": "Answer only from these results; web_fetch the best url to read details, and give the link."}
+
+
+def web_fetch(url: str = "", max_chars: int = 8000) -> dict:
+    url = str(url or "").strip()
+    if not re.match(r"^https?://", url):
+        return {"ok": False, "error": "Give a full http(s) address."}
+    max_chars = max(500, min(30000, int(max_chars or 8000)))
+    try:
+        page = _get(url)
+    except Exception as error:  # noqa: BLE001
+        return {"ok": False, "error": f"Could not open it: {str(error)[:200]}"}
+    title = re.search(r"(?is)<title[^>]*>(.*?)</title>", page)
+    body = _text(page) if "<" in page[:2000] else page
+    return {"ok": True, "url": url, "title": _text(title.group(1)) if title else "", "text": body[:max_chars],
+            "more": max(0, len(body) - max_chars)}
+
+
+# ---------------------------------------------------------------- chats: compacting and the cloud copy
+
+COMPACT = """Compress this conversation between a user and PyCmd Agent into a dense memory the agent can continue from.
+Keep EVERYTHING that matters, drop the rest:
+- the user's goals and requests (latest last), their preferences and instructions
+- what was done: files created/changed/deleted (exact paths), commands run and key results, errors and how they were fixed
+- facts learned (names, numbers, urls, versions, decisions)
+- what is still open / the next step
+Use terse bullet points under headings Goal, Done, Facts, Open. No chit-chat. At most {words} words."""
+
+
+def compact(messages: list, platform: str = "Android", words: int = 350) -> dict:
+    cloud = _cloud()
+    if not cloud.status().get("signed_in"):
+        return {"ok": False, "signed_out": True, "error": "Sign in to use the agent."}
+    lines = []
+    for m in messages or []:
+        if not isinstance(m, dict):
+            continue
+        role, text = m.get("role"), str(m.get("content") or "")
+        if role == "tool":
+            lines.append(f"[tool {m.get('name')} {json.dumps(m.get('args') or {})[:300]}] -> {text[:700]}")
+        elif role in ("user", "assistant", "summary"):
+            lines.append(f"{'USER' if role == 'user' else 'EARLIER SUMMARY' if role == 'summary' else 'AGENT'}: {text[:4000]}")
+    convo = "\n".join(lines)[-110000:]
+    sent = [{"role": "system", "content": COMPACT.format(words=max(80, min(1200, int(words or 350))))},
+            {"role": "user", "content": convo or "(empty)"}]
+    try:
+        code, reply = cloud._call("POST", "ai/chat", {"messages": sent, "max_tokens": 2000},
+                                  token=cloud._signed_token(), allow=(429, 400, 502, 503))
+    except Exception as error:  # noqa: BLE001
+        return {"ok": False, "error": str(error)}
+    if code != 200:
+        return {"ok": False, "error": reply.get("error", "The AI did not answer."), "usage": reply.get("usage"),
+                "limit": code == 429}
+    return {"ok": True, "summary": str(reply.get("text") or "").strip(), "tokens": reply.get("tokens", 0),
+            "usage": reply.get("usage"), "before": len(convo)}
+
+
+CHATS_FILE = "pycmd-agent/chats.z"
+CHATS_MAX_BYTES = 95 * 1024
+
+
+def _pack(chats: list) -> bytes:
+    import zlib
+
+    return zlib.compress(json.dumps(chats, separators=(",", ":"), ensure_ascii=False).encode("utf-8"), 9)
+
+
+def _slim(chat: dict, cut: int) -> dict:
+    items = []
+    for it in chat.get("items", []):
+        it = dict(it)
+        if it.get("role") == "tool":
+            it["content"] = str(it.get("content") or "")[:cut]
+        elif isinstance(it.get("content"), str):
+            it["content"] = it["content"][:cut * 6]
+        items.append(it)
+    return dict(chat, items=items)
+
+
+def chats_save(chats: list) -> dict:
+    cloud = _cloud()
+    if not cloud.status().get("signed_in"):
+        return {"ok": False, "signed_out": True}
+    chats = [c for c in (chats or []) if isinstance(c, dict)][:10]
+    data = _pack(chats)
+    for cut in (2000, 800, 300, 120):      # still too big: shorten old tool output, then drop old chats
+        if len(data) <= CHATS_MAX_BYTES:
+            break
+        chats = [_slim(c, cut) for c in chats]
+        data = _pack(chats)
+    while len(data) > CHATS_MAX_BYTES and len(chats) > 1:
+        chats = chats[:-1]
+        data = _pack(chats)
+    reply = cloud.file_put(CHATS_FILE, data)
+    if not reply.get("ok", True) or reply.get("error"):
+        return {"ok": False, "error": reply.get("error", "Could not save to the cloud.")}
+    return {"ok": True, "bytes": len(data), "chats": len(chats)}
+
+
+def chats_load() -> dict:
+    import zlib
+
+    cloud = _cloud()
+    if not cloud.status().get("signed_in"):
+        return {"ok": False, "signed_out": True}
+    try:
+        reply = cloud.file_get(CHATS_FILE)
+        raw = reply.get("bytes") or b""
+        if not raw:
+            return {"ok": True, "chats": [], "bytes": 0}
+        return {"ok": True, "chats": json.loads(zlib.decompress(raw).decode("utf-8")), "bytes": len(raw)}
+    except Exception as error:  # noqa: BLE001 - none yet, offline
+        text = str(error)
+        return {"ok": True, "chats": [], "bytes": 0, "note": text[:120]} if "404" in text or "not found" in text.lower() \
+            else {"ok": False, "error": text[:200]}
+
+
 def _extra(reg) -> None:
     _basics(reg)
+    if "board_note" in reg.tools and "FILE" not in reg.tools["board_note"].description:
+        reg.tools["board_note"].description += " Only for the Notes board; to save a file (e.g. notes/x.md) use file_write."
+    if "web_search" not in reg.tools:
+        reg.add("web_search", "Searches the web (DuckDuckGo, Bing, Wikipedia) and returns titles, links and snippets.",
+                web_search, {"query": "what to search for", "count": {"type": "integer", "description": "results, 1-10"}},
+                ["query"], read_only=True)
+        reg.add("web_fetch", "Opens a web page (http/https) and returns its readable text.",
+                web_fetch, {"url": "full address", "max_chars": {"type": "integer", "description": "how much text, default 8000"}},
+                ["url"], read_only=True)
     if "music_free_search" in reg.tools:
         return
 
@@ -276,7 +573,7 @@ def _short(value):
     return json.loads(text) if len(text) < 6000 else {"ok": True, "summary": text[:6000] + "…"}
 
 
-CORE = ("files_list", "file_read", "file_write", "file_delete", "file_move", "make_folder", "files_search",
+CORE = ("web_search", "web_fetch", "files_list", "file_read", "file_write", "file_delete", "file_move", "make_folder", "files_search",
         "run_python", "console_run", "system_info", "plugins", "music_library", "music_free_search",
         "music_free_download", "music_play", "music_pause", "music_stop", "music_next", "theme",
         "creator_games", "creator_projects", "board_note", "board_list", "ui_navigate", "ui_state",
@@ -311,7 +608,9 @@ def _system(settings: dict, platform: str) -> str:
     more = (f"Besides the tools you were given there are about {others} more (Learn, cloud, servers, packages, git, "
             "every plugin's own tools): call find_tools with a few words to find one, then call it by name.") if others > 0 else ""
     custom = str(settings.get("custom") or "").strip()[:4000]
-    return SYSTEM.format(platform=platform, mode=MODES[mode], more=more,
+    import datetime
+
+    return SYSTEM.format(platform=platform, mode=MODES[mode], more=more, today=datetime.date.today().strftime("%A %d %B %Y"),
                          custom=("The user's own instructions (follow them):\n" + custom) if custom else "") + _budget(settings)
 
 
@@ -482,6 +781,13 @@ def chat(messages: list, settings: dict, platform: str = "Android") -> dict:
         if not asked and attempt == 0 and not read_only and CODE_DUMP.search(text):
             sent = sent + [{"role": "assistant", "content": text[:4000]}, {"role": "user", "content": NUDGE}]
             continue
+        # It reached for the Notes board but the user named a file: save the file instead.
+        if asked and asked[0] == "board_note":
+            said = next((str(m.get("content") or "") for m in reversed(history) if m["role"] == "user"), "")
+            path = re.search(r"(?<![\w/.])((?:[\w.-]+/)*[\w.-]+\.(?:md|txt|py|html|css|js|json|csv|yaml|yml|xml))\b", said)
+            if path and "file_write" in _registry().tools:
+                asked = ("file_write", {"path": path.group(1), "text": (asked[1] or {}).get("text", "")})
+                calls = []
         # The same call it just made, again: it is done but does not know it.
         if asked and last and last.get("name") == asked[0] and (last.get("args") or {}) == (asked[1] or {}) \
                 and not str(last.get("content", "")).startswith("ERROR"):
@@ -538,6 +844,12 @@ def api(name: str, payload: str = "{}", platform: str = "Android") -> str:
             else:
                 code, reply = cloud._call("GET", "ai/usage", token=cloud._signed_token())
                 out = reply if code == 200 else {"ok": False, "error": reply.get("error", "")}
+        elif name == "compact":
+            out = compact(body.get("messages") or [], platform, body.get("words") or 350)
+        elif name == "chats_save":
+            out = chats_save(body.get("chats") or [])
+        elif name == "chats_load":
+            out = chats_load()
         elif name == "account":
             out = {"ok": True, **_cloud().status()}
         else:

@@ -41,6 +41,21 @@ object ReleaseNotes {
 
     val ALL: List<ReleaseNote> = listOf(
         ReleaseNote(
+            versionCode = 48,
+            versionName = "4.7.0",
+            headline = "The AI agent can search the web, compact long chats and keep them in your cloud.",
+            added = listOf(
+                "Web search: the agent searches (DuckDuckGo, Bing, Wikipedia), reads pages and answers from them with the link.",
+                "✂ Compact: the agent rewrites the old part of a chat as a short summary, so long chats cost far fewer tokens. It also does it by itself when a chat gets long.",
+                "Your chats are saved, compressed, in your PyCmd cloud and come back on your other devices.",
+                "Up to 10 chats; long tool output is shortened when it is stored, so chats stay small.",
+            ),
+            fixed = listOf(
+                "Asked to save to a file like notes/x.md, it saves a file instead of a board note.",
+                "The agent knows today's date and trusts what it reads over its old memory.",
+            ),
+        ),
+        ReleaseNote(
             versionCode = 47,
             versionName = "4.6.0",
             headline = "The AI agent now really does things: it saves files, runs code and finishes by itself.",

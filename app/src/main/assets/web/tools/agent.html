@@ -22,12 +22,13 @@ html,body{height:100%;overflow:hidden}body{display:flex;flex-direction:column}
 .card2{border:1px dashed var(--k-acc);border-radius:12px;padding:8px 10px;margin:8px 0;max-width:860px;font-size:13px}.card2 .row{margin-top:6px}
 #banner{display:none;padding:6px 10px;font-size:12px;background:var(--k-hi);border-bottom:1px solid var(--k-line);cursor:pointer}#banner.on{display:block}
 .msg.user.auto{opacity:.75;font-size:.9em;border-style:dashed}.warn{color:var(--k-bad)}
+.sum{border:1px solid var(--k-line);border-left:3px solid var(--k-acc);border-radius:10px;margin:8px 0;max-width:860px;font-size:13px}.sum .h{padding:6px 10px;cursor:pointer;color:var(--k-mut)}.sum .b{display:none;padding:0 10px 8px;white-space:pre-wrap}.sum.open .b{display:block}
 .empty{text-align:center;color:var(--k-mut);margin-top:12vh}.empty h1{font-size:22px;color:var(--k-fg)}
 </style></head>
 <body>
 <div class="top"><b>✦ Agent</b><span class="meter" id="meter">…</span>
   <select id="mode" title="What it may do"><option value="ask">Ask before changes</option><option value="auto">Do it (auto)</option><option value="read">Read only</option></select>
-  <button id="rout" title="Routines">⏱</button><button id="newc" title="New chat">＋</button><button id="hist" title="Chats">☰</button><button id="set" title="Settings">⚙</button></div>
+  <button id="cmp" title="Compact this chat (summarise it to save tokens)">✂</button><button id="rout" title="Routines">⏱</button><button id="newc" title="New chat">＋</button><button id="hist" title="Chats">☰</button><button id="set" title="Settings">⚙</button></div>
 <div id="banner"></div><div id="log"></div>
 <div class="foot"><div class="chips" id="chips"></div>
   <div class="in"><textarea id="q" rows="1" placeholder="Ask PyCmd to do something…"></textarea><button class="p" id="send">Send</button><button id="stop" hidden class="bad">Stop</button></div></div>
@@ -36,12 +37,58 @@ html,body{height:100%;overflow:hidden}body{display:flex;flex-direction:column}
 (function () {
   var $ = function (i) { return document.getElementById(i); };
   var S = Object.assign({ mode: 'ask', custom: '', steps: 25, enter: true, compact: false, allow: {}, font: 14, autoOpenErrors: true,
-    taskCap: 40000, rounds: 3, autoRetry: true, autoResume: true, sound: true, warn: true, routines: [] }, PT.get('agent.set', {}));
+    taskCap: 40000, rounds: 3, autoRetry: true, autoResume: true, sound: true, warn: true, routines: [],
+    autoCompact: true, compactAt: 60000, cloud: true }, PT.get('agent.set', {}));
+  var MAX_CHATS = 10, MAX_ITEMS = 400, MAX_TEXT = 20000, MAX_TOOL = 6000, OLD_TOOL = 800;
   if (S.steps === 8) S.steps = 25; // the old default
   var chats = PT.get('agent.chats', []), cur = null, busy = false, stopped = false, usage = null, queue = [], run = null;
   document.body.style.fontSize = S.font + 'px';
   function saveSet() { PT.set('agent.set', S); }
-  function keepChats() { PT.set('agent.chats', chats.slice(0, 60)); }
+  // limits, so chats stay small on the device and in the cloud
+  function slim(c) {
+    if (c.items.length > MAX_ITEMS) c.items = c.items.slice(-MAX_ITEMS);
+    var n = c.items.length;
+    c.items.forEach(function (it, i) {
+      if (typeof it.content !== 'string') return;
+      var cap = it.role === 'tool' ? (i < n - 12 ? OLD_TOOL : MAX_TOOL) : MAX_TEXT;
+      if (it.content.length > cap) it.content = it.content.slice(0, cap) + '\n…[cut to save space]';
+      if (it.role === 'tool' && it.args && JSON.stringify(it.args).length > 3000) it.args = { cut: JSON.stringify(it.args).slice(0, 600) + '…' };
+    });
+    return c;
+  }
+  function keepChats() {
+    if (chats.length > MAX_CHATS) { var gone = chats.slice(MAX_CHATS); chats = chats.slice(0, MAX_CHATS); gone.forEach(forget); }
+    if (cur) { cur.upd = Date.now(); slim(cur); }
+    try { PT.set('agent.chats', chats); } catch (e) { chats.forEach(function (c) { OLD_TOOL = 300; slim(c); }); PT.set('agent.chats', chats); }
+    upload();
+  }
+  var deleted = PT.get('agent.deleted', []);
+  function forget(c) { deleted.unshift(c.id); deleted = deleted.slice(0, 80); PT.set('agent.deleted', deleted); }
+  // ---- the cloud copy (compressed, in your 450 KB cloud storage)
+  var upT = 0, cloudInfo = '';
+  function upload() {
+    if (!S.cloud) return; clearTimeout(upT);
+    upT = setTimeout(function () { later(function () { return call('chats_save', { chats: chats }); }).then(function (r) {
+      cloudInfo = r.ok ? 'In your cloud: ' + r.chats + ' chats, ' + Math.ceil(r.bytes / 1024) + ' KB' : (r.signed_out ? '' : 'Cloud copy failed: ' + (r.error || ''));
+    }); }, 6000);
+  }
+  function download() {
+    if (!S.cloud) return;
+    later(function () { return call('chats_load', {}); }).then(function (r) {
+      if (!r.ok || !r.chats) return;
+      var byId = {}; chats.forEach(function (c) { byId[c.id] = c; });
+      var added = 0;
+      r.chats.forEach(function (c) {
+        if (!c || !c.id || deleted.indexOf(c.id) >= 0) return;
+        var mine = byId[c.id];
+        if (!mine) { chats.push(c); added++; }
+        else if ((c.upd || 0) > (mine.upd || 0) && mine !== cur) { chats[chats.indexOf(mine)] = c; added++; }
+      });
+      chats.sort(function (a, b) { return (b.upd || b.at || 0) - (a.upd || a.at || 0); });
+      if (added) { chats = chats.slice(0, MAX_CHATS); if (!cur) cur = chats[0]; PT.set('agent.chats', chats); draw(); PT.toast('Synced ' + added + ' chat' + (added > 1 ? 's' : '') + ' from your cloud'); }
+      cloudInfo = 'In your cloud: ' + r.chats.length + ' chats, ' + Math.ceil((r.bytes || 0) / 1024) + ' KB';
+    });
+  }
   var CONTINUE = '(auto) The daily AI limits have reset. Carry on with the task from where you stopped.';
   function nextReset() { var d = new Date(); d.setUTCHours(24, 0, 0, 0); return d.toISOString(); }
   function left(ms) { ms = Math.max(0, ms); var h = Math.floor(ms / 3600000), m = Math.ceil(ms % 3600000 / 60000); if (m === 60) { h++; m = 0; } return (h ? h + 'h ' : '') + m + 'm'; }
@@ -73,6 +120,11 @@ html,body{height:100%;overflow:hidden}body{display:flex;flex-direction:column}
     scroll();
   }
   function item(it, i) {
+    if (it.role === 'summary') {
+      var sm = PT.el('<div class="sum"><div class="h">📦 Earlier conversation compacted' + (it.was ? ' (' + it.was + ' messages)' : '') + ' - tap to read</div><div class="b"></div></div>');
+      sm.querySelector('.b').textContent = it.content; sm.querySelector('.h').onclick = function () { sm.classList.toggle('open'); };
+      return sm;
+    }
     if (it.role === 'user') { var u = PT.el('<div class="msg user' + (it.auto ? ' auto' : '') + '"></div>'); u.textContent = it.auto ? '↻ ' + it.content.replace(/^\(auto\) /, '') : it.content; return u; }
     if (it.role === 'assistant') {
       var a = PT.el('<div class="msg ai">' + md(it.content) + '<div class="meta"><span>' + time(it.at) + (it.tokens ? ' · ' + it.tokens + ' tokens' : '') + '</span><button>Copy</button>' + (i === cur.items.length - 1 ? '<button>Retry</button>' : '') + '</div></div>');
@@ -108,7 +160,29 @@ html,body{height:100%;overflow:hidden}body{display:flex;flex-direction:column}
     return c;
   }
   // ---- the loop
-  function history() { return cur.items.filter(function (x) { return x.role === 'user' || x.role === 'assistant' || (x.role === 'tool' && x.ok != null); }).map(function (x) { return x.role === 'tool' ? { role: 'tool', name: x.name, args: x.args || {}, content: (x.ok === false ? 'ERROR: ' : '') + (x.content || '') } : { role: x.role, content: x.content }; }); }
+  function history() { return cur.items.filter(function (x) { return x.role === 'user' || x.role === 'assistant' || x.role === 'summary' || (x.role === 'tool' && x.ok != null); }).map(function (x) { return x.role === 'tool' ? { role: 'tool', name: x.name, args: x.args || {}, content: (x.ok === false ? 'ERROR: ' : '') + (x.content || '') } : x.role === 'summary' ? { role: 'user', content: '(Summary of our earlier conversation - you wrote it, continue from it)\n' + x.content } : { role: x.role, content: x.content }; }); }
+  // ---- compacting: the model rewrites the old part of the chat as a dense summary
+  function compactNow(manual, then) {
+    if (!cur || busy && manual) return then && then();
+    var keep = 4, n = cur.items.length;
+    if (n <= keep + 2) { if (manual) PT.toast('Nothing to compact yet'); return then && then(); }
+    var cut = n - keep;
+    while (cut > 0 && cur.items[cut].role === 'tool') cut--;     // never split a step from its result
+    var old = cur.items.slice(0, cut), was = old.filter(function (x) { return x.role !== 'note'; }).length;
+    var msgs = old.filter(function (x) { return x.role !== 'note'; }).map(function (x) { return x.role === 'tool' ? { role: 'tool', name: x.name, args: x.args, content: x.content } : { role: x.role, content: x.content }; });
+    thinking(true, 'Compacting the chat…');
+    later(function () { return call('compact', { messages: msgs, words: S.compactWords || 350 }); }).then(function (r) {
+      thinking(false);
+      if (r.usage) meter(r.usage);
+      if (!r.ok || !r.summary) { if (manual) PT.toast('Could not compact: ' + (r.error || 'no answer')); return then && then(); }
+      var before = JSON.stringify(old).length;
+      cur.items = [{ role: 'summary', content: r.summary, at: Date.now(), was: was, tokens: r.tokens }].concat(cur.items.slice(cut));
+      keepChats(); draw();
+      PT.toast('Compacted: ' + Math.round(before / 1024) + ' KB → ' + Math.max(1, Math.round(r.summary.length / 1024)) + ' KB');
+      if (then) then();
+    });
+  }
+  $('cmp').onclick = function () { compactNow(true); };
   function send(text, opt) {
     opt = opt || {}; text = String(text || '').trim(); if (!text) return;
     if (busy) { queue.push({ text: text, chat: cur && cur.id }); draw(); PT.toast('Queued - it runs when this is done'); return; }
@@ -118,6 +192,7 @@ html,body{height:100%;overflow:hidden}body{display:flex;flex-direction:column}
     if (!cur.title || cur.title === 'New chat') cur.title = (opt.title || text).slice(0, 40);
     keepChats(); draw(); setBusy(true); stopped = false;
     run = { tokens: 0, rounds: 0, retries: 0, started: Date.now(), chat: cur };
+    if (S.autoCompact && JSON.stringify(history()).length > S.compactAt) { setBusy(false); busy = true; return compactNow(false, function () { setBusy(true); loop(0); }); }
     loop(0);
   }
   function settingsFor(step) {
@@ -185,7 +260,9 @@ html,body{height:100%;overflow:hidden}body{display:flex;flex-direction:column}
     if (S.taskCap && run && run.tokens > S.taskCap * 0.8 && !run.warned) { run.warned = 1; PT.toast('This task has used ' + Math.round(run.tokens / S.taskCap * 100) + '% of its budget'); }
   }
   function retry() { if (busy) return; var last = cur.items.map(function (x) { return x.role; }).lastIndexOf('user'); if (last < 0) return; var text = cur.items[last].content; cur.items = cur.items.slice(0, last); send(text); }
-  function newChat() { cur = { id: Date.now().toString(36), title: 'New chat', at: Date.now(), items: [] }; chats.unshift(cur); keepChats(); draw(); }
+  function newChat() {
+    if (chats.length >= MAX_CHATS) { var old = chats[chats.length - 1]; PT.toast('Up to ' + MAX_CHATS + ' chats - removed the oldest: ' + (old.title || '').slice(0, 30)); }
+    cur = { id: Date.now().toString(36), title: 'New chat', at: Date.now(), items: [] }; chats.unshift(cur); keepChats(); draw(); }
   // ---- usage meter
   function meter(u) {
     usage = u;
@@ -206,17 +283,21 @@ html,body{height:100%;overflow:hidden}body{display:flex;flex-direction:column}
       '<label><input type="checkbox" id="sar"' + (S.autoRetry ? ' checked' : '') + '> Try again by itself when the AI does not answer</label>' +
       '<label><input type="checkbox" id="sw"' + (S.warn ? ' checked' : '') + '> Warn me when the AI budget gets low</label>' +
       '<label><input type="checkbox" id="snd"' + (S.sound ? ' checked' : '') + '> Sound when a long task finishes</label>' +
+      '<label><input type="checkbox" id="sac"' + (S.autoCompact ? ' checked' : '') + '> Compact a chat by itself when it gets long (✂ does it now)</label>' +
+      '<label>Compact when the chat is bigger than (characters)</label><input id="sca" type="number" min="10000" step="10000" value="' + S.compactAt + '">' +
+      '<label><input type="checkbox" id="scl"' + (S.cloud ? ' checked' : '') + '> Keep a compressed copy of my chats in my PyCmd cloud (up to ' + MAX_CHATS + ' chats, about 95 KB)</label><p class="mut" id="cinfo"></p>' +
       '<label>Text size</label><input id="sf" type="range" min="12" max="20" value="' + S.font + '">' +
       '<label><input type="checkbox" id="se"' + (S.enter ? ' checked' : '') + '> Enter sends (Shift+Enter: new line)</label>' +
       '<label><input type="checkbox" id="sk"' + (S.compact ? ' checked' : '') + '> Compact: keep tool details closed</label>' +
       '<label><input type="checkbox" id="so"' + (S.autoOpenErrors ? ' checked' : '') + '> Open tools that failed</label>' +
       '<label>Always allowed tools</label><div id="sa" class="mut"></div><div class="row" style="margin-top:12px"><button class="p" id="sv">Save</button><button id="tl">All tools</button><button id="ex">Export this chat</button><button class="bad" id="cl">Delete all chats</button></div>' +
-      '<p class="mut">Each account gets 85,000 tokens and 50 requests a day; one request can use up to 40,000. The agent is told how much is left and finishes up when it runs low. Old tool results are shortened by themselves to save tokens. The model is IBM Granite 4.0 Micro on Cloudflare. What it reads from your device goes to the model only while you chat.</p>', function () {
+      '<p class="mut">Up to ' + MAX_CHATS + ' chats are kept (the oldest goes first); long tool output is shortened when it is stored. Each account gets 85,000 tokens and 50 requests a day; one request can use up to 40,000. The agent is told how much is left and finishes up when it runs low. Old tool results are shortened by themselves to save tokens. The model is IBM Granite 4.0 Micro on Cloudflare. What it reads from your device goes to the model only while you chat.</p>', function () {
+      $('cinfo').textContent = cloudInfo || 'Chats: ' + chats.length + ' of ' + MAX_CHATS;
       var al = Object.keys(S.allow); $('sa').innerHTML = al.length ? al.map(function (n) { return '<button data-n="' + PT.esc(n) + '">' + PT.esc(n) + ' ✕</button>'; }).join(' ') : 'none';
       $('sa').querySelectorAll('button').forEach(function (b) { b.onclick = function () { delete S.allow[b.dataset.n]; saveSet(); b.remove(); }; });
-      $('sv').onclick = function () { S.custom = $('sc').value; S.steps = Math.max(1, Math.min(100, +$('ss').value || 25)); S.rounds = Math.max(0, Math.min(10, +$('sr').value || 0)); S.taskCap = Math.max(0, +$('sb').value || 0); S.autoResume = $('sau').checked; S.autoRetry = $('sar').checked; S.warn = $('sw').checked; S.sound = $('snd').checked; S.font = +$('sf').value; S.enter = $('se').checked; S.compact = $('sk').checked; S.autoOpenErrors = $('so').checked; saveSet(); document.body.style.fontSize = S.font + 'px'; $('side').classList.remove('on'); draw(); PT.toast('Saved'); };
+      $('sv').onclick = function () { S.custom = $('sc').value; S.steps = Math.max(1, Math.min(100, +$('ss').value || 25)); S.rounds = Math.max(0, Math.min(10, +$('sr').value || 0)); S.taskCap = Math.max(0, +$('sb').value || 0); S.autoResume = $('sau').checked; S.autoRetry = $('sar').checked; S.warn = $('sw').checked; S.sound = $('snd').checked; S.autoCompact = $('sac').checked; S.compactAt = Math.max(10000, +$('sca').value || 60000); var wasCloud = S.cloud; S.cloud = $('scl').checked; if (S.cloud && !wasCloud) download(); S.font = +$('sf').value; S.enter = $('se').checked; S.compact = $('sk').checked; S.autoOpenErrors = $('so').checked; saveSet(); document.body.style.fontSize = S.font + 'px'; $('side').classList.remove('on'); draw(); PT.toast('Saved'); };
       $('tl').onclick = tools; $('ex').onclick = exportChat;
-      $('cl').onclick = function () { if ($('cl').dataset.sure) { chats = []; cur = null; keepChats(); newChat(); $('side').classList.remove('on'); } else { $('cl').dataset.sure = 1; $('cl').textContent = 'Sure?'; } };
+      $('cl').onclick = function () { if ($('cl').dataset.sure) { chats.forEach(forget); chats = []; cur = null; keepChats(); newChat(); $('side').classList.remove('on'); } else { $('cl').dataset.sure = 1; $('cl').textContent = 'Sure?'; } };
     });
   };
   function tools() {
@@ -229,13 +310,13 @@ html,body{height:100%;overflow:hidden}body{display:flex;flex-direction:column}
   }
   function exportChat() { if (!cur) return; PT.save('agent-chat-' + cur.id + '.md', cur.items.map(function (x) { return x.role === 'tool' ? '> 🔧 ' + x.name + ' ' + JSON.stringify(x.args || {}) + (x.ok === false ? ' (failed)' : '') : (x.role === 'user' ? '**You:** ' : '**Agent:** ') + x.content; }).join('\n\n')); }
   $('hist').onclick = function () {
-    panel('<h2>Chats</h2><input id="hf" placeholder="Search chats" style="width:100%"><div class="hist" id="hl"></div>', function () {
+    panel('<h2>Chats <span class="mut">' + chats.length + ' / ' + MAX_CHATS + '</span></h2><p class="mut">' + PT.esc(cloudInfo || (S.cloud ? 'A compressed copy goes to your PyCmd cloud.' : 'Cloud copy is off (Settings).')) + '</p><input id="hf" placeholder="Search chats" style="width:100%"><div class="hist" id="hl"></div>', function () {
       function list() {
         var q = $('hf').value.toLowerCase(); $('hl').innerHTML = '';
         chats.filter(function (c) { return !q || JSON.stringify(c.items).toLowerCase().indexOf(q) >= 0; }).forEach(function (c) {
-          var d = PT.el('<div><span class="grow"></span><span class="mut"></span><button>✕</button></div>'); d.querySelector('.grow').textContent = c.title; d.querySelector('.mut').textContent = new Date(c.at).toLocaleDateString();
+          var d = PT.el('<div><span class="grow"></span><span class="mut"></span><button>✕</button></div>'); d.querySelector('.grow').textContent = c.title; d.querySelector('.mut').textContent = new Date(c.upd || c.at || Date.now()).toLocaleDateString();
           d.onclick = function () { cur = c; draw(); $('side').classList.remove('on'); };
-          d.querySelector('button').onclick = function (e) { e.stopPropagation(); chats = chats.filter(function (x) { return x !== c; }); if (cur === c) cur = null; keepChats(); list(); };
+          d.querySelector('button').onclick = function (e) { e.stopPropagation(); forget(c); chats = chats.filter(function (x) { return x !== c; }); if (cur === c) cur = null; keepChats(); list(); };
           $('hl').appendChild(d);
         });
       }
@@ -301,7 +382,7 @@ html,body{height:100%;overflow:hidden}body{display:flex;flex-direction:column}
   }
   setInterval(tick, 20000);
   // ---- input
-  var QUICK = ['What can you do?', 'List my files', 'Find free lofi music and download one', 'Play some music', 'Make a Python script that prints the date and run it', 'Add a note: buy milk', 'Show my Creator games', 'Switch to the halloween theme', 'What is on my screen?', 'Run "pip list" in the console'];
+  var QUICK = ['Search the web for today\'s tech news', 'What can you do?', 'List my files', 'Find free lofi music and download one', 'Play some music', 'Make a Python script that prints the date and run it', 'Add a note: buy milk', 'Show my Creator games', 'Switch to the halloween theme', 'What is on my screen?', 'Run "pip list" in the console'];
   QUICK.forEach(function (q) { var b = document.createElement('button'); b.textContent = q; b.onclick = function () { send(q); }; $('chips').appendChild(b); });
   $('send').onclick = function () { var v = $('q').value; $('q').value = ''; grow(); send(v); };
   $('stop').onclick = function () { stopped = true; queue = []; var w = cur && cur.items.filter(function (x) { return x.waiting; })[0]; if (w) w.answer(false); };
@@ -310,6 +391,7 @@ html,body{height:100%;overflow:hidden}body{display:flex;flex-direction:column}
   $('q').oninput = grow;
   $('mode').value = S.mode; $('mode').onchange = function () { S.mode = $('mode').value; saveSet(); PT.toast({ ask: 'It asks before changing anything', auto: 'It acts without asking', read: 'It only reads' }[S.mode]); };
   $('newc').onclick = function () { if (!busy) newChat(); };
-  cur = chats[0] || null; draw(); refresh(); setTimeout(tick, 1500);
+  chats = chats.slice(0, MAX_CHATS); chats.forEach(slim);
+  cur = chats[0] || null; draw(); refresh(); setTimeout(tick, 1500); setTimeout(download, 800);
 }());
 </script></body></html>
