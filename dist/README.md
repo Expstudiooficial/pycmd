@@ -1,17 +1,23 @@
 # Prebuilt APK
 
-`PyCmd-5.0.1.apk` — ready to install, nothing else needed.
+`PyCmd-5.0.2.apk` — ready to install, nothing else needed.
 
 | | |
 |---|---|
 | Package | `com.expstudio.pycmd.debug` |
-| Version | 5.0.1 |
+| Version | 5.0.2 |
 | Size | 27 MB |
 | Signed with | the key in [`keystore/`](../keystore/), committed so updates can install over it |
 | Works on | Android 7.0 (API 24) and newer, **arm64-v8a and x86_64** — every phone since about 2016, and emulators |
 | SHA-256 | see [SHA256SUMS.txt](SHA256SUMS.txt) |
 
 The universal APK, as in 2.7.0: one file for a phone and for an emulator.
+
+## What is new in 5.0.2
+
+- **Local AI starts reliably (Windows):** the RAM limit was a hard memory wall, so the first start of a model (which loads one big file of it to prepare it) failed with "paging file is too small" (os error 1455). It is now a cap on what stays in RAM; Windows pages out the rest.
+- **One folder per model:** AirLLM put every model's prepared layers in the same folder, so a second model could pick up the first one's layers. Each model now has its own; the old shared folder is cleared once.
+- **Plain errors + Try again:** memory, disk, sign-in-only and unsupported models are explained in words; the full details stay in the Log tab. 4-bit/8-bit compression is skipped instead of crashing when its library is missing.
 
 ## What is new in 5.0.1
 

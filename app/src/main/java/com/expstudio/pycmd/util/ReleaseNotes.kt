@@ -41,6 +41,12 @@ object ReleaseNotes {
 
     val ALL: List<ReleaseNote> = listOf(
         ReleaseNote(
+            versionCode = 51,
+            versionName = "5.0.2",
+            headline = "Local AI: clearer errors and a Try again button.",
+            fixed = listOf("When a local model fails to start, Local AI says why in plain words and offers Try again."),
+        ),
+        ReleaseNote(
             versionCode = 50,
             versionName = "5.0.1",
             headline = "Fixes for Local AI, Optimize and saving.",

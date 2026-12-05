@@ -57,7 +57,9 @@ PT.boot(function () {
       $('title').textContent = ready ? 'Running: ' + (s.model || '') : s.running ? 'Starting: ' + (s.model || '') : 'Local AI';
       $('run').hidden = !!s.running; $('stopb').hidden = !s.running;
       $('setup').hidden = ANDROID || s.installed || s.installing; $('uninst').hidden = ANDROID || !s.installed;
-      var busy = s.installing || (s.running && !srv.loaded);
+      var failed = srv.step === 'failed', busy = s.installing || (s.running && !srv.loaded && !failed);
+      if (failed) { $('run').hidden = false; $('run').textContent = 'Try again'; $('stopb').hidden = true; }
+      else $('run').textContent = 'Run';
       $('prog').hidden = !busy && !s.downloading; $('cancel').hidden = !s.downloading && !s.installing;
       $('step').textContent = s.downloading ? 'Downloading ' + s.downloading + ': ' + s.step : s.installing ? s.step : srv.step || s.step || '';
       $('pct').textContent = s.progress ? Math.round(s.progress * 100) + '%' : ''; $('pbar').style.width = (s.progress ? s.progress * 100 : (busy ? 35 : 0)) + '%';
@@ -142,7 +144,7 @@ PT.boot(function () {
   // ---- settings
   function form(s) {
     var m = (cat && cat.machine) || {}, max = Math.max(2, Math.floor((m.ram_total_gb || 8) - 0.5));
-    var f = '<label class="f">RAM the local AI may use: <b id="rv">' + (s.ram_gb || '') + '</b> GB of ' + gb(m.ram_total_gb) + (ANDROID ? ' (used to pick models)' : ' (Windows enforces it)') + '</label><input type="range" id="s_ram" min="1" max="' + max + '" step="0.5" value="' + (s.ram_gb || Math.round(max / 2)) + '" style="width:100%">';
+    var f = '<label class="f">RAM the local AI may use: <b id="rv">' + (s.ram_gb || '') + '</b> GB of ' + gb(m.ram_total_gb) + (ANDROID ? ' (used to pick models)' : ' (kept in RAM; Windows pages out the rest)') + '</label><input type="range" id="s_ram" min="1" max="' + max + '" step="0.5" value="' + (s.ram_gb || Math.round(max / 2)) + '" style="width:100%">';
     if (!ANDROID) {
       f += '<label class="f">Compression (smaller and faster to stream; 4-bit needs an NVIDIA GPU)</label><select id="s_compression"><option value="auto">Automatic</option><option value="none">None (best quality)</option><option value="8bit">8-bit</option><option value="4bit">4-bit (smallest)</option></select>';
       f += '<label class="f">Device</label><select id="s_device"><option value="auto">Automatic (GPU if there is one)</option><option value="cpu">CPU only</option><option value="cuda">NVIDIA GPU</option></select>';
@@ -171,7 +173,7 @@ PT.boot(function () {
     op('settings', { values: { gpu_build: $('build').value } }).then(function () { return op('install'); }).then(function (r) { if (!r.ok) PT.toast(r.error); status(); });
   };
   $('uninst').onclick = function () { if ($('uninst').dataset.sure) op('uninstall').then(status); else { $('uninst').dataset.sure = 1; $('uninst').textContent = 'Sure? (models stay)'; } };
-  $('run').onclick = function () { var s = (cat && cat.settings) || st.settings || {}; if (!s.model && !s.file) return PT.toast('Pick a model in the Library first'); slow('start', ANDROID ? { name: s.file } : { id: s.model }).then(after); };
+  $('run').onclick = function () { var s = (cat && cat.settings) || st.settings || {}; if ($('run').textContent === 'Try again') op('stop'); if (!s.model && !s.file) return PT.toast('Pick a model in the Library first'); slow('start', ANDROID ? { name: s.file } : { id: s.model }).then(after); };
   $('stopb').onclick = function () { op('stop').then(status); };
   $('cancel').onclick = function () { op('cancel').then(status); };
   $('go').onclick = function () { var q = $('q').value.trim(); if (!q) return; $('list').innerHTML = '<p class="mut">Searching…</p>'; slow('search', { query: q }).then(function (r) { r.ok ? draw(r.models) : ($('list').innerHTML = '<p class="mut">' + esc(r.error) + '</p>'); }); };
