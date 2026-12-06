@@ -173,7 +173,7 @@ def derive_key(username: str, password: str) -> str:
 
 # ------------------------------------------------------------------- HTTP
 
-def _call(method: str, path: str, body=None, token: str = "", allow=()):
+def _call(method: str, path: str, body=None, token: str = "", allow=(), timeout: float = None):
     url = SERVER + "/" + path.lstrip("/")
     if not url.startswith("https://") and not url.startswith("http://127.0.0.1"):
         raise CloudError("The PyCmd server has to be https.")
@@ -185,7 +185,7 @@ def _call(method: str, path: str, body=None, token: str = "", allow=()):
         headers["Authorization"] = f"Bearer {token}"
     request = urllib.request.Request(url, data=data, method=method, headers=headers)
     try:
-        with urllib.request.urlopen(request, timeout=TIMEOUT) as response:
+        with urllib.request.urlopen(request, timeout=(timeout or TIMEOUT)) as response:
             return response.status, json.loads(response.read().decode("utf-8") or "{}")
     except urllib.error.HTTPError as error:
         try:

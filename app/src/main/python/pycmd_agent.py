@@ -475,7 +475,7 @@ def compact(messages: list, platform: str = "Android", words: int = 350, provide
             {"role": "user", "content": convo or "(empty)"}]
     try:
         code, reply = cloud._call("POST", "ai/chat", {"messages": sent, "max_tokens": 2000},
-                                  token=cloud._signed_token(), allow=(429, 400, 502, 503))
+                                  token=cloud._signed_token(), allow=(429, 400, 502, 503), timeout=3600)
     except Exception as error:  # noqa: BLE001
         return {"ok": False, "error": str(error)}
     if code != 200:
@@ -888,7 +888,7 @@ def chat(messages: list, settings: dict, platform: str = "Android") -> dict:
     for attempt in range(3):
         try:
             code, reply = cloud._call("POST", "ai/chat", {"messages": sent, "tools": tools},
-                                      token=cloud._signed_token(), allow=(429, 400, 502, 503))
+                                      token=cloud._signed_token(), allow=(429, 400, 502, 503), timeout=3600)
         except Exception as error:  # noqa: BLE001 - offline, signed out
             return {"ok": False, "error": str(error), "retry": True}
         if code != 200:
