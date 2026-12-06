@@ -57,15 +57,43 @@
         sc.scripts.push(W('timer', { secs: '0.5' }, [B('change_var', { name: 'score', v: '1' })]), W('start', {}, [B('set_var', { name: 'score', v: '0' })]));
       });
     } },
-    clicker: { icon: '🍪', name: 'Clicker', about: 'Tap the big thing, watch the number grow.', make: function () {
-      var g = game('Clicker', '2d', [scene('Main', { bg: '#2b1d3a' })], { globals: { score: 0 }, width: 540, height: 960 });
+    clicker: { icon: '🍪', name: 'Clicker', about: 'Tap to bake, spend cookies on upgrades, watch it bake itself.', make: function () {
+      // A real idle game: a tap counter bound to live text, two upgrades the player
+      // buys with their cookies, and auto-income once they own an auto-baker. It shows
+      // off variable-bound text ({score}) and the "when clicked, add to a variable" idea.
+      var g = game('Clicker', '2d', [scene('Bakery', { bg: '#2b1d3a' })],
+        { globals: { score: 0, perClick: 1, cps: 0, costTap: 15, costAuto: 50 }, width: 540, height: 960 });
       return build(g, function () {
         var sc = g.scenes[0];
-        var cookie = obj('ellipse', { name: 'Cookie', x: 270, y: 480, w: 260, h: 260, color: '#d9a066', stroke: 8, strokeColor: '#8b5a2b' });
-        cookie.scripts.push(W('click', {}, [B('change_var', { name: 'score', v: '1' }), B('sfx', { kind: 'click' }), B('burst', { n: '8', c: '#ffd166' }), B('set_scale', { v: '92' }), B('wait', { secs: '0.06' }), B('set_scale', { v: '100' })]));
+        sc.objects.push(obj('text', { name: 'Count', x: 270, y: 120, w: 500, h: 96, text: '{commas(score)} 🍪', font: 58, bold: true }));
+        sc.objects.push(obj('text', { name: 'Rate', x: 270, y: 200, w: 500, h: 40, text: '+{perClick} per tap  ·  {cps}/sec', font: 24, color: '#c9b8dd' }));
+        // The cookie: +perClick when tapped, and once a second it adds the auto-income.
+        var cookie = obj('ellipse', { name: 'Cookie', x: 270, y: 410, w: 280, h: 280, color: '#d9a066', stroke: 12, strokeColor: '#8b5a2b', glow: 14 });
+        // The counter runs on its own click script with no wait, so even very fast
+        // tapping never drops a cookie. The squish is a second click script - if a
+        // tap lands while the last squish is still playing it is simply skipped, the
+        // count is not.
+        cookie.scripts.push(W('click', {}, [B('change_var', { name: 'score', v: 'perClick' }), B('sfx', { kind: 'click' }), B('burst', { n: '12', c: '#ffd166' })]));
+        cookie.scripts.push(W('click', {}, [B('set_scale', { v: '90' }), B('wait', { secs: '0.05' }), B('set_scale', { v: '100' })]));
+        cookie.scripts.push(W('timer', { secs: '1' }, [B('if_', { cond: 'cps > 0' }, [B('change_var', { name: 'score', v: 'cps' })])]));
         sc.objects.push(cookie);
-        sc.objects.push(obj('text', { name: 'Count', x: 270, y: 180, w: 480, h: 90, text: '{score} cookies', font: 54, bold: true }));
-        sc.objects.push(obj('text', { name: 'Hint', x: 270, y: 800, w: 480, h: 40, text: 'tap the cookie!', font: 24, color: '#bbaacc' }));
+        // Upgrade 1 - a stronger tap. The cost is live text and rises each time you buy.
+        var buyTap = obj('button', { name: 'BuyTap', x: 270, y: 650, w: 460, h: 96, color: '#4c3a66', textColor: '#ffffff', font: 24, radius: 18,
+          text: '👆 Stronger tap   {commas(costTap)} 🍪' });
+        buyTap.scripts.push(W('click', {}, [B('if_', { cond: 'score >= costTap' },
+          [B('change_var', { name: 'score', v: '0 - costTap' }), B('change_var', { name: 'perClick', v: '1' }),
+           B('set_var', { name: 'costTap', v: 'ceil(costTap * 1.6)' }), B('sfx', { kind: 'power' }),
+           B('set_scale', { v: '96' }), B('wait', { secs: '0.05' }), B('set_scale', { v: '100' })])]));
+        sc.objects.push(buyTap);
+        // Upgrade 2 - an auto-baker that bakes for you (+1 per second each).
+        var buyAuto = obj('button', { name: 'BuyAuto', x: 270, y: 770, w: 460, h: 96, color: '#3a4a66', textColor: '#ffffff', font: 24, radius: 18,
+          text: '🤖 Auto-baker   {commas(costAuto)} 🍪' });
+        buyAuto.scripts.push(W('click', {}, [B('if_', { cond: 'score >= costAuto' },
+          [B('change_var', { name: 'score', v: '0 - costAuto' }), B('change_var', { name: 'cps', v: '1' }),
+           B('set_var', { name: 'costAuto', v: 'ceil(costAuto * 1.7)' }), B('sfx', { kind: 'power' }),
+           B('set_scale', { v: '96' }), B('wait', { secs: '0.05' }), B('set_scale', { v: '100' })])]));
+        sc.objects.push(buyAuto);
+        sc.objects.push(obj('text', { name: 'Hint', x: 270, y: 892, w: 500, h: 36, text: 'tap the cookie · tap a bar to buy (if you can afford it)', font: 19, color: '#8a7aa0' }));
       });
     } },
     maze: { icon: '🧭', name: 'Top-down maze', about: 'Walk to the flag; two scenes.', make: function () {
