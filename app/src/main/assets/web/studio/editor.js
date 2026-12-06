@@ -565,10 +565,18 @@
       frame.contentWindow.postMessage({ studio: 'play', game: g, scene: scene }, '*'); frame.focus();
     }
     function line(text, kind) { log.appendChild(el('div', { class: kind || '', text: text })); log.scrollTop = 1e9; if (ST.consoleLine) ST.consoleLine(text, kind); }
+    function fallback() {
+      // Play in the page: this WebView would not run the game inside the frame.
+      if (over || inline || !ST.playing) return;
+      ready = true;
+      line('(playing in the page - this WebView keeps frames apart' + (hasJS ? '; JavaScript blocks are skipped here)' : ')'), 'info');
+      runInline();
+    }
     function onMsg(e) {
       if (e.source !== frame.contentWindow) return;
       var d = e.data || {};
-      if (d.studio === 'ready') { ready = true; send(); }
+      if (d.studio === 'ready') { if (inline) return; ready = true; send(); }
+      else if (d.studio === 'fallback') fallback();
       else if (d.studio === 'log') line(d.text, d.kind);
     }
     function runInline() {
@@ -609,7 +617,7 @@
     document.body.appendChild(win); ST.playing = true;
     if (ST.consoleClear) ST.consoleClear();
     var hasJS = JSON.stringify(g.scenes).indexOf('"op":"js') >= 0;   // JavaScript blocks only run in the sandboxed frame
-    setTimeout(function () { if (!over && !ready && ST.playing && !inline) { line('(playing in the page - this WebView keeps frames apart' + (hasJS ? '; JavaScript blocks are skipped here)' : ')'), 'info'); runInline(); } }, PC.host() === 'android' && !hasJS ? 0 : 2500);
+    setTimeout(function () { if (!ready && !inline) fallback(); }, PC.host() === 'android' && !hasJS ? 0 : 2500);
   };
 
   // ================================================================ top bar
