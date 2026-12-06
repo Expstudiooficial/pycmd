@@ -50,7 +50,13 @@
   });
   addEventListener('resize', fit);
   window.onerror = function (m, src, line) { say('log', { text: m + ' (line ' + line + ')', kind: 'error' }); };
-  say('ready');
+  // Only trust this frame if the runtime actually loaded in it. Some WebViews
+  // (an opaque-origin sandboxed file:// frame on Windows/WebView2) silently drop
+  // external <script src>, which would otherwise surface later as
+  // "PyStudio is not defined". When that happens, ask the editor to play the
+  // game in the page instead, where runtime.js and three.js did load.
+  if (typeof PyStudio === 'undefined' || !PyStudio.Game) { say('fallback'); }
+  else { say('ready'); }
 }());
 </script>
 </body>
