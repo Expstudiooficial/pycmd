@@ -47,6 +47,7 @@ object ReleaseNotes {
             added = listOf(
                 "The AI agent builds inside PyCmd: Creator games with real objects, events and blocks, Office documents (docs, sheets, slides, flowcharts, outlines, plans), Notes cards and arrows, and Paint designs. The same tools work from an AI on your PC through MCP.",
                 "Office slides and diagrams have smart guides: items snap to the slide and to each other, with equal spacing and matching sizes, X/Y/W/H fields, align buttons and keyboard nudging.",
+                "Office: Quill is a full word processor (styles, fonts, page setup, tables and pictures tools, versions, open and save Word .docx), Cells is a real spreadsheet (110+ functions like VLOOKUP and SUMIF, styles, undo, fill, conditional colours, filter, Excel .xlsx), and PDF Press makes real PDF files from pictures, camera scans and slides.",
                 "Slide shows go truly full screen, with transitions, a progress bar, swipe, blank screen (B/W) and jump-to-slide. ⛶ gives every Office tool the whole screen.",
                 "Creator: the Clicker template is a real idle game (upgrades, income every second), Space dodge has a title screen, lives, levels, bonus stars and a saved best score, and the Platformer can be won - a goal with a time bonus, enemies you stomp, and a saved best score.",
                 "Creator's full guide opens inside Studio (? › Full guide), with how to show a variable on screen and make a clicker.",
