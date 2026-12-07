@@ -708,11 +708,17 @@ async function Creator(screen) {
 }
 
 /* 7.3: four tool tabs, pages shared with the phone (web/tools). */
+/* A page inside a frame went full screen (an Office slide show, a Creator game): the window
+   follows it onto the whole monitor, and back. */
+if (!window.__fsFollow) {
+  window.__fsFollow = true;
+  document.addEventListener('fullscreenchange', () => { PyCmd.call('window.fullscreen', { on: !!document.fullscreenElement }).catch(() => {}); });
+}
 function toolScreen(page, title) {
   return function (screen) {
     screen.classList.add('panel-screen', 'flush');
     const holder = el('div', { class: 'panel-holder' });
-    const frame = el('iframe', { src: '/web/tools/' + page + '.html', title, style: 'width:100%;height:100%;border:0;background:var(--bg)' });
+    const frame = el('iframe', { src: '/web/tools/' + page + '.html', title, allow: 'fullscreen', style: 'width:100%;height:100%;border:0;background:var(--bg)' });
     const wire = () => {
       const view = frame.contentWindow; if (!view) return;
       const ok = (call) => page === 'agent' || ['store_get', 'store_put'].includes(call) ||

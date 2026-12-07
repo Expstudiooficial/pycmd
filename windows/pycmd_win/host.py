@@ -1365,6 +1365,24 @@ def _h_mcp_ui_result(host, payload):
 HANDLERS.update({"mcp": _h_mcp, "mcp.set": _h_mcp_set, "mcp.ui.result": _h_mcp_ui_result})
 
 
+def _h_window_fullscreen(host: Host, payload: dict) -> dict:
+    """A page went full screen (an Office slide show, a Creator game): the window follows it
+    so it fills the monitor, and comes back when the page leaves full screen.
+
+    pywebview only offers a toggle, so the state is kept here; asking twice is harmless."""
+    want = bool(payload.get("on"))
+    window = getattr(host, "window", None)
+    if window is None:
+        return {"ok": False, "error": "the window is not ready"}
+    if bool(getattr(host, "fullscreen", False)) != want:
+        window.toggle_fullscreen()
+        host.fullscreen = want
+    return {"ok": True, "on": want}
+
+
+HANDLERS["window.fullscreen"] = _h_window_fullscreen
+
+
 def call(host: Host, name: str, payload=None) -> dict:
     """The whole API. Never raises: the page gets an answer either way."""
     handler = HANDLERS.get(name)
