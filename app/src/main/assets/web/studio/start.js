@@ -41,20 +41,61 @@
         sc.camera = { follow: sc.objects.filter(function (o) { return o.name === 'Player'; })[0].id };
       });
     } },
-    dodge: { icon: '🚀', name: 'Space dodge', about: 'Steer the ship, dodge falling rocks, survive.', make: function () {
-      var g = game('Space dodge', '2d', [scene('Space', { bg: '#0b0f2a' })], { globals: { score: 0 } });
+    dodge: { icon: '🚀', name: 'Space dodge', about: 'Title screen, 3 lives, rising levels, bonus stars and a saved best score.', make: function () {
+      var title = scene('Title', { bg: '#0b0f2a' }), space = scene('Space', { bg: '#070a1f' }), over = scene('Game over', { bg: '#1a0b1f' });
+      var g = game('Space dodge', '2d', [title, space, over], { globals: { score: 0, best: 0, lives: 3, level: 1 } });
+      g.settings.startScene = title.id;
+      function stars(sc) { sc.objects.push(obj('particles', { name: 'Stars', x: 480, y: -10, w: 960, h: 10, rate: 30, life: 4, pspeed: 160, spread: 4, psize: 2, color: '#ffffff', color2: '#88aaff', rot: 180 })); }
       return build(g, function () {
-        var sc = g.scenes[0];
-        sc.objects.push(obj('particles', { name: 'Stars', x: 480, y: -10, w: 960, h: 10, rate: 30, life: 4, pspeed: 160, spread: 4, psize: 2, color: '#ffffff', color2: '#88aaff', rot: 180 }));
-        var ship = obj('polygon', { name: 'Ship', x: 480, y: 470, w: 56, h: 64, sides: 3, color: '#5fd38d', glow: 18, tags: 'player', stayIn: true });
+        // ---- the title screen: the best score is kept on the device between plays
+        ST.sceneId = title.id; stars(title);
+        title.objects.push(obj('text', { name: 'Title', x: 480, y: 150, w: 800, h: 90, text: 'SPACE DODGE', font: 76, bold: true, color: '#5fd38d', stroke: 6, strokeColor: '#00000088' }));
+        title.objects.push(obj('text', { name: 'How', x: 480, y: 235, w: 800, h: 40, text: '← → to steer · dodge the rocks · grab the stars', font: 24, color: '#aab4d8' }));
+        title.objects.push(obj('text', { name: 'Best', x: 480, y: 300, w: 400, h: 40, text: 'Best: {best}', font: 28, bold: true, color: '#ffd166' }));
+        var spin = obj('polygon', { name: 'Logo', x: 480, y: 395, w: 70, h: 80, sides: 3, color: '#5fd38d', glow: 22 }); withScripts(spin, ['bob']); title.objects.push(spin);
+        var play = obj('button', { name: 'Play', x: 480, y: 480, w: 240, h: 64, text: '▶ Play', font: 26, color: '#5fd38d', textColor: '#04140a' });
+        play.scripts.push(W('click', {}, [B('sfx', { kind: 'power' }), B('go_scene', { scene: space.id })])); title.objects.push(play);
+        title.scripts.push(W('start', {}, [B('load_value', { name: 'best', d: '0' })]), W('key', { key: 'Space', phase: 'pressed' }, [B('go_scene', { scene: space.id })]));
+        // ---- the game
+        ST.sceneId = space.id; stars(space);
+        var hud = { id: ST.uid('l'), name: 'HUD', hud: true }; space.layers.push(hud); var main = space.layers[0].id;
+        var ship = obj('polygon', { name: 'Ship', x: 480, y: 470, w: 56, h: 64, sides: 3, color: '#5fd38d', glow: 18, tags: 'player', stayIn: true, layer: main });
         ship.scripts.push(W('key', { key: 'ArrowLeft', phase: 'held' }, [B('changex', { v: '-7' })]), W('key', { key: 'ArrowRight', phase: 'held' }, [B('changex', { v: '7' })]),
-          W('touch', { phase: 'starts', target: '#rock' }, [B('sfx', { kind: 'explode' }), B('burst', { n: '60', c: '#ff8c1a' }), B('hide'), B('shake', { power: '14', secs: '0.4' }), B('wait', { secs: '0.6' }), B('end_game', { t: 'Boom! Score: {score}' })]));
-        sc.objects.push(ship);
-        var rock = obj('ellipse', { name: 'Rock', x: 480, y: -60, w: 46, h: 46, color: '#a0785a', tags: 'rock', stroke: 3, strokeColor: '#5a3e2b' });
-        withScripts(rock, ['spawner']); rock.scripts.push(W('tick', {}, [B('turn', { deg: '3' })]));
-        sc.objects.push(rock);
-        sc.objects.push(obj('text', { name: 'Score', x: 480, y: 34, w: 300, h: 40, text: 'Score: {score}', font: 26, bold: true }));
-        sc.scripts.push(W('timer', { secs: '0.5' }, [B('change_var', { name: 'score', v: '1' })]), W('start', {}, [B('set_var', { name: 'score', v: '0' })]));
+          W('key', { key: 'a', phase: 'held' }, [B('changex', { v: '-7' })]), W('key', { key: 'd', phase: 'held' }, [B('changex', { v: '7' })]),
+          // hit: lose a life and blink - while it blinks this script is still running, so more rocks cannot hurt
+          W('touch', { phase: 'starts', target: '#rock' }, [B('change_var', { name: 'lives', v: '-1' }), B('sfx', { kind: 'hit' }), B('shake', { power: '10', secs: '0.3' }), B('flash', { c: '#ff3355', secs: '0.15' }),
+            B('if_', { cond: 'lives <= 0' }, [B('sfx', { kind: 'explode' }), B('burst', { n: '70', c: '#ff8c1a' }), B('hide'), B('set_var', { name: 'best', v: 'max(best, score)' }), B('save_best', { name: 'best' }), B('wait', { secs: '0.8' }), B('go_scene', { scene: over.id })]),
+            B('blink', { secs: '1.2' })]));
+        space.objects.push(ship);
+        var rock = obj('ellipse', { name: 'Rock', x: 480, y: -60, w: 46, h: 46, color: '#a0785a', tags: 'rock', stroke: 3, strokeColor: '#5a3e2b', visible: false, layer: main });
+        rock.scripts.push(W('clone', {}, [B('show'), B('set_scale', { v: 'random(70, 140)' }), B('set_vel', { vx: 'random(-40, 40)', vy: 'random(150, 300) + level * 35' })]),
+          W('tick', {}, [B('turn', { deg: '3' }), B('if_', { cond: 'isClone() and y > height + 60' }, [B('destroy')])]),
+          W('touch', { phase: 'starts', target: '#player' }, [B('if_', { cond: 'isClone()' }, [B('burst', { n: '16', c: '#a0785a' }), B('destroy')])]));
+        space.objects.push(rock);
+        var star = obj('star', { name: 'Bonus', x: 480, y: -60, w: 36, h: 36, color: '#ffd166', glow: 16, tags: 'bonus', visible: false, layer: main });
+        star.scripts.push(W('clone', {}, [B('show'), B('set_vel', { vx: '0', vy: '170' })]), W('tick', {}, [B('turn', { deg: '4' }), B('if_', { cond: 'isClone() and y > height + 60' }, [B('destroy')])]),
+          W('touch', { phase: 'starts', target: '#player' }, [B('if_', { cond: 'isClone()' }, [B('change_var', { name: 'score', v: '10' }), B('sfx', { kind: 'coin' }), B('burst', { n: '20', c: '#ffd166' }), B('destroy')])]));
+        space.objects.push(star);
+        space.objects.push(obj('text', { name: 'Score', x: 130, y: 30, w: 240, h: 40, text: 'Score: {score}', font: 26, bold: true, align: 'left', stroke: 4, strokeColor: '#00000088', layer: hud.id }));
+        space.objects.push(obj('text', { name: 'Lives', x: 860, y: 30, w: 180, h: 40, text: '♥ {lives}', font: 28, bold: true, color: '#ff5577', align: 'right', layer: hud.id }));
+        space.objects.push(obj('text', { name: 'Level', x: 480, y: 30, w: 200, h: 36, text: 'Level {level}', font: 20, color: '#aab4d8', layer: hud.id }));
+        space.scripts.push(W('start', {}, [B('set_var', { name: 'score', v: '0' }), B('set_var', { name: 'lives', v: '3' }), B('set_var', { name: 'level', v: '1' }), B('show_title', { t: 'GO!' })]),
+          W('timer', { secs: '1' }, [B('spawn', { obj: 'Rock', x: 'random(40, width - 40)', y: '-40' }), B('if_', { cond: 'level >= 3' }, [B('spawn', { obj: 'Rock', x: 'random(40, width - 40)', y: '-90' })]),
+            B('if_', { cond: 'level >= 6' }, [B('spawn', { obj: 'Rock', x: 'random(40, width - 40)', y: '-140' })])]),
+          W('timer', { secs: '3' }, [B('spawn', { obj: 'Bonus', x: 'random(60, width - 60)', y: '-40' })]),
+          W('timer', { secs: '0.5' }, [B('if_', { cond: 'lives > 0' }, [B('change_var', { name: 'score', v: 'level' })])]),
+          W('timer', { secs: '10' }, [B('change_var', { name: 'level', v: '1' }), B('sfx', { kind: 'power' }), B('show_message', { t: 'Level {level} - faster!', secs: '1.5', where: 'top' })]));
+        // ---- game over
+        ST.sceneId = over.id; stars(over);
+        over.objects.push(obj('text', { name: 'Over', x: 480, y: 150, w: 800, h: 90, text: 'GAME OVER', font: 72, bold: true, color: '#ff5577' }));
+        over.objects.push(obj('text', { name: 'Final', x: 480, y: 250, w: 600, h: 50, text: 'Score: {score}', font: 36, bold: true }));
+        over.objects.push(obj('text', { name: 'BestOver', x: 480, y: 305, w: 600, h: 40, text: 'Best: {best}  ·  reached level {level}', font: 24, color: '#ffd166' }));
+        var again = obj('button', { name: 'Again', x: 380, y: 420, w: 200, h: 60, text: '↻ Play again', font: 22, color: '#5fd38d', textColor: '#04140a' });
+        again.scripts.push(W('click', {}, [B('go_scene', { scene: space.id })])); over.objects.push(again);
+        var menu = obj('button', { name: 'Menu', x: 590, y: 420, w: 160, h: 60, text: 'Menu', font: 22 });
+        menu.scripts.push(W('click', {}, [B('go_scene', { scene: title.id })])); over.objects.push(menu);
+        over.scripts.push(W('start', {}, [B('if_', { cond: 'score >= best and score > 0' }, [B('show_message', { t: 'New best! 🎉', secs: '2.5', where: 'top' }), B('sfx', { kind: 'power' })])]),
+          W('key', { key: 'Space', phase: 'pressed' }, [B('go_scene', { scene: space.id })]));
       });
     } },
     clicker: { icon: '🍪', name: 'Clicker', about: 'Tap to bake, spend cookies on upgrades, watch it bake itself.', make: function () {

@@ -59,6 +59,7 @@ node tools/test_js.js
 node tools/test_editor.js
 node tools/test_bridge.js
 node tools/test_creator_ui.js
+node tools/test_studio_templates.js
 node tools/test_windows_ui.js
 
 echo
