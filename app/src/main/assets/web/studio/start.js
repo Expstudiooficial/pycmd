@@ -24,21 +24,61 @@
 
   ST.TEMPLATES = {
     empty2d: { icon: '⬜', name: 'Empty 2D', about: 'A blank screen.', make: function () { return game('My game', '2d', [scene('Level 1')]); } },
-    platformer: { icon: '🏃', name: 'Platformer', about: 'Run, jump, collect coins, dodge the enemy.', make: function () {
-      var g = game('Platformer', '2d', [scene('Level 1', { bg: '#7ec8f2' })], { globals: { score: 0, lives: 3 } });
+    platformer: { icon: '🏃', name: 'Platformer', about: 'Run, jump, stomp enemies, grab coins and reach the flag - with a timer and a saved best score.', make: function () {
+      var lvl = scene('Level 1', { bg: '#7ec8f2' }), done = scene('Level complete', { bg: '#14361f' }), over = scene('Game over', { bg: '#3a1420' });
+      var g = game('Platformer', '2d', [lvl, done, over], { globals: { score: 0, lives: 3, bonus: 0, best: 0 } });
       return build(g, function () {
-        var sc = g.scenes[0], hud = { id: ST.uid('l'), name: 'HUD', hud: true }; sc.layers.push(hud);
+        var sc = lvl, hud = { id: ST.uid('l'), name: 'HUD', hud: true }; sc.layers.push(hud);
         var main = sc.layers[0].id;
         sc.objects.push(obj('rect', { name: 'Ground', x: 900, y: 520, w: 1800, h: 60, color: '#4a8f3c', body: 'solid', layer: main }));
         [[300, 400, 180], [560, 320, 160], [820, 240, 160], [1120, 360, 200], [1420, 280, 160]].forEach(function (p, i) {
           sc.objects.push(obj('rect', { name: 'Platform' + (i + 1), x: p[0], y: p[1], w: p[2], h: 24, color: '#8b5a2b', radius: 6, body: 'solid', folder: 'Platforms', layer: main }));
           sc.objects.push(withScripts(obj('star', { name: 'Coin' + (i + 1), x: p[0], y: p[1] - 50, w: 34, h: 34, color: '#ffd166', folder: 'Coins', layer: main }), ['coin']));
         });
-        sc.objects.push(withScripts(obj('rect', { name: 'Player', x: 120, y: 420, w: 40, h: 56, color: '#ff5577', radius: 10, speed: 280, jump: 660, layer: main }), ['platformer']));
-        sc.objects.push(withScripts(obj('ellipse', { name: 'Enemy', x: 1000, y: 470, w: 46, h: 46, color: '#9966ff', layer: main }), ['enemy']));
+        var player = withScripts(obj('rect', { name: 'Player', x: 120, y: 420, w: 40, h: 56, color: '#ff5577', radius: 10, speed: 280, jump: 660, layer: main }), ['platformer']);
+        // hurt: lose a life and blink - while it blinks this script is still running, so it cannot be hurt again
+        player.scripts.push(W('message', { msg: 'hurt' }, [B('change_var', { name: 'lives', v: '-1' }), B('sfx', { kind: 'hit' }), B('shake', { power: '8', secs: '0.25' }), B('flash', { c: '#ff3355', secs: '0.12' }),
+            B('if_', { cond: 'lives <= 0' }, [B('wait', { secs: '0.4' }), B('go_scene', { scene: over.id })]), B('blink', { secs: '1.2' })]),
+          W('message', { msg: 'bounce' }, [B('jump', { v: '480' })]));
+        sc.objects.push(player);
+        // enemies: jump on one to squash it (+5), walk into one and it hurts
+        [[1000, 470], [1500, 470]].forEach(function (p, i) {
+          var en = obj('ellipse', { name: 'Enemy' + (i + 1), x: p[0], y: p[1], w: 46, h: 46, color: '#9966ff', tags: 'enemy', folder: 'Enemies', layer: main });
+          en.scripts.push(W('start', {}, [B('forever', {}, [B('glide', { x: 'x + 120', y: 'y', secs: '1.5', ease: 'inout' }), B('glide', { x: 'x - 120', y: 'y', secs: '1.5', ease: 'inout' })])]),
+            W('touch', { phase: 'starts', target: '#player' }, [B('if_', { cond: 'yOf("Player") < y - 18' },
+              [B('change_var', { name: 'score', v: '5' }), B('sfx', { kind: 'coin' }), B('burst', { n: '24', c: '#9966ff' }), B('broadcast', { msg: 'bounce' }), B('destroy')]),
+              B('if_', { cond: 'yOf("Player") >= y - 18' }, [B('broadcast', { msg: 'hurt' })])]));
+          sc.objects.push(en);
+        });
+        // the goal: a time bonus for being quick
+        var flag = obj('star', { name: 'Flag', x: 1720, y: 440, w: 64, h: 64, color: '#5fd38d', glow: 22, tags: 'goal', layer: main });
+        flag.scripts.push(W('touch', { phase: 'starts', target: '#player' }, [B('stop_stopwatch', { name: 'run' }), B('set_var', { name: 'bonus', v: 'max(0, round(60 - stopwatch("run"))) * 10' }),
+          B('change_var', { name: 'score', v: 'bonus' }), B('sfx', { kind: 'power' }), B('burst', { n: '60', c: '#5fd38d' }), B('wait', { secs: '0.5' }), B('go_scene', { scene: done.id })]));
+        withScripts(flag, ['spin']); sc.objects.push(flag);
+        sc.objects.push(obj('rect', { name: 'Pole', x: 1720, y: 470, w: 8, h: 60, color: '#e6ede7', layer: main }));
         sc.objects.push(obj('text', { name: 'Score', x: 120, y: 34, w: 220, h: 40, text: 'Score: {score}', font: 26, align: 'left', bold: true, stroke: 4, strokeColor: '#00000088', layer: hud.id }));
+        sc.objects.push(obj('text', { name: 'Time', x: 480, y: 34, w: 220, h: 40, text: '⏱ {round(stopwatch("run"), 1)}', font: 24, bold: true, stroke: 4, strokeColor: '#00000088', layer: hud.id }));
         sc.objects.push(obj('text', { name: 'Lives', x: 860, y: 34, w: 160, h: 40, text: '♥ {lives}', font: 26, align: 'right', color: '#ff5577', bold: true, layer: hud.id }));
-        sc.camera = { follow: sc.objects.filter(function (o) { return o.name === 'Player'; })[0].id };
+        sc.objects.push(obj('text', { name: 'Goal', x: 480, y: 80, w: 600, h: 30, text: 'Reach the green star →', font: 18, color: '#0b3d2e', layer: hud.id }));
+        sc.camera = { follow: player.id };
+        sc.scripts.push(W('start', {}, [B('set_var', { name: 'score', v: '0' }), B('set_var', { name: 'lives', v: '3' }), B('set_var', { name: 'bonus', v: '0' }),
+          B('load_value', { name: 'best', d: '0' }), B('reset_stopwatch', { name: 'run' }), B('start_stopwatch', { name: 'run' })]));
+        // level complete and game over
+        ST.sceneId = done.id;
+        done.objects.push(obj('text', { name: 'Won', x: 480, y: 130, w: 800, h: 80, text: 'LEVEL COMPLETE! 🎉', font: 60, bold: true, color: '#5fd38d' }));
+        done.objects.push(obj('text', { name: 'Final', x: 480, y: 220, w: 600, h: 50, text: 'Score: {score}', font: 36, bold: true }));
+        done.objects.push(obj('text', { name: 'Bonus', x: 480, y: 270, w: 600, h: 36, text: 'Time bonus: +{bonus}', font: 24, color: '#ffd166' }));
+        done.objects.push(obj('text', { name: 'BestDone', x: 480, y: 310, w: 600, h: 36, text: 'Best: {best}', font: 24, color: '#aab4d8' }));
+        var again = obj('button', { name: 'Again', x: 480, y: 410, w: 220, h: 60, text: '↻ Play again', font: 22, color: '#5fd38d', textColor: '#04140a' });
+        again.scripts.push(W('click', {}, [B('go_scene', { scene: lvl.id })])); done.objects.push(again);
+        done.scripts.push(W('start', {}, [B('if_', { cond: 'score > best' }, [B('show_message', { t: 'New best! 🎉', secs: '2.5', where: 'top' })]),
+          B('set_var', { name: 'best', v: 'max(best, score)' }), B('save_best', { name: 'best' })]), W('key', { key: 'Space', phase: 'pressed' }, [B('go_scene', { scene: lvl.id })]));
+        ST.sceneId = over.id;
+        over.objects.push(obj('text', { name: 'Over', x: 480, y: 160, w: 800, h: 80, text: 'GAME OVER', font: 64, bold: true, color: '#ff5577' }));
+        over.objects.push(obj('text', { name: 'FinalOver', x: 480, y: 250, w: 600, h: 50, text: 'Score: {score}', font: 34, bold: true }));
+        var retry = obj('button', { name: 'Retry', x: 480, y: 380, w: 220, h: 60, text: '↻ Try again', font: 22, color: '#ff5577', textColor: '#ffffff' });
+        retry.scripts.push(W('click', {}, [B('go_scene', { scene: lvl.id })])); over.objects.push(retry);
+        over.scripts.push(W('key', { key: 'Space', phase: 'pressed' }, [B('go_scene', { scene: lvl.id })]));
       });
     } },
     dodge: { icon: '🚀', name: 'Space dodge', about: 'Title screen, 3 lives, rising levels, bonus stars and a saved best score.', make: function () {

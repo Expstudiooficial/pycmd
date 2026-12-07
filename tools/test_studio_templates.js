@@ -85,6 +85,31 @@ const check = (name, ok, info) => { if (ok) { passed++; console.log('  PASS  ' +
     check('dodge: losing the last life ends on Game over with the final score', dodge.end === 'Game over' && dodge.final === 'Score: 77', dodge);
     check('dodge: the best score is kept on the device', dodge.best === 77 && dodge.saved === '77', dodge);
     check('dodge: Play again starts fresh', JSON.stringify(dodge.again) === '["Space",3,0]', dodge.again);
+    const plat = await page.evaluate(async () => {
+      const S = window.PyStudio, wait = (ms) => new Promise((r) => setTimeout(r, ms)), g = ST.TEMPLATES.platformer.make(), out = {};
+      try { localStorage.removeItem('studio.Platformer.best'); } catch (e) {}
+      const c = document.createElement('canvas'); c.width = 960; c.height = 540; document.body.appendChild(c);
+      const G = new S.Game(c, g, {}); G.start(); await wait(300);
+      const by = (n) => G.objs.filter((o) => o.name === n)[0], player = by('Player');
+      out.start = G.sc.name; out.time = G.liveText(by('Time'));
+      const e1 = by('Enemy1'); player.x = e1.x; player.y = e1.y - 120; await wait(120);   /* falling onto it, as in play */
+      G.fire(e1, 'touch'); await wait(80);
+      out.stomp = { score: G.globals.score, gone: !e1.alive, bounced: player.vy < 0 };
+      const e2 = by('Enemy2'); player.x = e2.x; player.y = e2.y; G.fire(e2, 'touch'); await wait(80); out.hurt = G.globals.lives;
+      G.fire(e2, 'touch'); await wait(80); out.blinking = G.globals.lives;
+      await wait(1400); G.fire(by('Flag'), 'touch'); await wait(900);
+      out.end = G.sc.name; out.bonus = G.globals.bonus; out.score = G.globals.score; out.best = G.globals.best;
+      try { out.saved = localStorage.getItem('studio.Platformer.best'); } catch (e) {}
+      G.fire(by('Again'), 'click'); await wait(250); out.again = [G.sc.name, G.globals.lives, G.globals.score];
+      G.globals.lives = 1; G.broadcast('hurt'); await wait(700); out.over = G.sc.name;
+      G.stop(); return out;
+    });
+    check('platformer: starts on Level 1 with a running timer', plat.start === 'Level 1' && /^⏱ \d/.test(plat.time), plat);
+    check('platformer: jumping on an enemy squashes it (+5) and bounces', plat.stomp.score === 5 && plat.stomp.gone && plat.stomp.bounced, plat.stomp);
+    check('platformer: walking into an enemy costs one life; blinking protects', plat.hurt === 2 && plat.blinking === 2, plat);
+    check('platformer: the flag completes the level with a time bonus', plat.end === 'Level complete' && plat.bonus > 0 && plat.score === 5 + plat.bonus, plat);
+    check('platformer: the best score is kept on the device', plat.best === plat.score && plat.saved === String(plat.score), plat);
+    check('platformer: Play again starts fresh; losing every life ends the game', JSON.stringify(plat.again) === '["Level 1",3,0]' && plat.over === 'Game over', plat);
     check('no page errors', !errors.length, errors);
   } finally {
     await browser.close(); srv.kill();
