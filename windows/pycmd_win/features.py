@@ -347,13 +347,15 @@ def _h_look_set(host, payload):
 
 
 WHATS_NEW = {
-    "version": "8.3",
-    "title": "PyCmd for Windows 8.3",
+    "version": "8.4",
+    "title": "PyCmd for Windows 8.4",
     "items": [
-        ["Local AI now uses Ollama", "Ollama runs open models fast on your PC and is the default - PyCmd installs it for you, with a model library and search. AirLLM stays as the backup for the very biggest models. The old RAM limit that blocked loading is gone."],
-        ["Office", "A suite of 15 tools: writer, spreadsheet, slides, a video editor, PDF export, planner, diagrams, forms, contacts, Markdown, records, a workbench, a snippet vault and a CV builder. Saved on your device."],
-        ["Design studio", "Paint is now a full design maker (layers, shapes, text, templates, filters, SVG export) with a Simple skeleton-drawing mode and keyframe animation (GIF export)."],
-        ["Optimize is careful now", "It never suggests PyCmd, Documents, photos or files inside a project - only clearly-named copies and throwaway downloads."],
+        ["The AI builds inside PyCmd", "Ask the AI agent for a game, a document, slides, a sheet, a flowchart, a plan, notes or a design and it makes it in Creator, Office, Notes or Paint - real objects, events and blocks, ready to open and edit. An AI on another program can do the same through MCP."],
+        ["Smart guides in Office", "Slides and diagrams snap to the page and to each other, show equal spacing and matching sizes, and have X/Y/W/H fields, align buttons and arrow-key nudging."],
+        ["Office grows up", "Quill is a full word processor (styles, page setup, versions, Word .docx in and out), Cells a real spreadsheet (110+ functions, styles, undo, fill, conditional colours, filter, Excel .xlsx) and PDF Press makes real PDF files from pictures and slides."],
+        ["Full-screen slide shows", "Presenting fills the whole monitor, with transitions, a progress bar, swipe, blank screen (B/W) and jump-to-slide. ⛶ gives any Office tool the full window."],
+        ["Better Creator games", "Fixed \"PyStudio is not defined\" and 3D games failing to start. The Clicker is a real idle game, Space dodge has a title screen, lives, levels and a saved best score, the Platformer can be won (a goal, a timer, enemies you stomp), and the full guide opens inside Studio."],
+        ["No more AI time-outs", "The cloud AI keeps working on a big task instead of giving up after 20 seconds."],
     ],
 }
 
