@@ -1,17 +1,24 @@
 # Prebuilt APK
 
-`PyCmd-5.1.0.apk` — ready to install, nothing else needed.
+`PyCmd-5.2.0.apk` — ready to install, nothing else needed.
 
 | | |
 |---|---|
 | Package | `com.expstudio.pycmd.debug` |
-| Version | 5.1.0 |
+| Version | 5.2.0 |
 | Size | 27 MB |
 | Signed with | the key in [`keystore/`](../keystore/), committed so updates can install over it |
 | Works on | Android 7.0 (API 24) and newer, **arm64-v8a and x86_64** — every phone since about 2016, and emulators |
 | SHA-256 | see [SHA256SUMS.txt](SHA256SUMS.txt) |
 
 The universal APK, as in 2.7.0: one file for a phone and for an emulator.
+
+## What is new in 5.2.0
+
+- **The AI builds inside PyCmd:** ask for a game, a document, slides, a sheet, a flowchart, a plan, notes or a design and the agent makes it in Creator, Office, Notes or Paint - real objects, events and blocks, ready to open. The same tools work for an AI on your PC through MCP.
+- **Office:** Quill is a full word processor (ribbon, styles, fonts, page setup, table and picture tools, versions, Word .docx in and out); Cells is a real spreadsheet (110+ functions such as VLOOKUP and SUMIF, cell styles, undo, copy/fill with moving references, conditional colours, filter, Excel .xlsx in and out); PDF Press makes real PDF files from pictures, camera scans and slides; slides and diagrams have smart alignment guides; slide shows go truly full screen.
+- **Creator:** fixed "PyStudio is not defined" and 3D games not starting; the Clicker, Space dodge and Platformer templates are complete games; the full guide opens inside Studio.
+- **The cloud AI** no longer gives up after 20 seconds on a big task.
 
 ## What is new in 5.1.0
 
