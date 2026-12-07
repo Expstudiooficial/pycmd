@@ -37,6 +37,28 @@ Objects are named `"Player"`; `"#enemy"` means anything tagged enemy.
 **⚡ Quick** adds ready-made behaviours: a platformer player, a coin, an enemy, shooting,
 bullets, falling things, following, spinning, bobbing, a countdown, a start button and more.
 
+### Show a variable on screen (and make a clicker)
+A **Text** or **Button** whose text has a variable in `{braces}` always shows its current value -
+no block needed to update it.
+1. Select nothing, then in Properties › **Game variables** add `taps`, starting at `0`.
+2. **＋ Add › Text**, and set its text to `Taps: {taps}`. Anything in braces is an expression:
+   `{taps * 2}`, `{commas(score)}` (1,234,567), `{round(time, 1)}`.
+3. **＋ Add › Button** (or any shape), open **Events** and add
+   **when this is clicked or tapped** › Variables › **change `taps` by `1`**.
+4. Press **▶ Play** and tap: the text counts up.
+
+Keep the counting block free of **wait** blocks: while a script is still waiting, another tap on
+the same object does not start it again. Put a "squish" animation in a second script with the
+same event instead. The **Clicker** template does all of this and adds upgrades you buy with
+your score and income every second - open it from **File › New game…** to see how it is made.
+
+### Let the AI build it
+In the **AI agent** tab, ask for a game in words - "make a clicker where a cookie gives 1 point
+per tap and an upgrade costs 10" - and the agent builds it in Creator with real objects, events
+and blocks (`creator_game_new`, `creator_object_add`, `creator_script_add`). Open it here to
+play and change it; it is an ordinary game. The same tools work from an AI on your PC through
+the MCP tab.
+
 ### Behaviours (Properties › Behaviour)
 - **solid** - walls and floors others stop at
 - **falls and bounces** - gravity, with Bounce

@@ -108,6 +108,10 @@ try:
         t("catalogue matches runtime.js (else run: node tools/gen_studio_catalog.js)", json.loads(live.stdout) == sorted(pycmd_studio_catalog.CATALOG["ops"]))
 except FileNotFoundError:
     print("(node not found: catalogue freshness not checked)")
+# ---------- Creator Studio shows the same guide as the Guides tab
+_assets = os.path.join(ROOT, "app", "src", "main", "assets")
+t("studio/guide.md is docs/CREATOR.md (copy it after editing the guide)",
+  open(os.path.join(_assets, "docs", "CREATOR.md"), encoding="utf-8").read() == open(os.path.join(_assets, "web", "studio", "guide.md"), encoding="utf-8").read())
 shutil.rmtree(WS, ignore_errors=True)
 print(f"pycmd_control: {ok} passed, {bad} failed")
 sys.exit(1 if bad else 0)
