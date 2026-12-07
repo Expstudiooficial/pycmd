@@ -41,6 +41,23 @@ object ReleaseNotes {
 
     val ALL: List<ReleaseNote> = listOf(
         ReleaseNote(
+            versionCode = 53,
+            versionName = "5.2.0",
+            headline = "The AI builds inside your apps, smart guides and full-screen slide shows in Office, and better Creator games.",
+            added = listOf(
+                "The AI agent builds inside PyCmd: Creator games with real objects, events and blocks, Office documents (docs, sheets, slides, flowcharts, outlines, plans), Notes cards and arrows, and Paint designs. The same tools work from an AI on your PC through MCP.",
+                "Office slides and diagrams have smart guides: items snap to the slide and to each other, with equal spacing and matching sizes, X/Y/W/H fields, align buttons and keyboard nudging.",
+                "Slide shows go truly full screen, with transitions, a progress bar, swipe, blank screen (B/W) and jump-to-slide. ⛶ gives every Office tool the whole screen.",
+                "Creator: the Clicker template is a real idle game (upgrades, income every second), Space dodge has a title screen, lives, levels, bonus stars and a saved best score, and the Platformer can be won - a goal with a time bonus, enemies you stomp, and a saved best score.",
+                "Creator's full guide opens inside Studio (? › Full guide), with how to show a variable on screen and make a clicker.",
+            ),
+            fixed = listOf(
+                "Creator: running a game could fail with \"PyStudio is not defined\", and 3D games could fail to start, when the player frame could not load its scripts. It now plays in the page instead.",
+                "The cloud AI no longer gives up after 20 seconds on a big task.",
+                "Tapping fast in a clicker no longer loses taps.",
+            ),
+        ),
+        ReleaseNote(
             versionCode = 52,
             versionName = "5.1.0",
             headline = "An Office suite, a Design studio, and safer, smarter Local AI and Optimize.",
