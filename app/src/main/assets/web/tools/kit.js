@@ -50,6 +50,17 @@
         setTimeout(wait, 25);
       }());
     },
+    /* Reads some keys again from the app's copy - another part of the app (the AI agent) may have
+       changed them - and takes them into this page, except ones this page has unsaved changes to.
+       cb(data): {key: JSON text} for the keys that exist, or null outside the app. */
+    fresh: function (keys, cb) {
+      if (!(window.PyToolNative || window.PyTool)) return cb(null);
+      app('store_get', { keys: keys }, function (r) {
+        var d = r && r.ok ? r.data || {} : null;
+        if (d) Object.keys(d).forEach(function (k) { if (dirty[k]) return; mem[k] = d[k]; try { localStorage.setItem('pt.' + k, d[k]); } catch (e) {} });
+        cb(d);
+      });
+    },
     toast: function (m) { var e = document.querySelector('.toast'); if (!e) { e = document.createElement('div'); e.className = 'toast'; document.body.appendChild(e); } e.textContent = m; e.hidden = false; clearTimeout(t); t = setTimeout(function () { e.hidden = true; }, 2400); },
     /* Saves into the workspace (tools/<name>) in the app; downloads in a browser. data: text, or a data: URL */
     save: function (name, data) {

@@ -872,8 +872,24 @@ if (matchMedia('(max-width:760px)').matches) $('panel').classList.add('min');
 window.__studio = { doc: () => D, ui: () => ui, view: () => view };
 function firstOpen() { if (D.rig && D.rig.kf.length) poseAt(D.rig, D.rig.cur || 0); if (!inited) { inited = true; const u = PT.get('paint.ui', 'full'); if (u === 'simple') setUI('simple'); } }
 resizeScr();
+/* designs the AI agent made (pycmd_control): it opens the newest one; while this page is open it is
+   picked up as soon as the page is looked at again */
+let inboxT = 0;
+function checkInbox() {
+  if (Date.now() - inboxT < 1500) return; inboxT = Date.now();
+  PT.fresh(['paint.inbox'], d => {
+    let ids = []; try { ids = JSON.parse((d || {})['paint.inbox'] || '[]') || []; } catch (e) {} if (!ids.length) return;
+    PT.fresh(['paint.index', 'paint.cur'].concat(ids.map(i => 'paint.d.' + i)), () => {
+      PT.set('paint.inbox', null); const last = ids[ids.length - 1], rec = PT.get('paint.d.' + last, null); if (!rec) return;
+      saveNow(); if (loadDesign(last)) PT.toast('From the AI: ' + rec.name);
+    });
+  });
+}
+document.addEventListener('visibilitychange', () => { if (!document.hidden) checkInbox(); });
+addEventListener('focus', checkInbox);
 (function start() {
-  const idx = PT.get('paint.index', []), cur = PT.get('paint.cur', ''), legacy = PT.get('paint.img', '');
+  const idx = PT.get('paint.index', []), cur = PT.get('paint.cur', ''), legacy = PT.get('paint.img', ''), fromAi = PT.get('paint.inbox', null);
+  if (fromAi && fromAi.length) { PT.set('paint.inbox', null); const r = PT.get('paint.d.' + cur, null); if (r) setTimeout(() => PT.toast('From the AI: ' + r.name), 300); }
   const blank = () => { newDoc(800, 600); afterOpen(); firstOpen(); };
   if (cur && idx.some(q => q.id === cur)) { const rec = PT.get('paint.d.' + cur, null); if (rec) { loadRec(rec, (nd, na) => { D = nd; assets = na; afterOpen(); firstOpen(); }); return; } }
   if (legacy && !idx.length) { const im = new Image(); im.onload = () => { newDoc(im.width, im.height, { name: 'Restored drawing' }); D.layers[0].cv.getContext('2d').drawImage(im, 0, 0); D.layers[0].ink = true; afterOpen(); firstOpen(); PT.set('paint.img', null); }; im.onerror = blank; im.src = legacy; return; }

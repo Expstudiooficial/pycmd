@@ -124,7 +124,8 @@ def build(host) -> pycmd_mcp.Registry:
     registry.instructions = (
         "You are connected to PyCmd for Windows, a coding app. pycmd_* tools are the app's "
         "own calls (files, console, toolchains, servers, packages, Learn, plugins, Android "
-        "Lab, git...); ui_* tools drive its window like a person: ui_read to see the "
+        "Lab, git...); creator_*, office_*, notes_* and paint_new build games, documents, slides, sheets, "
+        "notes and designs inside the app; ui_* tools drive its window like a person: ui_read to see the "
         "screen, ui_click / ui_type / ui_scroll to act, ui_screenshot to look. Start with "
         "help if unsure. Arguments are plain JSON objects.")
     for name, fn in sorted(host_module.HANDLERS.items()):
@@ -139,6 +140,11 @@ def build(host) -> pycmd_mcp.Registry:
                      (lambda n: lambda **args: host_module.call(host, n, args))(name),
                      params=params, read_only=_read_only(name), group=group)
     _ui_tools(registry, host)
+    # Creator games, Office documents, Notes cards and Paint designs: make and change them (shared with Android)
+    import pycmd_control
+    from . import files
+
+    pycmd_control.register(registry, files.root)
     registry.add("help", "What every group of tools does, and how to start. Read-only.",
                  lambda: {"ok": True, "groups": GROUPS, "ui": [t for t in registry.tools
                                                               if t.startswith("ui_")],
