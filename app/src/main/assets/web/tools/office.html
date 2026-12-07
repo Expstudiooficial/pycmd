@@ -40,7 +40,7 @@ table.g td.n{text-align:right}table.g td.sel{outline:2px solid var(--k-acc);outl
 .pres .pctl{position:fixed;bottom:16px;left:50%;transform:translateX(-50%);display:flex;gap:6px;align-items:center;background:rgba(15,15,15,.78);padding:6px 8px;border-radius:12px;transition:opacity .3s;z-index:4}
 .pres .pctl button{min-height:36px;padding:4px 11px;background:transparent;color:#fff;border-color:#ffffff40}.pres .pn{color:#fff;font:600 13px system-ui,sans-serif;min-width:64px;text-align:center}
 .pres .pbar{position:fixed;left:0;right:0;bottom:0;height:4px;background:#ffffff1f;z-index:4;transition:opacity .3s}.pres .pbar i{display:block;height:100%;width:0;background:#38bdf8;transition:width .35s}
-.pres.idle{cursor:none}.pres.idle .pctl,.pres.idle .pbar{opacity:0;pointer-events:none}
+.pres.idle{cursor:none}.pres.idle .pctl,.pres.idle .pbar{opacity:0}   /* hidden controls stay tappable: a tap on them works and wakes them */
 .pres .pblank{position:fixed;inset:0;display:none;z-index:3}.pres .pblank.on{display:block}.pres .pblank.bk{background:#000}.pres .pblank.wh{background:#fff}
 .gd{position:absolute;left:0;top:0;width:960px;height:540px;pointer-events:none;z-index:50}.gd i{position:absolute;background:#ff2d95}.gd i.g{background:#f97316}.gd i.s{background:#a855f7}
 .gd b{position:absolute;transform:translate(-50%,-50%);background:#ff2d95;color:#fff;border-radius:.35em;padding:.05em .45em;white-space:nowrap;font-weight:600;font-family:system-ui,sans-serif;line-height:1.45}.gd b.g{background:#f97316}.gd b.s{background:#a855f7}.gd b.rd{background:#1e293b}
@@ -440,7 +440,7 @@ reg({id:'deck',name:'Deck',icon:'🎞',desc:'Presentations: smart guides, themes
     else if(k==='Home'){e.preventDefault();to(0)}else if(k==='End'){e.preventDefault();to(d.slides.length-1)}
     else if(k==='b'||k==='B'||k==='.'){setBlank('bk')}else if(k==='w'||k==='W'||k===','){setBlank('wh')}
     else if(k==='f'||k==='F'){toggleFs()}
-    else if(k==='Escape'){if(!fsEl())quit()}}
+    else if(k==='Escape'){e.preventDefault();quit()}}
    function rs(){show(0)}
    function quit(){removeEventListener('keydown',key,true);removeEventListener('resize',rs);document.removeEventListener('fullscreenchange',fc);clearTimeout(idleT);try{if(lock)lock.release()}catch(x){}if(fsEl())fsExit();ov.remove()}
    /* leaving full screen with Esc or the back gesture ends the show; F and ⛶ only leave full screen */
@@ -805,6 +805,19 @@ reg({id:'reel',name:'Reel',icon:'🎬',desc:'Video editor: trim, split, titles, 
   el.appendChild(mk('<p class="mut">Export makes a <b>.webm</b> video by playing the timeline through the canvas (real time, so a 30 s project takes 30 s; keep this page open). No MP4, 4K or hardware encoding. Imported videos and audio are not stored in the project - only their names, trims and titles are. After a restart, tap “Re-link file” on a missing clip. Pictures are shrunk and kept inside the project, so projects with many pictures get big - save those to the device, not the cloud.</p>'));
   if(!d.clips.length&&false)sel=null;else if(d.clips[0])sel=d.clips[0].id;ui();frame(0)}});
 /* ---------- start ---------- */
-home();
+/* ---------- what the AI agent made or changed (pycmd_control writes them and lists them in 'office.inbox') ---------- */
+function takeInbox(){var box=PT.get('office.inbox',null);if(!box||!box.length)return;var names=[],reopen=null;
+ box.forEach(function(it){if(!it||!it.id||!TOOLS[it.type])return;var m=meta(it.id);
+  if(!m){m={id:it.id,type:it.type,name:it.name,mod:it.mod,size:it.size};docs.unshift(m)}else{m.name=it.name||m.name;m.mod=it.mod||m.mod;m.size=it.size||m.size}
+  names.push(m.name);if(cur&&cur.m.id===it.id)reopen=it.id});
+ PT.set('office.inbox',null);save();
+ if(reopen){cur=null;openDoc(reopen)}   /* the open document was changed by the AI: show its version, do not save over it */
+ else if(!cur&&!curTool)home();
+ if(names.length)PT.toast(names.length===1?'From the AI: '+names[0]:'From the AI: '+names.length+' documents')}
+var inboxT=0;function checkInbox(){if(Date.now()-inboxT<1500)return;inboxT=Date.now();
+ PT.fresh(['office.inbox'],function(d){if(!d||!d['office.inbox'])return;var box=[];try{box=JSON.parse(d['office.inbox'])||[]}catch(e){}if(!box.length)return;
+  PT.fresh(box.map(function(it){return'office.d.'+it.id}),takeInbox)})}
+on(document,'visibilitychange',function(){if(!document.hidden)checkInbox()});on(window,'focus',checkInbox);
+home();takeInbox();
 });
 </script></body></html>

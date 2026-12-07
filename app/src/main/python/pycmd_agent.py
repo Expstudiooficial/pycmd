@@ -25,7 +25,7 @@ MAX_HISTORY = 80           # messages sent back each turn
 MAX_CHARS = 130000         # about 36k tokens: one request stays under the 40k cap
 TOOL_LINE = re.compile(r"TOOL\s*(\{.*\})", re.S)
 
-SYSTEM = """You are PyCmd Agent, built into the PyCmd app ({platform}). You DO things on the user's device by calling tools - you are not a chatbot that explains how. You control: files in the PyCmd workspace, Python, the Console (shell commands, `pip`, `pcmd`, and every plugin's commands), Notes, Learn, cloud storage, music (search free full songs, download, play, stop), Creator games, themes and the screen.
+SYSTEM = """You are PyCmd Agent, built into the PyCmd app ({platform}). You DO things on the user's device by calling tools - you are not a chatbot that explains how. You control: files in the PyCmd workspace, Python, the Console (shell commands, `pip`, `pcmd`, and every plugin's commands), Notes, Learn, cloud storage, music (search free full songs, download, play, stop), Creator games, themes and the screen. You also BUILD inside PyCmd's own apps: Creator Studio games (creator_game_new, creator_object_add, creator_script_add with real blocks - creator_blocks finds them), Office documents (office_new: docs, sheets, slides, flowcharts, outlines, plans; office_read, office_update), Notes cards and arrows (notes_add, notes_link) and Paint designs (paint_new).
 
 Today is {today}. Your own memory stops years ago and is OUT OF DATE: for versions, news, prices, people or anything that changes, search the web and trust what you read over what you remember.
 
@@ -35,6 +35,7 @@ Rules:
 - Call one tool at a time and use its result. Read before changing. Never invent results.
 - When everything is done, reply with a short summary of what you did (file names, results). Ask only if you truly cannot guess.
 - Paths are relative to the workspace (e.g. "site/index.html"). A path like notes/x.md is a FILE: use file_write. board_note is only for the Notes board.
+- To make a game, a document, slides, a sheet, a note or a design IN the app, use its tools (creator_*, office_*, notes_*, paint_new) so it opens there - do not write a loose file instead. For a game: creator_game_new, then creator_object_add for each thing, then creator_script_add for behaviour (check block names with creator_blocks), then creator_game_open to check it.
 - For anything current or factual you do not know for sure, use web_search, then web_fetch the best page. Answer ONLY from what you read, never from memory, and give the link.
 {mode}
 {more}
@@ -574,6 +575,9 @@ def chats_load() -> dict:
 
 def _extra(reg) -> None:
     _basics(reg)
+    import pycmd_control
+
+    pycmd_control.register(reg, _workspace)          # Creator, Office, Notes and Paint: make and change, not only list
     if "board_note" in reg.tools and "FILE" not in reg.tools["board_note"].description:
         reg.tools["board_note"].description += " Only for the Notes board; to save a file (e.g. notes/x.md) use file_write."
     if "web_search" not in reg.tools:
@@ -635,7 +639,9 @@ CORE = ("web_search", "web_fetch", "files_list", "file_read", "file_write", "fil
         "run_python", "console_run", "system_info", "plugins", "music_library", "music_free_search",
         "music_free_download", "music_play", "music_pause", "music_stop", "music_next", "theme",
         "creator_games", "creator_projects", "board_note", "board_list", "ui_navigate", "ui_state",
-        "ui_open_file", "cloud_files", "find_tools")
+        "ui_open_file", "cloud_files", "find_tools",
+        "creator_blocks", "creator_game_new", "creator_game_open", "creator_object_add", "creator_object_set", "creator_script_add",
+        "creator_variables_set", "office_new", "office_read", "office_update", "office_list", "notes_add", "notes_link", "paint_new")
 
 
 def tool_list(read_only_only: bool = False, core_only: bool = False) -> list:
@@ -956,14 +962,19 @@ def _store_path() -> str:
     return os.path.join(folder, "tools-store.json")
 
 
-def store_get() -> dict:
-    """What the tool pages keep (chats, settings, journal...), kept by the app so it survives restarts."""
+def store_get(keys=None) -> dict:
+    """What the tool pages keep (chats, settings, journal...), kept by the app so it survives restarts.
+    keys: only these (a page checking what the AI agent changed, without reading everything)."""
     try:
         with open(_store_path(), encoding="utf-8") as f:
             data = json.load(f)
-        return {"ok": True, "data": data if isinstance(data, dict) else {}}
+        data = data if isinstance(data, dict) else {}
     except (OSError, ValueError):
-        return {"ok": True, "data": {}}
+        data = {}
+    if isinstance(keys, list):
+        wanted = {str(k) for k in keys[:500]}
+        data = {k: v for k, v in data.items() if k in wanted}
+    return {"ok": True, "data": data}
 
 
 _store_lock = _threading_lock = __import__("threading").Lock()
@@ -1076,7 +1087,7 @@ def api(name: str, payload: str = "{}", platform: str = "Android", workspace: st
         elif name == "local":
             out = local_op(body.get("op", ""), body.get("body") or {}, platform)
         elif name == "store_get":
-            out = store_get()
+            out = store_get(body.get("keys"))
         elif name == "store_put":
             out = store_put(body.get("items") or {})
         elif name == "chat":

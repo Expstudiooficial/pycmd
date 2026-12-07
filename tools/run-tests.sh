@@ -42,6 +42,7 @@ echo "== The music library =="
 echo
 echo "== Creator: the blocks and what they compile to =="
 "$PYTHON" tools/test_creator.py
+"$PYTHON" tools/test_control.py
 
 echo
 echo "== Music Pro: what it asks the app for, and what it refuses =="

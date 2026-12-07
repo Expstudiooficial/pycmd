@@ -151,7 +151,7 @@ def build(version="") -> pycmd_mcp.Registry:
     r.instructions = (
         "You are connected to PyCmd on an Android phone. Files are in its workspace (paths "
         "are relative to it). run_python runs Python on the phone. learn_* is PyCmdTeach, "
-        "cloud_* the account's 450 KB of storage. ui_* drives the screen: ui_state to see "
+        "cloud_* the account's 450 KB of storage. creator_*, office_*, notes_* and paint_new build games, documents, slides, sheets, notes and designs inside the app. ui_* drives the screen: ui_state to see "
         "where it is, ui_navigate to change tab, ui_screenshot to look, console_run to type "
         "into the Console. Call help first if unsure.")
     path = "a path inside the workspace, e.g. 'site/index.html' ('' is the top)"
@@ -233,6 +233,10 @@ def build(version="") -> pycmd_mcp.Registry:
     r.add("console_run", "Types a line into the Console tab and runs it, as if typed there "
           "(Python, or a command like 'ls' or 'pip install x').",
           lambda line: _bridge("console", line=line), {"line": "the line"}, ["line"])
+    if version != "agent":            # the agent adds them with its own workspace (pycmd_agent._extra)
+        import pycmd_control
+
+        pycmd_control.register(r, lambda: _state["workspace"] or os.getcwd())
     r.add("help", "What the tools do and how to start.",
           lambda: {"ok": True, "tools": sorted(r.tools), "tips": r.instructions}, read_only=True)
     return r
