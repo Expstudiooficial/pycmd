@@ -211,7 +211,7 @@
         { icon: '⚙', text: 'Game and scene settings', run: function () { ST.select([]); } },
         { icon: '▸', text: 'Fold all sections', run: function () { fold(true); } },
         { icon: '▾', text: 'Open all sections', run: function () { fold(false); } },
-        { icon: '?', text: 'Shortcuts and tips', run: help }]);
+        { icon: '?', text: 'Shortcuts and tips', run: help }, { icon: '📖', text: 'Creator guide', run: guide }]);
     };
     $('gname').addEventListener('change', function () {
       var name = $('gname').value.trim() || ST.game.name || 'My game';
@@ -298,7 +298,34 @@
     ST.sheet('Creator Studio', el('div', {},
       el('p', { html: '<b>Make a game in three steps:</b> put things in the scene (＋ Add), give them behaviour in <b>Events</b> (⚡ Quick has ready-made ones), and press <b>▶ Play</b>. Animate anything in the <b>Animator</b>.' }),
       el('p', { class: 'note', text: 'Games save on this device (Files › creator) by default. The cloud keeps them on all your devices, but it holds only 450 KB, so save big games on the device. File › Export makes a web page anyone can play.' }),
-      t), [{ text: 'OK', cls: 'primary' }]);
+      t), [{ text: '📖 Full guide', run: function () { guide(); } }, { text: 'OK', cls: 'primary' }]);
+  }
+  /* The whole Creator guide (assets/docs/CREATOR.md, shipped as studio/guide.md), right here. */
+  function guide() {
+    var box = el('div', { class: 'guide', style: 'max-width:760px;line-height:1.5' }, el('p', { class: 'note', text: 'Loading the guide…' }));
+    ST.sheet('Creator guide', box, [{ text: 'Close', cls: 'primary' }]);
+    PC.asset('studio/guide.md').then(function (md) { box.innerHTML = markdown(md); }, function () {
+      box.innerHTML = ''; box.appendChild(el('p', { text: 'The guide could not be opened here. It is also in the Guides tab (Creator).' }));
+    });
+  }
+  function markdown(md) {
+    var esc = ST.esc, out = [], list = '', code = false;
+    var inline = function (t) {
+      return esc(t).replace(/`([^`]+)`/g, '<code>$1</code>').replace(/\*\*([^*]+)\*\*/g, '<b>$1</b>').replace(/(^|[^*])\*([^*\s][^*]*)\*/g, '$1<i>$2</i>');
+    };
+    var end = function () { if (list) { out.push('</' + list + '>'); list = ''; } };
+    String(md).split('\n').forEach(function (line) {
+      if (/^```/.test(line)) { end(); out.push(code ? '</code></pre>' : '<pre style="white-space:pre-wrap"><code>'); code = !code; return; }
+      if (code) { out.push(esc(line) + '\n'); return; }
+      var h = /^(#{1,4})\s+(.*)/.exec(line), ul = /^\s*[-*]\s+(.*)/.exec(line), ol = /^\s*\d+\.\s+(.*)/.exec(line);
+      if (h) { end(); var n = Math.min(4, h[1].length + 1); out.push('<h' + n + '>' + inline(h[2]) + '</h' + n + '>'); }
+      else if (ul || ol) { var want = ul ? 'ul' : 'ol'; if (list !== want) { end(); out.push('<' + want + '>'); list = want; } out.push('<li>' + inline((ul || ol)[1]) + '</li>'); }
+      else if (!line.trim()) end();
+      else if (list && /^\s{2,}\S/.test(line)) out[out.length - 1] = out[out.length - 1].replace(/<\/li>$/, ' ' + inline(line.trim()) + '</li>');
+      else { end(); out.push('<p>' + inline(line) + '</p>'); }
+    });
+    end(); if (code) out.push('</code></pre>');
+    return out.join('');
   }
 
   // ================================================================ start
