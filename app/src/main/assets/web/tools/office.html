@@ -68,6 +68,7 @@ table.t{border-collapse:collapse;width:100%}table.t th,table.t td{border-bottom:
 .paper .pb{border-top:2px dashed #bbb;margin:18px 0;height:0;overflow:hidden;break-after:page;page-break-after:always}.paper img.qsel{outline:3px solid #3b82f6}.paper hr{border:0;border-top:1px solid #bbb;margin:14px 0}.paper h4{font-size:16px;margin:.4em 0}
 .qsym{display:grid;grid-template-columns:repeat(auto-fill,minmax(40px,1fr));gap:4px}.qsym button{font-size:18px;padding:6px 0}.qst{margin-top:6px}.qctx{background:var(--k-hi);border-radius:8px;padding:4px 6px}
 table.g tr.fz td{position:sticky;top:29px;z-index:1;background:var(--k-sur);box-shadow:0 1px 0 var(--k-line)}table.g tr.fz td.rh{z-index:3}table.g th[data-col]{cursor:pointer}
+.pgrid{display:flex;flex-wrap:wrap;gap:8px;margin:8px 0}.pit{width:112px;text-align:center;border:1px solid var(--k-line);border-radius:8px;padding:4px}.pit img{width:100%;height:92px;object-fit:contain;background:#fff;border-radius:4px;transition:transform .2s}.pit button{padding:2px 6px;min-height:26px}
 #pa{display:none}
 @media print{.paper .pb{border:0;margin:0}html,body{background:#fff!important}#app,.toast,.bk{display:none!important}#pa{display:block!important;color:#111;background:#fff}#pa .paper{padding:0;min-height:0;border-radius:0}}
 </style></head>
@@ -817,12 +818,70 @@ reg({id:'deck',name:'Deck',icon:'🎞',desc:'Presentations: smart guides, themes
   var ro=function(){if(stage&&document.body.contains(wrap))fitStage(wrap,stage)};if(window.__dro)removeEventListener('resize',window.__dro);window.__dro=ro;addEventListener('resize',ro);setTimeout(function(){render();showProps();thumbs()},0)},
  unmount:function(){if(window.__dkey){removeEventListener('keydown',window.__dkey);window.__dkey=null}}});
 /* ================= PDF Press ================= */
-reg({id:'pdf',name:'PDF Press',icon:'📄',desc:'Turn any Office file into a PDF through the print dialog',ext:'',util:true,
- mount:function(el){var cand=docs.filter(function(d){return TOOLS[d.type].html});var h='<div class="card"><h2>PDF Press</h2><p class="mut">Pick a file, choose the page size, then press Print. In the print dialog choose <b>Save as PDF</b> as the printer. Nothing is uploaded.</p><div class="row"><select id="pf" class="grow">'+cand.map(function(d){return'<option value="'+d.id+'">'+E(TOOLS[d.type].name+' - '+d.name)+'</option>'}).join('')+'</select><select id="ps"><option>A4</option><option>Letter</option><option>A5</option><option>A4 landscape</option></select><button class="p" id="pp">🖨 Print / Save PDF</button><button id="ph">Export .html</button></div></div><div class="card"><h2>Preview</h2><div id="pv" class="paper" style="min-height:200px"></div></div>';
-  if(!cand.length)h='<div class="card"><p>No files yet. Create a Quill, Markdown, Cells, Deck, Outline or CV file first, then come back here.</p></div>';el.innerHTML=h;if(!cand.length)return;
-  function cur0(){var m=meta(q(el,'#pf').value);return{m:m,html:TOOLS[m.type].html(PT.get('office.d.'+m.id,{}),m)}}
-  function pv(){q(el,'#pv').innerHTML=cur0().html}q(el,'#pf').onchange=pv;pv();
-  q(el,'#pp').onclick=function(){var c=cur0();printHTML(pageStyle(q(el,'#ps').value)+c.html,c.m.name)};q(el,'#ph').onclick=function(){var c=cur0();dl(safe(c.m.name)+'.html','<!doctype html><meta charset="utf-8"><title>'+xe(c.m.name)+'</title><body style="max-width:800px;margin:30px auto;font:16px/1.5 system-ui">'+c.html)}}});
+/* A real PDF file, made on the device: each page is one JPEG picture placed on the page.
+   pages: [{jpg: Uint8Array, iw, ih (pixels), pw, ph (page, points), x, y, w, h (where the picture goes, points)}] */
+function pdfOf(pages,title){var enc=new TextEncoder(),parts=[],off=0,at=[],n=pages.length,count=4+n*3;
+ function add(s){var b=typeof s==='string'?enc.encode(s):s;parts.push(b);off+=b.length}
+ function obj(k,body){at[k]=off;add(k+' 0 obj\n');body();add('\nendobj\n')}
+ function esc(t){return String(t).replace(/[\\()]/g,'\\$&').replace(/[^\x20-\x7e]/g,'?')}
+ add('%PDF-1.4\n%\u00e2\u00e3\u00cf\u00d3\n');
+ obj(1,function(){add('<< /Type /Catalog /Pages 2 0 R >>')});
+ obj(2,function(){add('<< /Type /Pages /Count '+n+' /Kids ['+pages.map(function(_,i){return(4+i*3)+' 0 R'}).join(' ')+'] >>')});
+ obj(3,function(){add('<< /Producer (PyCmd Office) /Title ('+esc(title||'Document')+') >>')});
+ pages.forEach(function(p,i){var pn=4+i*3,f=function(v){return(Math.round(v*100)/100).toString()},cs='q '+f(p.w)+' 0 0 '+f(p.h)+' '+f(p.x)+' '+f(p.y)+' cm /Im0 Do Q';
+  obj(pn,function(){add('<< /Type /Page /Parent 2 0 R /MediaBox [0 0 '+f(p.pw)+' '+f(p.ph)+'] /Resources << /XObject << /Im0 '+(pn+2)+' 0 R >> >> /Contents '+(pn+1)+' 0 R >>')});
+  obj(pn+1,function(){add('<< /Length '+cs.length+' >>\nstream\n'+cs+'\nendstream')});
+  obj(pn+2,function(){add('<< /Type /XObject /Subtype /Image /Width '+p.iw+' /Height '+p.ih+' /ColorSpace /DeviceRGB /BitsPerComponent 8 /Filter /DCTDecode /Length '+p.jpg.length+' >>\nstream\n');add(p.jpg);add('\nendstream')})});
+ var xref=off;add('xref\n0 '+count+'\n0000000000 65535 f \n');for(var k=1;k<count;k++)add(('0000000000'+at[k]).slice(-10)+' 00000 n \n');
+ add('trailer\n<< /Size '+count+' /Root 1 0 R /Info 3 0 R >>\nstartxref\n'+xref+'\n%%EOF\n');
+ var out=new Uint8Array(off),p2=0;parts.forEach(function(c){out.set(c,p2);p2+=c.length});return out}
+function jpegBytes(canvas,q){var b=atob(canvas.toDataURL('image/jpeg',q||.88).split(',')[1]),u=new Uint8Array(b.length);for(var i=0;i<b.length;i++)u[i]=b.charCodeAt(i);return u}
+var PDF_SIZES={A4:[595.28,841.89],Letter:[612,792],Legal:[612,1008],A5:[419.53,595.28],A3:[841.89,1190.55]};
+reg({id:'pdf',name:'PDF Press',icon:'📄',desc:'Real PDF files: pictures and camera scans to PDF, slides to PDF, print any file with options',ext:'',util:true,
+ mount:function(el){var cand=docs.filter(function(d){return TOOLS[d.type].html}),pics=[],busy=false;
+  var h='<div class="card"><h2>Pictures → PDF</h2><p class="mut">Photos, scans or screenshots become one PDF file, a page each. Made on this device - nothing is uploaded.</p>'+
+   '<div class="row"><button id="pa1" class="p">＋ Add pictures</button><button id="pcam">📷 Camera</button><button id="pclr">Clear</button></div><div id="plist" class="pgrid"></div>'+
+   '<div class="row"><label class="mut">Page <select id="psz"><option>A4</option><option>Letter</option><option>Legal</option><option>A5</option><option>A3</option><option value="fit">Same as picture</option></select></label>'+
+   '<label class="mut">Turn <select id="por"><option value="auto">Auto</option><option value="portrait">Portrait</option><option value="landscape">Landscape</option></select></label>'+
+   '<label class="mut">Margin <select id="pmg"><option value="0">None</option><option value="18" selected>Small</option><option value="36">Normal</option><option value="72">Wide</option></select></label>'+
+   '<label class="mut">Quality <select id="pq"><option value=".7">Smaller file</option><option value=".85" selected>Good</option><option value=".95">Best</option></select></label>'+
+   '<label class="mut"><input type="checkbox" id="pgr"> Black & white</label><input id="pnm" placeholder="File name" style="width:150px"><button id="pmk" class="p">⬇ Save PDF</button></div><div class="mut" id="pst"></div></div>';
+  h+=cand.length?'<div class="card"><h2>Print or save an Office file</h2><div class="row"><select id="pf" class="grow">'+cand.map(function(d){return'<option value="'+d.id+'">'+E(TOOLS[d.type].name+' - '+d.name)+'</option>'}).join('')+'</select>'+
+   '<select id="ps"><option>A4</option><option>Letter</option><option>Legal</option><option>A5</option><option>A3</option></select><select id="po"><option value="">Portrait</option><option value=" landscape">Landscape</option></select>'+
+   '<select id="pm"><option value="10">Narrow margins</option><option value="16" selected>Normal margins</option><option value="25">Wide margins</option></select><select id="pz"><option value="1">100%</option><option value=".9">90%</option><option value=".8">80%</option><option value=".7">70%</option><option value="1.15">115%</option></select></div>'+
+   '<div class="row" style="margin-top:6px"><label class="mut"><input type="checkbox" id="pg"> Black & white</label><input id="phd" placeholder="Header text" style="width:160px"><input id="pft" placeholder="Footer text" style="width:160px">'+
+   '<button class="p" id="pp">🖨 Print / Save PDF</button><button id="pdk" hidden>⬇ Slides as PDF file</button><button id="ph">Export .html</button></div><p class="mut">Print opens the print dialog - choose <b>Save as PDF</b> there. A Deck can also be saved straight to a PDF file, a slide per page.</p></div>'+
+   '<div class="card"><h2>Preview</h2><div id="pv" class="paper" style="max-height:60vh"></div></div>':'<div class="card"><p class="mut">No Office files yet. Make a Quill, Markdown, Cells, Deck, Outline or CV file to print it here.</p></div>';
+  el.innerHTML=h;var $$=function(i){return q(el,i)};
+  /* ---- pictures */
+  function list(){var box=$$('#plist');box.innerHTML='';pics.forEach(function(p,i){var it=mk('<div class="pit"><img><div class="row" style="gap:3px;justify-content:center"><button title="Earlier">◀</button><button title="Turn">⟳</button><button title="Later">▶</button><button class="bad" title="Remove">✕</button></div><span class="mut">'+(i+1)+'</span></div>');
+    var im=q(it,'img');im.src=p.src;im.style.transform='rotate('+p.rot+'deg)';var bs=it.querySelectorAll('button');
+    on(bs[0],'click',function(){if(i>0){pics.splice(i-1,0,pics.splice(i,1)[0]);list()}});on(bs[1],'click',function(){p.rot=(p.rot+90)%360;list()});on(bs[2],'click',function(){if(i<pics.length-1){pics.splice(i+1,0,pics.splice(i,1)[0]);list()}});on(bs[3],'click',function(){pics.splice(i,1);list()});box.appendChild(it)});
+   $$('#pst').textContent=pics.length?pics.length+' page'+(pics.length>1?'s':'')+' ready':'Add pictures to begin.'}
+  function addFiles(cam){var f=$('fin');f.value='';f.accept='image/*';f.multiple=!cam;if(cam)f.setAttribute('capture','environment');else f.removeAttribute('capture');
+   f.onchange=function(){Array.prototype.forEach.call(f.files,function(file){var r=new FileReader();r.onload=function(){pics.push({src:r.result,rot:0,name:file.name});list()};r.readAsDataURL(file)});f.removeAttribute('capture')};f.click()}
+  function load(src){return new Promise(function(ok,no){var im=new Image();im.onload=function(){ok(im)};im.onerror=function(){no(new Error('A picture could not be read'))};im.src=src})}
+  function make(){if(busy)return;if(!pics.length)return PT.toast('Add some pictures first');busy=true;$$('#pst').textContent='Making the PDF…';
+   var size=$$('#psz').value,orient=$$('#por').value,mg=+$$('#pmg').value,qual=+$$('#pq').value,gray=$$('#pgr').checked;
+   Promise.all(pics.map(function(p){return load(p.src).then(function(im){var turn=p.rot%180!==0,w=turn?im.height:im.width,h=turn?im.width:im.height,k=Math.min(1,2400/Math.max(w,h)),c=document.createElement('canvas');
+    c.width=Math.max(1,Math.round(w*k));c.height=Math.max(1,Math.round(h*k));var x=c.getContext('2d');x.fillStyle='#fff';x.fillRect(0,0,c.width,c.height);if(gray)x.filter='grayscale(1)';
+    x.translate(c.width/2,c.height/2);x.rotate(p.rot*Math.PI/180);x.drawImage(im,-im.width*k/2,-im.height*k/2,im.width*k,im.height*k);
+    var pw,ph;if(size==='fit'){pw=w*.75;ph=h*.75}else{var s=PDF_SIZES[size],land=orient==='landscape'||(orient==='auto'&&w>h);pw=land?s[1]:s[0];ph=land?s[0]:s[1]}
+    var m=size==='fit'?0:mg,fit=Math.min((pw-2*m)/c.width,(ph-2*m)/c.height),dw=c.width*fit,dh=c.height*fit;
+    return{jpg:jpegBytes(c,qual),iw:c.width,ih:c.height,pw:pw,ph:ph,w:dw,h:dh,x:(pw-dw)/2,y:(ph-dh)/2}})})).then(function(pages){var nm=($$('#pnm').value.trim()||'Pictures').replace(/\.pdf$/i,''),bytes=pdfOf(pages,nm);
+    dl(safe(nm)+'.pdf','data:application/pdf;base64,'+b64(bytes));$$('#pst').textContent='Saved '+pages.length+' page'+(pages.length>1?'s':'')+' · '+fsz(bytes.length);busy=false},function(e){busy=false;$$('#pst').textContent=e.message})}
+  on($$('#pa1'),'click',function(){addFiles(false)});on($$('#pcam'),'click',function(){addFiles(true)});on($$('#pclr'),'click',function(){pics=[];list()});on($$('#pmk'),'click',make);list();
+  if(!cand.length)return;
+  /* ---- printing an Office file */
+  function cur0(){var m=meta($$('#pf').value);return{m:m,data:PT.get('office.d.'+m.id,{}),html:TOOLS[m.type].html(PT.get('office.d.'+m.id,{}),m)}}
+  function wrap(html){var bar='color:#666;font:12px system-ui,sans-serif;';return(($$('#phd').value)?'<div style="'+bar+'border-bottom:1px solid #ccc;margin-bottom:12px;padding-bottom:4px">'+xe($$('#phd').value)+'</div>':'')+'<div style="zoom:'+$$('#pz').value+(($$('#pg').checked)?';filter:grayscale(1)':'')+'">'+html+'</div>'+(($$('#pft').value)?'<div style="'+bar+'border-top:1px solid #ccc;margin-top:12px;padding-top:4px">'+xe($$('#pft').value)+'</div>':'')}
+  function pv(){var c=cur0();$$('#pv').innerHTML=wrap(c.html);$$('#pdk').hidden=c.m.type!=='deck'}
+  ['#pf','#pg','#pz'].forEach(function(i){on($$(i),'change',pv)});on($$('#phd'),'input',pv);on($$('#pft'),'input',pv);pv();
+  $$('#pp').onclick=function(){var c=cur0();printHTML(wrap(c.html)+'<style>@page{size:'+$$('#ps').value+$$('#po').value+';margin:'+$$('#pm').value+'mm}</style>',c.m.name)};
+  $$('#ph').onclick=function(){var c=cur0();dl(safe(c.m.name)+'.html','<!doctype html><meta charset="utf-8"><title>'+xe(c.m.name)+'</title><body style="max-width:800px;margin:30px auto;font:16px/1.5 system-ui">'+c.html)};
+  $$('#pdk').onclick=function(){var c=cur0(),slides=(c.data.slides||[]);if(!slides.length)return PT.toast('This deck has no slides');PT.toast('Making the PDF…');
+   Promise.all(slides.map(function(s){return new Promise(function(ok){slidePNG(s,function(u){var im=new Image();im.onload=function(){var cv=document.createElement('canvas');cv.width=im.width;cv.height=im.height;cv.getContext('2d').drawImage(im,0,0);ok({jpg:jpegBytes(cv,.9),iw:cv.width,ih:cv.height,pw:960,ph:540,x:0,y:0,w:960,h:540})};im.src=u})})})).then(function(pages){
+    var bytes=pdfOf(pages,c.m.name);dl(safe(c.m.name)+'.pdf','data:application/pdf;base64,'+b64(bytes));PT.toast('Saved '+pages.length+' slides as PDF ('+fsz(bytes.length)+')')})}}});
 /* ================= Outline ================= */
 reg({id:'outline',name:'Outline',icon:'🌳',desc:'Plain outliner: nested notes, collapse, indent, export',ext:'outl',blank:function(){return{nodes:[{id:uid(),t:'First idea',k:[{id:uid(),t:'A sub-point',k:[]}]},{id:uid(),t:'Second idea',k:[]}]}},
  html:function(d){function l(n){return'<ul>'+n.map(function(x){return'<li>'+xe(x.t)+(x.n?'<br><i>'+xe(x.n)+'</i>':'')+(x.k.length?l(x.k):'')+'</li>'}).join('')+'</ul>'}return'<div class="paper">'+l(d.nodes)+'</div>'},
