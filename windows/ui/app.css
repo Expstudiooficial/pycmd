@@ -9,28 +9,30 @@
 */
 
 :root {
-  color-scheme: dark;
+  color-scheme: light;
 
   /* Three grounds rather than two. Everything used to sit on one flat panel
      colour, which is most of why the app read as unfinished: with no depth,
      a card, the rail and the page all looked like the same surface and the
      eye had nothing to follow. */
-  --bg: #080D0A;
-  --sunken: #050906;
-  --surface: #0F1712;
-  --raised: #142019;
+  /* Paper, the default theme (light): what shows before the saved theme is applied, so a light
+     start does not flash dark. Every theme (features.py THEMES) sets all of these. */
+  --bg: #F6F4EE;
+  --sunken: #EFECE3;
+  --surface: #FFFFFF;
+  --raised: #FBFAF6;
 
-  --line: #1C2C22;
-  --line-soft: #16231B;
+  --line: #DAD5C8;
+  --line-soft: #E6E2D7;
 
-  --text: #CFE3D6;
-  --bright: #F1FAF4;
-  --dim: #7F9A89;
-  --faint: #56705F;
+  --text: #2B2F2C;
+  --bright: #111412;
+  --dim: #666E68;
+  --faint: #8E958F;
 
-  --accent: #3FCB7E;
-  --accent-bg: #0F2E1E;
-  --accent-line: #1F6B44;
+  --accent: #1E7A4C;
+  --accent-bg: #DDF1E5;
+  --accent-line: #8CC9A6;
   --good: #46C08A;
   --warn: #E5A945;
   --bad: #E8635F;

@@ -9,7 +9,7 @@
 */
 'use strict';
 
-const Look = { theme: 'classic-green', themes: {}, custom: null, zoom: 1, fontSize: 14, compact: false };
+const Look = { theme: 'paper', themes: {}, custom: null, zoom: 1, fontSize: 14, compact: false };
 
 const VAR_MAP = {
   bg: '--bg', sunken: '--sunken', surface: '--surface', raised: '--raised', line: '--line',
@@ -21,7 +21,7 @@ function lookPalette() {
   if (Look.theme === 'custom' && Look.custom) {
     return Object.assign({}, Look.themes['classic-green'] || {}, Look.custom);
   }
-  return Look.themes[Look.theme] || Look.themes['classic-green'] || {};
+  return Look.themes[Look.theme] || Look.themes.paper || {};
 }
 
 function hexAlpha(hex, alpha) {

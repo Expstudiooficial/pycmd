@@ -723,7 +723,7 @@ function toolScreen(page, title) {
       const view = frame.contentWindow; if (!view) return;
       const ok = (call) => page === 'agent' || ['store_get', 'store_put'].includes(call) ||
         (page === 'optimize' && ['optimize', 'job_start', 'job_poll'].includes(call));
-      if (!view.PyTool) view.PyTool = { save: (name, data, base64) => PyCmd.call('tool.save', { name, data, base64 }),
+      if (!view.PyTool) view.PyTool = { save: (name, data, base64) => PyCmd.call('tool.save', { name, data, base64 }), open: (url) => PyCmd.call('url.open', { url }),
         agent: (call, body) => ok(call) ? PyCmd.call('agent.step', { call, body }) : Promise.resolve({ ok: false, error: 'not allowed from this page' }) };
       if (window.lookFrame) window.lookFrame(frame);
     };

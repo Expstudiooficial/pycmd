@@ -688,9 +688,11 @@ import importlib as _importlib  # noqa: E402
 _live = _importlib.import_module("pycmd_win.host")
 _manifest_now = json.load(open(os.path.join(ROOT, "dist-windows", "latest.json"),
                                encoding="utf-8"))
-check("what the app reports is what the manifest promises",
-      _manifest_now["version"] == _live.VERSION
-      and int(_manifest_now["build"]) == _live.BUILD,
+# The source may be ahead of the manifest (a version that is being prepared but not released yet:
+# releases happen only when asked), but never behind it, and one build number is one version.
+check("the manifest never promises a build the source does not have",
+      int(_manifest_now["build"]) <= _live.BUILD
+      and (int(_manifest_now["build"]) != _live.BUILD or _manifest_now["version"] == _live.VERSION),
       f"{_live.VERSION}/{_live.BUILD} vs "
       f"{_manifest_now['version']}/{_manifest_now['build']}")
 
@@ -1411,7 +1413,7 @@ _c("env.set", {"vars": {}})
 check("and removed again", "PYCMD_TEST_VAR" not in os.environ)
 _look = _c("look.set", {"theme": "halloween", "zoom": 9})
 check("themes switch, and zoom is clamped", _look["theme"] == "halloween" and _look["zoom"] == 2.0)
-check("the default theme is Classic Green", _features.DEFAULT_THEME == "classic-green")
+check("the default theme is Paper (light)", _features.DEFAULT_THEME == "paper")
 _c("look.set", {"theme": "classic-green", "zoom": 1})
 check("what's new knows the version", _c("whatsnew").get("version") == host_module.VERSION)
 _diag = _c("diagnostics")

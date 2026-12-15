@@ -655,7 +655,7 @@ def main(argv=None) -> int:
         TITLE, url, js_api=api,
         width=WINDOW[0], height=WINDOW[1],
         # The default theme's --bg, so the window does not flash blue at start.
-        min_size=MINIMUM, background_color="#080D0A",
+        min_size=MINIMUM, background_color="#F6F4EE",
         text_select=True,
     )
     # The file dialogs are the window's, so the host keeps a hold of it.

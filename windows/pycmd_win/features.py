@@ -305,7 +305,7 @@ THEMES = {
     },
 }
 
-DEFAULT_THEME = "classic-green"
+DEFAULT_THEME = "paper"   # light first: the look and its animations are designed for it
 
 
 def _h_look(host, payload):
@@ -347,15 +347,17 @@ def _h_look_set(host, payload):
 
 
 WHATS_NEW = {
-    "version": "8.4",
-    "title": "PyCmd for Windows 8.4",
+    "version": "10.0.0",
+    "title": "PyCmd 10",
     "items": [
-        ["The AI builds inside PyCmd", "Ask the AI agent for a game, a document, slides, a sheet, a flowchart, a plan, notes or a design and it makes it in Creator, Office, Notes or Paint - real objects, events and blocks, ready to open and edit. An AI on another program can do the same through MCP."],
-        ["Smart guides in Office", "Slides and diagrams snap to the page and to each other, show equal spacing and matching sizes, and have X/Y/W/H fields, align buttons and arrow-key nudging."],
-        ["Office grows up", "Quill is a full word processor (styles, page setup, versions, Word .docx in and out), Cells a real spreadsheet (110+ functions, styles, undo, fill, conditional colours, filter, Excel .xlsx) and PDF Press makes real PDF files from pictures and slides."],
-        ["Full-screen slide shows", "Presenting fills the whole monitor, with transitions, a progress bar, swipe, blank screen (B/W) and jump-to-slide. ⛶ gives any Office tool the full window."],
-        ["Better Creator games", "Fixed \"PyStudio is not defined\" and 3D games failing to start. The Clicker is a real idle game, Space dodge has a title screen, lives, levels and a saved best score, the Platformer can be won (a goal, a timer, enemies you stomp), and the full guide opens inside Studio."],
-        ["No more AI time-outs", "The cloud AI keeps working on a big task instead of giving up after 20 seconds."],
+        ["Version 10 for everyone", "The PC and the phone now share version numbers."],
+        ["Your own AI key, no limits", "The AI agent runs on an AI service you pick - 14 providers, NVIDIA NIM first - with your own key, and the model list comes straight from the provider. A guided setup gets you a free key in about a minute."],
+        ["Light by default", "The new default look is Paper. Your chosen theme stays if you picked one."],
+        ["The AI works inside your apps", "It builds and edits Creator games block by block (and exports them as one web page), writes Office documents, and works on your Notes live: it reads every card and what you selected, and moves, edits, ticks, arranges and selects cards. MCP gets the same tools."],
+        ["Paint animates", "Simple mode bones have three handles - stretch, bend, grow a new bone from any joint - and bends animate. Onion skin, motion styles, sprite sheets and video export."],
+        ["Office grows up", "A full word processor, a real spreadsheet with Excel files, real PDFs, smart guides and full-screen slide shows."],
+        ["Cleaner switches and new guides", "Switches glide and work from the keyboard; new guides for Creator, Notes and the AI agent."],
+        ["Local AI removed", "The agent uses your provider key instead of models on the PC."],
     ],
 }
 
@@ -487,6 +489,20 @@ def _h_agent(host, payload):
 
         pycmd_agent._REG["tidy"] = tidy                       # Optimize: old PyCmd copies
     return json.loads(pycmd_agent.api(str(payload.get("call") or ""), json.dumps(payload.get("body") or {}), "Windows"))
+
+
+def _h_url_open(host, payload):
+    """A web page from a tool tab (where to get an AI key) in the default browser. Only http(s)."""
+    import webbrowser
+
+    url = str(payload.get("url") or "")
+    if not re.match(r"https?://[^\s]+$", url):
+        return {"ok": False, "error": "only web addresses (http:// or https://) open from here"}
+    try:
+        webbrowser.open(url)
+    except Exception as error:  # noqa: BLE001
+        return {"ok": False, "error": str(error)}
+    return {"ok": True}
 
 
 def _h_tool_save(host, payload):
@@ -1407,6 +1423,7 @@ HANDLERS = {
     **{f"creator.{name}": _creator(name) for name in CREATOR_CALLS},
     "creator.asset": _h_creator_asset,
     "tool.save": _h_tool_save,
+    "url.open": _h_url_open,
     "agent.step": _h_agent,
     "snippets": _h_snippets,
     "snippet.save": _h_snippet_save,

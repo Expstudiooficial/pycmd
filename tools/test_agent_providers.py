@@ -111,17 +111,36 @@ const { chromium } = require('playwright');
   await page.goto(URL + '/web/tools/agent.html'); await page.waitForTimeout(800);
   out.provOptions = await page.$$eval('#prov option', o => o.map(x => x.textContent));
   out.meterNoKey = await page.textContent('#meter');
-  await page.fill('#q', 'list my files'); await page.click('#send'); await page.waitForTimeout(800);
-  out.needKeyPanel = await page.isVisible('.side.on .pv');
-  const nv = page.locator('.pv[data-id=nvidia]');
-  out.getKeyLink = await nv.locator('a').getAttribute('href');
-  await nv.locator('.pk').fill('sk-good-12345678'); await nv.locator('.ps').click(); await page.waitForTimeout(1500);
-  out.testMsg = await nv.locator('.pr').textContent();
+  // first run with no key: the setup opens by itself
+  out.setupOpen = await page.isVisible('#onb.on');
+  await page.screenshot({ path: process.argv[3].replace('.png', '-1-welcome.png') });
+  await page.click('#obn'); await page.waitForTimeout(400);
+  out.cards = await page.$$eval('#onb .pc', b => b.map(x => x.dataset.id));
+  await page.screenshot({ path: process.argv[3].replace('.png', '-2-pick.png') });
+  await page.click('#onb .pc[data-id=nvidia]'); await page.waitForTimeout(400);
+  await page.evaluate(() => { window.__opened = []; PT.open = u => __opened.push(u); });
+  await page.click('#obopen'); out.opened = await page.evaluate(() => __opened[0]);
+  out.connectDisabled = await page.isDisabled('#obgo2');
+  await page.fill('#obkey', 'nvapi-wrong-0000000000'); out.detect = await page.textContent('#obdet');
+  await page.screenshot({ path: process.argv[3].replace('.png', '-3-key.png') });
+  await page.click('#obgo2'); await page.waitForSelector('#onb .spin'); out.spinner = true;
+  await page.waitForSelector('#obdet.bad', { timeout: 8000 }).catch(() => {}); out.badKeyMsg = await page.textContent('#obdet').catch(() => '');
+  out.keptTyped = await page.inputValue('#obkey').catch(() => '');
+  await page.fill('#obkey', 'gsk_but-this-is-groq-123456'); out.detectOther = await page.textContent('#obdet');
+  await page.fill('#obkey', 'sk-good-12345678');
+  await page.click('#obgo2');
+  await page.waitForSelector('#onb .chk', { timeout: 8000 }).catch(() => {}); out.done = await page.isVisible('#onb .chk');
+  await page.waitForTimeout(700); await page.screenshot({ path: process.argv[3].replace('.png', '-4-done.png') });
+  out.doneText = await page.textContent('#obs');
+  await page.click('#obstart'); await page.waitForTimeout(500); out.setupClosed = !(await page.isVisible('#onb.on'));
   out.panelHasKey = (await page.content()).includes('sk-good-12345678');
-  await page.keyboard.press('Escape'); await page.evaluate(() => document.getElementById('side').classList.remove('on'));
   await page.waitForTimeout(800);
   out.provSel = await page.inputValue('#prov');
   out.models = await page.$$eval('#mdl option', o => o.map(x => x.value));
+  // the providers panel: guided setup button and "Get a key" opens the browser
+  await page.click('#keys'); await page.waitForTimeout(400);
+  out.guided = await page.isVisible('#obgo'); await page.click('.pv[data-id=gemini] .gk'); out.opened2 = await page.evaluate(() => __opened[1]);
+  await page.evaluate(() => document.getElementById('side').classList.remove('on'));
   await page.selectOption('#mdl', 'meta/llama-3.3-70b-instruct');
   await page.fill('#q', 'list my files'); await page.click('#send');
   await page.waitForFunction(() => /2 files/.test(document.getElementById('log').innerText), null, { timeout: 15000 }).catch(() => {});
@@ -142,12 +161,19 @@ except Exception:
     print(res.stdout, res.stderr); o = {}
 t("page: providers listed, NVIDIA first", (o.get("provOptions") or [""])[0] == "NVIDIA NIM" and len(o["provOptions"]) == 14, o.get("provOptions"))
 t("page: meter asks for a key", "No AI provider" in (o.get("meterNoKey") or ""), o.get("meterNoKey"))
-t("page: sending without a key opens the providers panel", o.get("needKeyPanel"))
-t("page: get-a-key link", o.get("getKeyLink") == "https://build.nvidia.com/settings/api-keys", o.get("getKeyLink"))
-t("page: save + test", "Works" in (o.get("testMsg") or ""), o.get("testMsg"))
+t("setup opens by itself when there is no key", o.get("setupOpen"))
+t("setup offers NVIDIA, Gemini, Groq", o.get("cards") == ["nvidia", "gemini", "groq"], o.get("cards"))
+t("'Open the key page' opens NVIDIA's key page", o.get("opened") == "https://build.nvidia.com/settings/api-keys", o.get("opened"))
+t("Connect waits for a key", o.get("connectDisabled"))
+t("the key is recognised as NVIDIA's", "NVIDIA NIM" in (o.get("detect") or ""), o.get("detect"))
+t("a wrong key: back to the key step, a clear error, the typed key kept", "refused" in (o.get("badKeyMsg") or "") and o.get("keptTyped", "").startswith("nvapi-"), o.get("badKeyMsg"))
+t("a key for another provider is recognised", "Groq" in (o.get("detectOther") or ""), o.get("detectOther"))
+t("a good key: the done screen with the model count", o.get("done") and "2 models" in (o.get("doneText") or ""), o.get("doneText"))
+t("Start chatting closes the setup", o.get("setupClosed"))
 t("page: key not echoed into the page", o.get("panelHasKey") is False)
-t("page: NVIDIA picked after saving", o.get("provSel") == "nvidia", o.get("provSel"))
+t("page: NVIDIA picked after the setup", o.get("provSel") == "nvidia", o.get("provSel"))
 t("page: models loaded from the provider", (o.get("models") or [])[:2] == ["zeta/chat:free", "meta/llama-3.3-70b-instruct"] and "__refresh" in o["models"], o.get("models"))
+t("providers panel: guided setup + Get a key opens the browser", o.get("guided") and o.get("opened2") == "https://aistudio.google.com/apikey", [o.get("guided"), o.get("opened2")])
 t("page: tool step + final answer shown", "file_list" in (o.get("log") or "") and "2 files" in o["log"], o.get("log"))
 t("page: meter shows provider and model", "NVIDIA NIM" in (o.get("meter") or "") and "llama-3.3-70b-instruct" in o["meter"], o.get("meter"))
 t("page: model choice remembered", (o.get("saved") or {}).get("nvidia") == "meta/llama-3.3-70b-instruct", o.get("saved"))

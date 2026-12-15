@@ -71,6 +71,15 @@
       } catch (e) { PT.toast(String(e)); return; }
       var a = document.createElement('a'); a.download = name; a.href = b64 ? data : URL.createObjectURL(new Blob([data])); a.click();
     },
+    /* A web page (e.g. where to get an API key) in the browser - the app's tool pages cannot follow links themselves. */
+    open: function (url) {
+      if (!/^https?:\/\//.test(String(url || ''))) return;
+      try {
+        if (window.PyToolNative && window.PyToolNative.open) { window.PyToolNative.open(url); return; }
+        if (window.PyTool && window.PyTool.open) { window.PyTool.open(url); return; }
+      } catch (e) { /* fall through */ }
+      window.open(url, '_blank', 'noopener');
+    },
     beep: function (f, s) { try { var A = window.AudioContext || window.webkitAudioContext, c = PT._a || (PT._a = new A()), o = c.createOscillator(), g = c.createGain(); o.frequency.value = f || 880; g.gain.setValueAtTime(.3, c.currentTime); g.gain.exponentialRampToValueAtTime(.001, c.currentTime + (s || .4)); o.connect(g); g.connect(c.destination); o.start(); o.stop(c.currentTime + (s || .4)); } catch (e) {} },
     el: function (h) { var d = document.createElement('div'); d.innerHTML = h.trim(); return d.firstChild; },
     esc: function (s) { return String(s == null ? '' : s).replace(/[&<>"]/g, function (c) { return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]; }); }

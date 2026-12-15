@@ -271,6 +271,12 @@ def check() -> int:
 
     problems = []
     version, build = source_version()
+    if int(manifest.get("build", 0)) < build:
+        # The source is ahead: a version being prepared, not released (releases happen only when
+        # asked). The manifest still describes the last release - check that it is true on its own.
+        print(f"the source is {version} (build {build}), not released yet; "
+              f"dist-windows/latest.json still describes {manifest.get('version')} (build {manifest.get('build')}).")
+        version, build = str(manifest.get("version")), int(manifest.get("build", 0))
     if manifest.get("version") != version:
         problems.append(f"version is {manifest.get('version')}, the source says {version}")
     if int(manifest.get("build", 0)) != build:
