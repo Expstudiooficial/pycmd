@@ -30,6 +30,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
@@ -361,3 +362,19 @@ private fun Modifier.toggleableSwitch(
         onValueChange = onChange,
     ),
 )
+
+/**
+ * A press you can feel: the thing sinks a little under the finger and springs back. Hand the same
+ * [interaction] to the clickable inside, and put this on the outermost piece (the card).
+ */
+@androidx.compose.runtime.Composable
+fun Modifier.pyPressScale(interaction: androidx.compose.foundation.interaction.MutableInteractionSource, depth: Float = 0.97f): Modifier {
+    val pressed by interaction.collectIsPressedAsState()
+    val reduced = LocalReducedMotion.current
+    val k by androidx.compose.animation.core.animateFloatAsState(
+        targetValue = if (pressed && !reduced) depth else 1f,
+        animationSpec = androidx.compose.animation.core.spring(dampingRatio = 0.55f, stiffness = 650f),
+        label = "press",
+    )
+    return this.then(Modifier.graphicsLayer { scaleX = k; scaleY = k })
+}

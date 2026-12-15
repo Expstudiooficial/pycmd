@@ -46,6 +46,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.runtime.collectAsState
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
@@ -460,12 +461,35 @@ fun PyCmdRoot(viewModel: MainViewModel = viewModel()) {
             }
         },
     ) { padding ->
+        // Each screen arrives with a short fade and lift. Only the new screen moves - two screens are
+        // never composed at once, which the console and editor WebViews would not survive.
+        val reduced = LocalReducedMotion.current
+        val arrive = remember { androidx.compose.animation.core.Animatable(1f) }
+        LaunchedEffect(tab) {
+            if (reduced) arrive.snapTo(1f)
+            else {
+                arrive.snapTo(0f)
+                arrive.animateTo(1f, androidx.compose.animation.core.tween(280, easing = androidx.compose.animation.core.FastOutSlowInEasing))
+            }
+        }
         Box(
             Modifier
                 .fillMaxSize()
                 .padding(padding)
                 .background(MaterialTheme.colorScheme.background),
         ) {
+          Box(
+            Modifier
+                .fillMaxSize()
+                .graphicsLayer {
+                    val t = arrive.value
+                    alpha = 0.35f + 0.65f * t
+                    translationY = (1f - t) * 14.dp.toPx()
+                    val k = 0.985f + 0.015f * t
+                    scaleX = k
+                    scaleY = k
+                },
+          ) {
             when (tab) {
                 Tab.CONSOLE -> ConsoleScreen(
                     host = consoleHost,
@@ -933,6 +957,7 @@ fun PyCmdRoot(viewModel: MainViewModel = viewModel()) {
                     },
                 )
             }
+          }
         }
     }
 
@@ -1020,7 +1045,15 @@ private fun androidx.compose.foundation.layout.RowScope.TabItem(
                     }
                 },
             ) {
-                Icon(icon, contentDescription = target.label)
+                // The chosen tab's icon pops on a spring.
+                val chosen = current == target || forceSelected
+                val reduced = LocalReducedMotion.current
+                val pop by androidx.compose.animation.core.animateFloatAsState(
+                    targetValue = if (chosen && !reduced) 1.12f else 1f,
+                    animationSpec = androidx.compose.animation.core.spring(dampingRatio = 0.42f, stiffness = 520f),
+                    label = "tab-pop",
+                )
+                Icon(icon, contentDescription = target.label, modifier = Modifier.graphicsLayer { scaleX = pop; scaleY = pop })
             }
         },
         label = { Text(target.label, style = MaterialTheme.typography.labelSmall) },

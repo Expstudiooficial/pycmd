@@ -252,11 +252,12 @@ fun MoreScreen(
 private fun PluginTabRow(plugin: InstalledPlugin, onClick: () -> Unit) {
     val image = pluginImage(plugin.tabImage)
 
-    PyCard(contentPadding = PaddingValues(0.dp)) {
+    val interaction = androidx.compose.runtime.remember { androidx.compose.foundation.interaction.MutableInteractionSource() }
+    PyCard(modifier = Modifier.pyPressScale(interaction), contentPadding = PaddingValues(0.dp)) {
         Row(
             Modifier
                 .fillMaxWidth()
-                .clickable(onClick = onClick)
+                .clickable(interactionSource = interaction, indication = androidx.compose.foundation.LocalIndication.current, onClick = onClick)
                 .padding(14.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
@@ -303,11 +304,12 @@ private fun DestinationRow(
     onClick: () -> Unit,
     destructiveBadge: Boolean = false,
 ) {
-    PyCard(contentPadding = PaddingValues(0.dp)) {
+    val interaction = androidx.compose.runtime.remember { androidx.compose.foundation.interaction.MutableInteractionSource() }
+    PyCard(modifier = Modifier.pyPressScale(interaction), contentPadding = PaddingValues(0.dp)) {
         Row(
             Modifier
                 .fillMaxWidth()
-                .clickable(onClick = onClick)
+                .clickable(interactionSource = interaction, indication = androidx.compose.foundation.LocalIndication.current, onClick = onClick)
                 .padding(14.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
