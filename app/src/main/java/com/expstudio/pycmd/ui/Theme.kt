@@ -27,10 +27,10 @@ object PyColors {
 }
 
 /** The palette in use. Read it rather than [PyColors] unless you want the default. */
-val LocalPalette = staticCompositionLocalOf { Themes.CLASSIC.palette }
+val LocalPalette = staticCompositionLocalOf { Themes.PAPER.palette }
 
 /** The whole theme, for the two or three places that want its name or glyph. */
-val LocalPyTheme = staticCompositionLocalOf { Themes.CLASSIC }
+val LocalPyTheme = staticCompositionLocalOf { Themes.PAPER }
 
 /** How round a card is, in dp, as chosen in Appearance. */
 val LocalCorner = staticCompositionLocalOf { 14 }
@@ -139,7 +139,7 @@ private val PyTypography = Typography(
  */
 @Composable
 fun PyCmdTheme(
-    theme: PyTheme = Themes.CLASSIC,
+    theme: PyTheme = Themes.PAPER,
     corner: Int = 14,
     reducedMotion: Boolean = false,
     textScale: Float = 1f,
@@ -152,6 +152,18 @@ fun PyCmdTheme(
         LocalReducedMotion provides reducedMotion,
         LocalTextScale provides textScale,
     ) {
+        // Status and navigation bar icons dark on a light theme, light on a dark one.
+        val view = androidx.compose.ui.platform.LocalView.current
+        if (!view.isInEditMode) {
+            androidx.compose.runtime.SideEffect {
+                (view.context as? android.app.Activity)?.window?.let { window ->
+                    androidx.core.view.WindowCompat.getInsetsController(window, view).apply {
+                        isAppearanceLightStatusBars = !theme.dark
+                        isAppearanceLightNavigationBars = !theme.dark
+                    }
+                }
+            }
+        }
         MaterialTheme(
             colorScheme = theme.palette.scheme(),
             typography = PyTypography,

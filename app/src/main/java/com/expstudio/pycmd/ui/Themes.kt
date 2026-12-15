@@ -216,7 +216,8 @@ data class PyTheme(
 object Themes {
 
     const val CUSTOM_PREFIX = "custom:"
-    const val DEFAULT_ID = "classic"
+    /** Light by default (Paper): PyCmd's look - and its animations - are designed light-first. */
+    const val DEFAULT_ID = "paper"
 
     /**
      * The green one. What PyCmd has looked like since the first build, and
@@ -410,12 +411,12 @@ object Themes {
         ),
     )
 
-    val BUILT_IN: List<PyTheme> = listOf(CLASSIC, HALLOWEEN, TERMINAL, AMBER, PAPER, SLATE)
+    val BUILT_IN: List<PyTheme> = listOf(PAPER, CLASSIC, HALLOWEEN, TERMINAL, AMBER, SLATE)
 
     fun byId(id: String): PyTheme? = BUILT_IN.firstOrNull { it.id == id }
 
-    /** The theme a saved id means, falling back to the green one. */
-    fun resolve(id: String): PyTheme = byId(id) ?: CLASSIC
+    /** The theme a saved id means, falling back to the default (Paper). */
+    fun resolve(id: String): PyTheme = byId(id) ?: PAPER
 }
 
 /**
@@ -482,7 +483,7 @@ class ThemeStore(context: Context) {
 
     fun theme(): PyTheme {
         val id = chosenId
-        return allThemes().firstOrNull { it.id == id } ?: Themes.CLASSIC
+        return allThemes().firstOrNull { it.id == id } ?: Themes.PAPER
     }
 
     /**

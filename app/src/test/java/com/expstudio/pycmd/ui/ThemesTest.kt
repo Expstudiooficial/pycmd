@@ -123,10 +123,10 @@ class ThemesTest {
     }
 
     @Test
-    fun `the default is the green one and it is first`() {
-        assertEquals("classic", Themes.DEFAULT_ID)
-        assertEquals(Themes.CLASSIC, Themes.BUILT_IN.first())
-        assertEquals(Themes.CLASSIC, Themes.resolve("not-a-theme"))
+    fun `the default is the light one and it is first`() {
+        assertEquals("paper", Themes.DEFAULT_ID)
+        assertEquals(Themes.PAPER, Themes.BUILT_IN.first())
+        assertEquals(Themes.PAPER, Themes.resolve("not-a-theme"))
         assertEquals("#4DD0A0", Themes.CLASSIC.palette.accent)
     }
 
