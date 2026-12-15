@@ -347,18 +347,11 @@ def _h_look_set(host, payload):
 
 
 WHATS_NEW = {
-    "version": "10.0.0",
-    "title": "PyCmd 10",
+    "version": "10.1.0",
+    "title": "PyCmd 10.1",
     "items": [
-        ["Version 10 for everyone", "The PC and the phone now share version numbers."],
-        ["Your own AI key, no limits", "The AI agent runs on an AI service you pick - 14 providers, NVIDIA NIM first - with your own key, and the model list comes straight from the provider. A guided setup gets you a free key in about a minute."],
-        ["Light by default", "The new default look is Paper. Your chosen theme stays if you picked one."],
-        ["The AI works inside your apps", "It builds and edits Creator games block by block (and exports them as one web page), writes Office documents, and works on your Notes live: it reads every card and what you selected, and moves, edits, ticks, arranges and selects cards. MCP gets the same tools."],
-        ["Paint animates", "Simple mode bones have three handles - stretch, bend, grow a new bone from any joint - and bends animate. Onion skin, motion styles, sprite sheets and video export."],
-        ["Office grows up", "A full word processor, a real spreadsheet with Excel files, real PDFs, smart guides and full-screen slide shows."],
-        ["Smoother everywhere", "Screens arrive in a short cascade, the rail and buttons respond as you touch them, dialogs and messages glide in, and switches slide and work from the keyboard. Your system's reduced-motion setting turns it off."],
-        ["New guides", "Creator, Notes and the AI agent."],
-        ["Local AI removed", "The agent uses your provider key instead of models on the PC."],
+        ["The AI agent works with Google Gemini", "With Gemini, the agent stopped after its first step (a web search, a file list...) with \"AttributeError: 'list' object has no attribute 'get'\". Gemini's error replies are read properly now, and when a provider refuses the earlier steps the agent asks again with them written out - it carries on."],
+        ["Everything from PyCmd 10", "Your own AI key with a one-minute free setup, light by default, the AI live in Notes, Creator and Paint, and smoother animations everywhere."],
     ],
 }
 

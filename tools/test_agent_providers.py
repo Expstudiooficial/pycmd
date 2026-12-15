@@ -40,6 +40,13 @@ class Fake(http.server.BaseHTTPRequestHandler):
         body = json.loads(self.rfile.read(int(self.headers["content-length"])))
         SEEN.append({"path": self.path, "body": body})
         notools = "/notools/" in self.path
+        if "/strict/" in self.path and any(m.get("role") == "tool" for m in body["messages"]):
+            # like Google Gemini: refuses this history, and sends the error as a LIST
+            b = json.dumps([{"error": {"code": 400, "message": "Please ensure that function response turn comes immediately after a function call turn.", "status": "INVALID_ARGUMENT"}}]).encode()
+            self.send_response(400); self.send_header("content-type", "application/json"); self.send_header("content-length", str(len(b))); self.end_headers(); self.wfile.write(b); return
+        if "/alwaysbad/" in self.path:
+            b = json.dumps([{"error": {"code": 400, "message": "API key not valid. Please pass a valid API key.", "status": "INVALID_ARGUMENT"}}]).encode()
+            self.send_response(400); self.send_header("content-type", "application/json"); self.send_header("content-length", str(len(b))); self.end_headers(); self.wfile.write(b); return
         if notools and body.get("tools"):
             return self._send(400, {"error": {"message": "This model does not support tools / function calling"}})
         msgs = body["messages"]
@@ -88,6 +95,14 @@ t("fallback flattens tool turns", r.get("type") == "final" and not any(m["role"]
 r = api("compact", {"messages": [{"role": "user", "content": "a"}, {"role": "assistant", "content": "b"}], "provider": "nvidia", "model": "x"})
 t("compact uses the provider", r.get("ok") and r.get("summary"), r)
 r = api("usage", {}); t("no usage limits", r.get("unlimited"), r)
+# a provider that refuses the tool history with a list-shaped error (Google Gemini): retried as text, works
+P.set_key(WS, "custom", key="sk-good-12345678", base=FAKE + "/strict/v1")
+r = api("chat", {"messages": [{"role": "user", "content": "list my files"}, {"role": "tool", "name": "file_list", "args": {}, "content": "hello.txt"}], "settings": {"provider": "custom", "model": "g"}})
+t("Gemini-style refusal of the tool history: retried, final answer", r.get("ok") and r.get("type") == "final", r)
+t("...the retry keeps tools on", bool(SEEN[-1]["body"].get("tools")) and not any(m["role"] == "tool" for m in SEEN[-1]["body"]["messages"]))
+P.set_key(WS, "custom", key="sk-good-12345678", base=FAKE + "/alwaysbad/v1")
+r = api("chat", {"messages": [{"role": "user", "content": "hi"}], "settings": {"provider": "custom", "model": "g"}})
+t("a list-shaped error is read, not a crash", r.get("ok") is False and "API key not valid" in r.get("error", "") and "AttributeError" not in r.get("error", ""), r)
 P.set_key(WS, "custom", key="", base="")
 
 # ---------------------------------------------------------------- the page, in Chromium

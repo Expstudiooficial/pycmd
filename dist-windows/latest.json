@@ -9,7 +9,7 @@
   "tag": "windows-v10.0.0",
   "sha256": "5b9169758a7ecb69583606fc63af7fb20e596ba9f1db98810535708d80a1eb7b",
   "bytes": 40025486,
-  "notes": "PyCmd 10: your own AI key (free setup in a minute), light by default, the AI works live in Notes, Creator and Paint, smoother animations everywhere.",
+  "notes": "PyCmd 10.1: the AI agent works with Google Gemini after a web search or any other step.",
   "sizeText": "38 MB",
   "releasedAt": "2026-12-15T18:50:22Z",
   "minWindows": "10",
