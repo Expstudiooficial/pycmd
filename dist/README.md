@@ -1,17 +1,29 @@
 # Prebuilt APK
 
-`PyCmd-5.2.0.apk` — ready to install, nothing else needed.
+`PyCmd-10.0.0.apk` — ready to install, nothing else needed.
 
 | | |
 |---|---|
 | Package | `com.expstudio.pycmd.debug` |
-| Version | 5.2.0 |
+| Version | 10.0.0 |
 | Size | 27 MB |
 | Signed with | the key in [`keystore/`](../keystore/), committed so updates can install over it |
 | Works on | Android 7.0 (API 24) and newer, **arm64-v8a and x86_64** — every phone since about 2016, and emulators |
 | SHA-256 | see [SHA256SUMS.txt](SHA256SUMS.txt) |
 
 The universal APK, as in 2.7.0: one file for a phone and for an emulator.
+
+## What is new in 10.0.0
+
+- **Version 10 for everyone:** the phone and the PC now share version numbers.
+- **Your own AI key, no PyCmd limits:** the agent runs on an AI service you pick - 14 providers, NVIDIA NIM first - and the model list comes straight from the provider. A guided, animated setup gets you a free key (NVIDIA NIM, Gemini or Groq) in about a minute.
+- **Light by default:** the new Paper look. Status bar icons follow the theme. Your chosen theme stays.
+- **The AI works inside your apps:** it makes and runs whole Notes boards and works on them live (reads what you selected; moves, edits, ticks, arranges, selects - one Undo takes it back); edits Creator games block by block and exports them as one web page.
+- **Paint animates:** bones with three handles (stretch, bend, grow), animated bends, onion skin, motion styles, sprite sheets and video export.
+- **Smoother everywhere:** screens glide in, tabs pop, cards press, chat messages slide in, clean switches with a haptic tick. Reduced motion turns it off.
+- **Fixed:** links in tool pages (like "Get a key") now open in the browser.
+- **Removed:** Local AI (models on the phone) - the app is smaller - and the daily AI limits.
+- New guides: Creator, Notes and the AI agent.
 
 ## What is new in 5.2.0
 
