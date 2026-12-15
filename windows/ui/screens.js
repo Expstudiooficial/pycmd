@@ -1383,6 +1383,9 @@ async function Docs(screen) {
   const guides = [
     ['README.md', 'What PyCmd is', 'The tour: every screen, and what it does.'],
     ['TUTORIAL.md', 'Getting started', 'From a fresh install to a running program.'],
+    ['AGENT.md', 'The AI agent', 'Your own AI key (NVIDIA NIM, Gemini, Groq... free), and what the agent can do.'],
+    ['CREATOR.md', 'Creator', 'Blocks that write code, and Studio for 2D and 3D games, export included.'],
+    ['NOTES.md', 'Notes', 'Cards, to-do lists, arrows, boards, sync, every key - and the AI on your boards.'],
     ['LEARN.md', 'PyCmd Learn', 'Fifty languages, and lessons marked by running them.'],
     ['TOOLCHAINS.md', 'Compilers and languages', 'What runs what, and installing the rest in one click.'],
     ['ANDROID-LAB.md', 'Android Lab', 'A real Android device on this PC, and fixing acceleration.'],
