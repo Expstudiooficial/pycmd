@@ -119,6 +119,10 @@ def _request(url: str, headers: dict, body=None, timeout: float = TIMEOUT):
         text = error.read().decode("utf-8", "replace")[:2000]
         try:
             payload = json.loads(text)
+            if isinstance(payload, list):          # Gemini answers errors as a list: [{"error": {...}}]
+                payload = next((p for p in payload if isinstance(p, dict)), {})
+            if not isinstance(payload, dict):
+                payload = {"message": str(payload)}
             message = payload.get("error")
             message = message.get("message") if isinstance(message, dict) else message or payload.get("message") or payload.get("detail")
         except ValueError:
@@ -248,14 +252,27 @@ def chat(workspace: str, pid: str, model: str, messages: list, tools: list = Non
     try:
         reply = _request(_base(pid, e) + "/chat/completions", _headers(pid, key), body)
     except ProviderError as error:
-        # Some models cannot call tools: ask again without them, the agent then reads TOOL lines from the text.
-        if tools and getattr(error, "code", 0) in (400, 404, 422) and re.search(r"tool|function", str(error), re.I):
+        reply, code = None, getattr(error, "code", 0)
+        # Some providers refuse the earlier tool steps in the history (their format differs a little):
+        # ask again with those steps written out as text, tools still on.
+        if code in (400, 422) and any(m.get("tool_calls") or m.get("role") == "tool" for m in messages):
+            body["messages"] = _flatten(messages)
+            try:
+                reply = _request(_base(pid, e) + "/chat/completions", _headers(pid, key), body)
+            except ProviderError as again:
+                error, code = again, getattr(again, "code", 0)
+        # Some models cannot call tools at all: ask again without them, the agent then reads tool lines from the text.
+        if reply is None and tools and code in (400, 404, 422) and re.search(r"tool|function", str(error), re.I):
             body.pop("tools", None)
             body.pop("tool_choice", None)
             body["messages"] = _flatten(messages)
             reply = _request(_base(pid, e) + "/chat/completions", _headers(pid, key), body)
-        else:
-            raise
+        if reply is None:
+            raise error
+    if isinstance(reply, list):
+        reply = next((r for r in reply if isinstance(r, dict)), {})
+    if not isinstance(reply, dict):
+        raise ProviderError("The provider sent an answer PyCmd could not read.")
     choice = (reply.get("choices") or [{}])[0]
     msg = choice.get("message") or {}
     text = msg.get("content") or ""

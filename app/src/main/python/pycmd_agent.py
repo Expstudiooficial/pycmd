@@ -771,7 +771,7 @@ def _messages(history: list, settings: dict, platform: str) -> list:
         if i == len(recent) - 1 and not content.startswith("ERROR"):
             content += ("\n\n(That worked. If the user's request is now complete, do NOT call any more tools - "
                         "reply with a short summary of what you did. Otherwise call the next tool.)")
-        body.append({"role": "tool", "tool_call_id": cid, "content": content or "(no output)"})
+        body.append({"role": "tool", "tool_call_id": cid, "name": str(m.get("name") or "tool"), "content": content or "(no output)"})
     size = lambda: sum(len(x["content"]) + len(json.dumps(x.get("tool_calls", ""))) for x in body) + len(sent[0]["content"])
     while len(body) > 1 and size() > MAX_CHARS:  # auto-compact: drop the oldest turns
         body.pop(0)

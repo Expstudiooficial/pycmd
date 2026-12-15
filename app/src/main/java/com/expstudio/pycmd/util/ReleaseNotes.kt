@@ -41,6 +41,14 @@ object ReleaseNotes {
 
     val ALL: List<ReleaseNote> = listOf(
         ReleaseNote(
+            versionCode = 55,
+            versionName = "10.1.0",
+            headline = "The AI agent works with Google Gemini after a web search or any other step.",
+            fixed = listOf(
+                "With Google Gemini, the agent stopped after its first step (a web search, a file list...) with \"AttributeError: 'list' object has no attribute 'get'\". Gemini's error replies are read properly now, and when a provider refuses the earlier steps the agent asks again with them written out - it carries on.",
+            ),
+        ),
+        ReleaseNote(
             versionCode = 54,
             versionName = "10.0.0",
             headline = "PyCmd 10: your own AI key, a light new look, and an AI that works inside Notes, Creator and Paint.",
