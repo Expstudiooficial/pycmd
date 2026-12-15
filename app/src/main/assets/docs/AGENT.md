@@ -40,8 +40,9 @@ models that cannot still work, more slowly.
 ## What it can control
 - **Creator**: make games, add and remove objects, write scripts, change any block's values,
   insert, move and delete blocks, and export a game as one .html that plays in any browser.
-- **Notes**: read every card with its position and what you selected, add, edit, move, resize,
-  tick, arrange, link, select and delete cards - live, while Notes is open.
+- **Notes**: make, open, rename and delete whole boards (blank or from a template), read every card
+  with its position and what you selected, add, edit, move, resize, tick, arrange, link, select and
+  delete cards - live, while Notes is open.
 - **Office**: write and change documents, sheets, slides, flowcharts, outlines and plans.
 - **Paint**: make designs from shapes and text.
 - **Files, Python, the console, plugins, music, the web, themes and the screen.**

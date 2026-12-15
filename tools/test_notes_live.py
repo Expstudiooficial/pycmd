@@ -75,6 +75,9 @@ const T = (name, payload) => fetch(URL + '/tool', { method: 'POST', body: JSON.s
   const onPage = await page.$$eval('.card', cs => cs.map(c => c.dataset.id));
   out.both = [mine.length === 1 && final.includes(mine[0]), final.includes(ai.card)];
   out.pageBoth = [onPage.includes(mine[0]), onPage.includes(ai.card)];
+  // 7. the AI makes a whole new board: the open page switches to it
+  const nb = await T('notes_board', { action: 'new', name: 'Made by the AI', template: 'kanban' }); await page.waitForTimeout(2500);
+  out.newBoard = [nb.ok, await page.inputValue('#boardName'), (await texts()).length];
   await page.screenshot({ path: process.argv[3] });
   console.log(JSON.stringify(out)); await br.close();
 })();
@@ -99,5 +102,6 @@ t("notes_select selects in the page", sorted(o["pageSel"]) == sorted(o["wanted"]
 t("Undo takes the AI change back", o["undo"][1] == o["undo"][0] + 1 and o["undo"][2] == o["undo"][0], o.get("undo"))
 t("user + AI at the same time: both kept (saved)", all(o["both"]), o.get("both"))
 t("...and both on screen", all(o["pageBoth"]), o.get("pageBoth"))
+t("a new board from the AI opens in the page", o["newBoard"][0] and o["newBoard"][1] == "Made by the AI" and o["newBoard"][2] >= 3, o.get("newBoard"))
 t("no page errors", not o["errors"], o.get("errors"))
 print(f"{ok} passed, {bad} failed"); sys.exit(1 if bad else 0)
