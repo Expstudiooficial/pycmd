@@ -453,3 +453,24 @@ window.addEventListener('DOMContentLoaded', () => {
     if (reply.ok && reply.ready) PyCmd.fire({ kind: 'ready', ...reply });
   });
 });
+
+// Every .switch is a real switch for the keyboard and screen readers: focusable, says on/off,
+// Space or Enter flips it (the click handler each screen gave it does the rest).
+(() => {
+  if (typeof MutationObserver === 'undefined') return;   // only the test's fake page lacks it
+  const mark = (n) => {
+    if (!n.hasAttribute('tabindex')) n.setAttribute('tabindex', '0');
+    n.setAttribute('role', 'switch');
+    n.setAttribute('aria-checked', n.classList.contains('on') ? 'true' : 'false');
+  };
+  const scan = (root) => { if (root.classList && root.classList.contains('switch')) mark(root); if (root.querySelectorAll) root.querySelectorAll('.switch').forEach(mark); };
+  new MutationObserver((changes) => changes.forEach((c) => {
+    if (c.type === 'attributes') { if (c.target.classList.contains('switch')) mark(c.target); return; }
+    c.addedNodes.forEach((n) => { if (n.nodeType === 1) scan(n); });
+  })).observe(document.documentElement, { subtree: true, childList: true, attributes: true, attributeFilter: ['class'] });
+  scan(document.documentElement);
+  document.addEventListener('keydown', (e) => {
+    const t = e.target;
+    if (t && t.classList && t.classList.contains('switch') && (e.key === ' ' || e.key === 'Enter')) { e.preventDefault(); t.click(); }
+  });
+})();

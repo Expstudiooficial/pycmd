@@ -287,18 +287,27 @@ pre.out {
 }
 .pill.off { color: var(--faint); }
 
+/* On/off switch: one size of thumb that glides across (a little overshoot, like a spring), the track
+   fades to the accent, the thumb stretches while pressed. Keyboard: Tab to it, Space or Enter flips it. */
 .switch {
-  width: 40px; height: 22px; border-radius: 20px;
+  width: 42px; height: 24px; border-radius: 20px; box-sizing: border-box;
   border: 1px solid var(--line); background: var(--bg);
-  position: relative; cursor: pointer; flex: 0 0 auto;
+  position: relative; cursor: pointer; flex: 0 0 auto; outline: none;
+  transition: background-color .22s ease, border-color .22s ease, box-shadow .15s ease;
 }
 .switch::after {
-  content: ""; position: absolute; top: 2px; left: 2px;
-  width: 16px; height: 16px; border-radius: 50%;
-  background: var(--dim); transition: left .12s, background .12s;
+  content: ""; position: absolute; top: 3px; left: 3px;
+  width: 16px; height: 16px; border-radius: 9px;
+  background: var(--dim); box-shadow: 0 1px 2px rgba(0, 0, 0, .35);
+  transition: transform .26s cubic-bezier(.34, 1.4, .64, 1), width .15s ease, background-color .22s ease;
 }
-.switch.on { background: var(--accent-bg); border-color: var(--accent); }
-.switch.on::after { left: 20px; background: var(--good); }
+.switch:hover { border-color: color-mix(in srgb, var(--accent) 45%, var(--line)); }
+.switch:focus-visible { box-shadow: 0 0 0 3px color-mix(in srgb, var(--accent) 35%, transparent); }
+.switch:active::after { width: 21px; }
+.switch.on { background: var(--accent); border-color: var(--accent); }
+.switch.on::after { transform: translateX(18px); background: #fff; }
+.switch.on:active::after { transform: translateX(13px); }
+@media (prefers-reduced-motion: reduce) { .switch, .switch::after { transition: none; } }
 
 .empty {
   color: var(--dim); font-size: 13px; padding: 20px 14px;
