@@ -53,7 +53,7 @@ object ReleaseNotes {
                 "The AI edits Creator games block by block and exports a game as one web page that plays anywhere.",
                 "Paint's Simple mode: every bone has three handles - stretch from the end, bend from the middle, grow a new bone from any joint - and bends and stretches animate. Onion skin, motion styles, sprite sheets and video export.",
                 "New guides: Creator, Notes and the AI agent.",
-                "Cleaner switches everywhere, with a smooth slide and a haptic tick.",
+                "Smoother everywhere: screens glide in, tabs pop, cards and buttons press under your finger, chat messages slide in, and switches slide with a haptic tick. Reduced motion (Appearance) turns it all off.",
             ),
             fixed = listOf(
                 "Links in tool pages (like 'Get a key') now open in the browser - before, they did nothing.",
