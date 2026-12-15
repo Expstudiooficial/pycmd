@@ -23,11 +23,12 @@ html,body{height:100%;overflow:hidden}body{display:flex;flex-direction:column}
 #banner{display:none;padding:6px 10px;font-size:12px;background:var(--k-hi);border-bottom:1px solid var(--k-line);cursor:pointer}#banner.on{display:block}
 .msg.user.auto{opacity:.75;font-size:.9em;border-style:dashed}.warn{color:var(--k-bad)}
 .sum{border:1px solid var(--k-line);border-left:3px solid var(--k-acc);border-radius:10px;margin:8px 0;max-width:860px;font-size:13px}.sum .h{padding:6px 10px;cursor:pointer;color:var(--k-mut)}.sum .b{display:none;padding:0 10px 8px;white-space:pre-wrap}.sum.open .b{display:block}
+.pv{border:1px solid var(--k-line);border-radius:12px;padding:8px 10px;margin:8px 0;background:var(--k-sur)}.pv .row{display:flex;gap:6px;align-items:center;margin-top:6px}.pv a{font-size:12px;color:var(--k-acc)}.pv input{min-width:0}.pv .pr{font-size:12px;margin-top:4px}.pv .pb{width:100%;margin-top:6px}
 .empty{text-align:center;color:var(--k-mut);margin-top:12vh}.empty h1{font-size:22px;color:var(--k-fg)}
 </style></head>
 <body>
 <div class="top"><b>✦ Agent</b><span class="meter" id="meter">…</span>
-  <select id="prov" title="Which AI answers - switch any time, even mid-chat"><option value="cloud">☁ Cloud</option><option value="local">💻 Local</option></select>
+  <select id="prov" title="Which AI provider answers - switch any time, even mid-chat"></select><select id="mdl" title="Model (the list comes from the provider)" style="max-width:190px"></select><button id="keys" title="AI providers and API keys">🔑</button>
   <select id="mode" title="What it may do"><option value="ask">Ask before changes</option><option value="auto">Do it (auto)</option><option value="read">Read only</option></select>
   <button id="cmp" title="Compact this chat (summarise it to save tokens)">✂</button><button id="rout" title="Routines">⏱</button><button id="newc" title="New chat">＋</button><button id="hist" title="Chats">☰</button><button id="set" title="Settings">⚙</button></div>
 <div id="banner"></div><div id="log"></div>
@@ -39,10 +40,13 @@ PT.boot(function () {
   var $ = function (i) { return document.getElementById(i); };
   var S = Object.assign({ mode: 'ask', custom: '', steps: 25, enter: true, compact: false, allow: {}, font: 14, autoOpenErrors: true,
     taskCap: 40000, rounds: 3, autoRetry: true, autoResume: true, sound: true, warn: true, routines: [],
-    autoCompact: true, compactAt: 60000, cloud: true, provider: 'cloud' }, PT.get('agent.set', {}));
+    autoCompact: true, compactAt: 60000, cloud: true, provider: '', models: {} }, PT.get('agent.set', {}));
+  if (S.provider === 'cloud' || S.provider === 'local') S.provider = '';   // the old PyCmd cloud model and local models are gone
+  if (S.taskCap === 40000) S.taskCap = 0;   // no daily limits any more: no task budget by default
+  if (!S.models) S.models = {};
   var MAX_CHATS = 10, MAX_ITEMS = 400, MAX_TEXT = 20000, MAX_TOOL = 6000, OLD_TOOL = 800;
   if (S.steps === 8) S.steps = 25; // the old default
-  var chats = PT.get('agent.chats', []), cur = null, busy = false, stopped = false, usage = null, queue = [], run = null;
+  var chats = PT.get('agent.chats', []), cur = null, busy = false, stopped = false, queue = [], run = null;
   document.body.style.fontSize = S.font + 'px';
   function saveSet() { PT.set('agent.set', S); }
   // limits, so chats stay small on the device and in the cloud
@@ -102,9 +106,6 @@ PT.boot(function () {
       cloudInfo = 'In your cloud: ' + r.chats.length + ' chats, ' + Math.ceil((r.bytes || 0) / 1024) + ' KB';
     });
   }
-  var CONTINUE = '(auto) The daily AI limits have reset. Carry on with the task from where you stopped.';
-  function nextReset() { var d = new Date(); d.setUTCHours(24, 0, 0, 0); return d.toISOString(); }
-  function left(ms) { ms = Math.max(0, ms); var h = Math.floor(ms / 3600000), m = Math.ceil(ms % 3600000 / 60000); if (m === 60) { h++; m = 0; } return (h ? h + 'h ' : '') + m + 'm'; }
   // ---- the app: Android PyToolNative.agent (sync), PC PyTool.agent (promise)
   function call(name, payload) {
     try {
@@ -141,11 +142,10 @@ PT.boot(function () {
   function draw() {
     var l = $('log'); l.innerHTML = '';
     if (!cur || !cur.items.length) {
-      l.innerHTML = '<div class="empty"><h1>What should PyCmd do?</h1><p>It can use your files, Python, the console and every plugin, Notes, Learn, music, Creator, themes and the screen.</p><p class="mut">Changes ask first unless you pick “Do it”. Up to ' + S.steps + ' steps per message' + (S.rounds ? ', then it keeps going by itself ' + S.rounds + ' more times' : '') + '. Up to 40,000 tokens per request.</p></div>';
+      l.innerHTML = '<div class="empty"><h1>What should PyCmd do?</h1><p>It can use your files, Python, the console and every plugin, Notes, Learn, music, Creator, themes and the screen.</p><p class="mut">Changes ask first unless you pick “Do it”. Up to ' + S.steps + ' steps per message' + (S.rounds ? ', then it keeps going by itself ' + S.rounds + ' more times' : '') + '. It uses the AI provider and model picked at the top, with your own key.</p></div>';
       return;
     }
     cur.items.forEach(function (it, i) { l.appendChild(item(it, i)); });
-    if (cur.resume) l.appendChild(resumeCard());
     if (queue.length) l.appendChild(PT.el('<div class="think">⏳ ' + queue.length + ' message' + (queue.length > 1 ? 's' : '') + ' waiting - they run next.</div>'));
     scroll();
   }
@@ -181,14 +181,6 @@ PT.boot(function () {
   }
   function thinking(on, text) { var t = document.querySelector('.think.live'); if (t) t.remove(); if (on) { var d = PT.el('<div class="think live"><i>●</i> ' + PT.esc(text || 'Thinking…') + '</div>'); $('log').appendChild(d); scroll(); } }
   function setBusy(b) { busy = b; $('stop').hidden = !b; $('send').textContent = b ? 'Queue' : 'Send'; $('q').placeholder = b ? 'Type the next thing - it runs when this is done…' : 'Ask PyCmd to do something…'; }
-  function resumeCard() {
-    var at = Date.parse(cur.resume.at), c = PT.el('<div class="card2"><b>⏸ Paused: the daily AI limit was reached.</b><br><span class="rs"></span><div class="row"><button class="p">Continue now</button><button>Cancel auto-continue</button></div></div>');
-    c.querySelector('.rs').textContent = S.autoResume ? 'Limits reset in ' + left(at - Date.now()) + ' - this chat carries on by itself then, if PyCmd is open on this tab and this chat.' : 'Limits reset in ' + left(at - Date.now()) + '. Auto-continue is off in Settings.';
-    var b = c.querySelectorAll('button');
-    b[0].onclick = function () { delete cur.resume; keepChats(); send(CONTINUE, { auto: true }); };
-    b[1].onclick = function () { delete cur.resume; keepChats(); draw(); };
-    return c;
-  }
   // ---- the loop
   function history() { return cur.items.filter(function (x) { return x.role === 'user' || x.role === 'assistant' || x.role === 'summary' || (x.role === 'tool' && x.ok != null); }).map(function (x) { return x.role === 'tool' ? { role: 'tool', name: x.name, args: x.args || {}, content: (x.ok === false ? 'ERROR: ' : '') + (x.content || '') } : x.role === 'summary' ? { role: 'user', content: '(Summary of our earlier conversation - you wrote it, continue from it)\n' + x.content } : { role: x.role, content: x.content }; }); }
   // ---- compacting: the model rewrites the old part of the chat as a dense summary
@@ -201,9 +193,8 @@ PT.boot(function () {
     var old = cur.items.slice(0, cut), was = old.filter(function (x) { return x.role !== 'note'; }).length;
     var msgs = old.filter(function (x) { return x.role !== 'note'; }).map(function (x) { return x.role === 'tool' ? { role: 'tool', name: x.name, args: x.args, content: x.content } : { role: x.role, content: x.content }; });
     thinking(true, 'Compacting the chat…');
-    job('compact', { messages: msgs, words: S.compactWords || 350, provider: S.provider }).then(function (r) {
+    job('compact', { messages: msgs, words: S.compactWords || 350, provider: S.provider, model: S.models[S.provider] || '' }).then(function (r) {
       thinking(false);
-      if (r.usage) meter(r.usage);
       if (!r.ok || !r.summary) { if (manual) PT.toast('Could not compact: ' + (r.error || 'no answer')); return then && then(); }
       var before = JSON.stringify(old).length;
       cur.items = [{ role: 'summary', content: r.summary, at: Date.now(), was: was, tokens: r.tokens }].concat(cur.items.slice(cut));
@@ -217,7 +208,6 @@ PT.boot(function () {
     opt = opt || {}; text = String(text || '').trim(); if (!text) return;
     if (busy) { queue.push({ text: text, chat: cur && cur.id }); draw(); PT.toast('Queued - it runs when this is done'); return; }
     if (!cur) newChat();
-    delete cur.resume;
     cur.items.push({ role: 'user', content: text, at: Date.now(), auto: !!opt.auto });
     if (!cur.title || cur.title === 'New chat') cur.title = (opt.title || text).slice(0, 40);
     keepChats(); draw(); setBusy(true); stopped = false;
@@ -226,38 +216,30 @@ PT.boot(function () {
     loop(0);
   }
   function settingsFor(step) {
-    var o = {}; ['mode', 'custom', 'provider'].forEach(function (k) { o[k] = S[k]; });
-    o.budget = { usage: usage, step: step, steps: S.steps, task_tokens: run ? run.tokens : 0, task_cap: S.taskCap };
+    var o = {}; ['mode', 'custom', 'provider'].forEach(function (k) { o[k] = S[k]; }); o.model = S.models[S.provider] || '';
+    o.budget = { step: step, steps: S.steps, task_tokens: run ? run.tokens : 0, task_cap: S.taskCap };
     return o;
   }
   function note(text) { cur.items.push({ role: 'note', content: text, at: Date.now() }); keepChats(); draw(); }
   function loop(step) {
     if (stopped) return finish('Stopped.');
-    if (S.taskCap && S.provider !== 'local' && run.tokens >= S.taskCap) return finish('This task used its budget of ' + S.taskCap.toLocaleString() + ' tokens (' + run.tokens.toLocaleString() + '). Say "go on" to give it more, or raise the task budget in Settings.');
+    if (S.taskCap && run.tokens >= S.taskCap) return finish('This task used its budget of ' + S.taskCap.toLocaleString() + ' tokens (' + run.tokens.toLocaleString() + '). Say "go on" to give it more, or raise the task budget in Settings.');
     if (step >= S.steps) {
       if (run.rounds < S.rounds) { run.rounds++; note('↻ Used ' + S.steps + ' steps - carrying on by itself (' + run.rounds + ' of ' + S.rounds + ').'); return loop(0); }
       return finish('I used all ' + S.steps + ' steps' + (S.rounds ? ' ' + (S.rounds + 1) + ' times' : '') + ' for this request. Say "go on" to let me continue.');
     }
     thinking(true, step ? 'Working… step ' + (step + 1) + (run.tokens ? ' · ' + run.tokens.toLocaleString() + ' tokens so far' : '') : 'Thinking…');
-    var t0 = Date.now(), local = S.provider === 'local';
+    var t0 = Date.now();
     job('chat', { messages: history(), settings: settingsFor(step) }, function (p) { thinking(true, p + ' · ' + Math.round((Date.now() - t0) / 1000) + ' s'); }).then(function (r) {
       thinking(false);
       if (r.stopped) return finish('Stopped.');
-      if (!r.ok && r.local && r.retry) {   // the local model is still starting or loading (first time: downloading)
-        run.retries++; thinking(true, (r.error || 'Local model starting') + ' · waiting ' + Math.round(run.retries * 5 / 60) + ' min - Stop to give up');
-        return setTimeout(function () { thinking(false); loop(step); }, 5000);
-      }
       if (stopped) return finish('Stopped.');
-      if (r.usage) meter(r.usage);
-      if (r.tokens && !r.local) run.tokens += r.tokens;
-      if (r.local) localMeter(r);
-      if (!r.ok && r.limit) {
-        cur.resume = { at: r.reset_at || (r.usage && r.usage.reset_at) || nextReset() };
-        return finish('⏸ ' + (r.error || 'The daily AI limit was reached.'), true);
-      }
+      if (r.tokens) run.tokens += r.tokens;
+      if (r.ok) meter(r);
+      if (!r.ok && r.need_key) { finish('🔑 ' + r.error, true); return providers(); }
       if (!r.ok && r.retry && S.autoRetry && run.retries < 3) {
-        run.retries++; thinking(true, 'The AI did not answer - trying again (' + run.retries + ' of 3)…');
-        return setTimeout(function () { thinking(false); loop(step); }, 2500 * run.retries);
+        run.retries++; var wait = (r.wait || 2.5 * run.retries) * 1000; thinking(true, (r.wait ? 'The provider is busy - waiting ' + r.wait + ' s' : 'The AI did not answer - trying again') + ' (' + run.retries + ' of 3)…');
+        return setTimeout(function () { thinking(false); loop(step); }, wait);
       }
       if (!r.ok) return finish('⚠ ' + (r.error || 'Something went wrong.'), true);
       run.retries = 0;
@@ -284,32 +266,84 @@ PT.boot(function () {
     if (run && S.sound && Date.now() - run.started > 15000) { try { PT.beep(660, .15); setTimeout(function () { PT.beep(990, .2); }, 180); } catch (e) {} }
     if (run && run.tokens) cur.items[cur.items.length - 1].task = run.tokens;
     var next = queue.shift();
-    if (next && !(cur && cur.resume)) { var c = chats.filter(function (x) { return x.id === next.chat; })[0]; if (c) cur = c; setTimeout(function () { send(next.text); }, 300); }
+    if (next) { var c = chats.filter(function (x) { return x.id === next.chat; })[0]; if (c) cur = c; setTimeout(function () { send(next.text); }, 300); }
     else if (next) queue.unshift(next);
     checkRoutines();
   }
   var warned = {};
   function warnings() {
-    if (!S.warn || !usage) return;
-    var f = 1 - usage.tokens / usage.token_limit, rq = usage.request_limit - usage.requests, k = usage.day || '';
-    if ((f < 0.1 || rq <= 2) && !warned[k + 'b']) { warned[k + 'b'] = 1; PT.toast('⚠ Almost out of AI for today: ' + (usage.token_limit - usage.tokens).toLocaleString() + ' tokens, ' + rq + ' requests left'); }
-    else if ((f < 0.25 || rq <= 6) && !warned[k + 'a']) { warned[k + 'a'] = 1; PT.toast('AI budget getting low: ' + Math.round(f * 100) + '% of today left'); }
+    if (!S.warn) return;
     if (S.taskCap && run && run.tokens > S.taskCap * 0.8 && !run.warned) { run.warned = 1; PT.toast('This task has used ' + Math.round(run.tokens / S.taskCap * 100) + '% of its budget'); }
   }
   function retry() { if (busy) return; var last = cur.items.map(function (x) { return x.role; }).lastIndexOf('user'); if (last < 0) return; var text = cur.items[last].content; cur.items = cur.items.slice(0, last); send(text); }
   function newChat() {
     if (chats.length >= MAX_CHATS) { var old = chats[chats.length - 1]; PT.toast('Up to ' + MAX_CHATS + ' chats - removed the oldest: ' + (old.title || '').slice(0, 30)); }
     cur = { id: Date.now().toString(36), title: 'New chat', at: Date.now(), items: [] }; chats.unshift(cur); keepChats(); draw(); }
-  // ---- usage meter
-  function localMeter(r) { $('meter').innerHTML = '<span>💻 Local model · no limits' + (r && r.seconds ? ' · last answer ' + r.seconds + ' s' : '') + '</span><div class="bar"><i style="width:100%;opacity:.35"></i></div>'; }
-  function meter(u) {
-    usage = u;
-    if (S.provider === 'local') return localMeter();
-    var tp = Math.min(100, u.tokens / u.token_limit * 100), rp = Math.min(100, u.requests / u.request_limit * 100), hi = Math.max(tp, rp);
-    var reset = u.reset_at ? ' · resets in ' + left(Date.parse(u.reset_at) - Date.now()) : '';
-    $('meter').innerHTML = '<span' + (hi > 75 ? ' class="warn"' : '') + '>Today: ' + u.tokens.toLocaleString() + ' / ' + u.token_limit.toLocaleString() + ' tokens · ' + u.requests + ' / ' + u.request_limit + ' requests' + (hi > 50 ? reset : '') + '</span><div class="bar"><i style="width:' + hi + '%' + (hi > 90 ? ';background:var(--k-bad)' : '') + '"></i></div>';
+  // ---- provider & model
+  var PROV = [];
+  function provName(id) { var p = PROV.filter(function (x) { return x.id === id; })[0]; return p ? p.name : id; }
+  function meter(r) {
+    var m = (r && r.model) || S.models[S.provider] || '';
+    var has = PROV.some(function (x) { return x.id === S.provider && x.has_key; });
+    $('meter').innerHTML = has ? '<span>' + PT.esc(provName(S.provider)) + (m ? ' · ' + PT.esc(m.split('/').pop()) : '') + (run && run.tokens ? ' · ' + run.tokens.toLocaleString() + ' tokens this task' : '') + '</span>' : '<span class="warn">No AI provider yet - tap 🔑</span>';
   }
-  function refresh() { call('usage', {}).then(function (r) { if (r.ok && r.usage) meter(r.usage); else $('meter').textContent = r.signed_out ? 'Sign in (Learn › Account) to use the agent' : 'offline'; }); }
+  function refresh() {
+    call('providers', { op: 'list' }).then(function (r) {
+      if (!r.ok) return;
+      PROV = r.providers; var sel = $('prov'); sel.innerHTML = '';
+      PROV.forEach(function (p) { var o = document.createElement('option'); o.value = p.id; o.textContent = (p.has_key ? '✓ ' : '') + p.name; sel.appendChild(o); });
+      if (!S.provider || r.ready.indexOf(S.provider) < 0) S.provider = r.ready[0] || S.provider || 'nvidia';
+      sel.value = S.provider; models(false); meter();
+    });
+  }
+  function models(fresh) {
+    var sel = $('mdl'), pid = S.provider, p = PROV.filter(function (x) { return x.id === pid; })[0];
+    var want = S.models[pid] || (p && p.model) || '';
+    sel.innerHTML = '<option value="' + PT.esc(want) + '">' + PT.esc(want || 'Pick a model') + '</option>';
+    if (!p || !p.has_key) { sel.disabled = true; return; }
+    sel.disabled = false;
+    job('providers', { op: 'models', body: { id: pid, refresh: !!fresh } }).then(function (r) {
+      if (pid !== S.provider) return;
+      if (!r.ok) { PT.toast(r.error || 'Could not load the models'); return; }
+      sel.innerHTML = ''; var list = r.models.slice(); if (want && list.indexOf(want) < 0) list.unshift(want);
+      list.forEach(function (n) { var o = document.createElement('option'); o.value = n; o.textContent = n; sel.appendChild(o); });
+      var more = document.createElement('option'); more.value = '__refresh'; more.textContent = '↻ Reload the list'; sel.appendChild(more);
+      sel.value = want && list.indexOf(want) >= 0 ? want : list[0] || '';
+      if (!S.models[pid] && sel.value) { S.models[pid] = sel.value; saveSet(); }
+      meter();
+    });
+  }
+  /* AI providers: your own keys. The key goes to the app, never back to this page. */
+  function providers() {
+    call('providers', { op: 'list' }).then(function (r) {
+      PROV = r.providers || PROV;
+      panel('<h2>🔑 AI providers</h2><p class="mut">Use your own API key - no PyCmd limits. Free keys: <b>NVIDIA NIM</b>, Google Gemini, Groq, Cerebras, Mistral and OpenRouter (models ending in :free). Keys are kept only on this device and go only to that provider. The model list is read from the provider itself.</p>' +
+        PROV.map(function (p) {
+          return '<div class="pv" data-id="' + p.id + '"><div class="row"><b class="grow">' + PT.esc(p.name) + (p.has_key ? ' <span style="color:var(--k-acc)">✓</span>' : '') + '</b>' + (p.key_url ? '<a href="' + PT.esc(p.key_url) + '" target="_blank" rel="noopener">Get a key ↗</a>' : '') + '</div>' +
+            '<div class="mut">' + PT.esc(p.note) + '</div>' + (p.id === 'custom' ? '<input class="pb" placeholder="Server address, e.g. http://192.168.1.5:1234/v1" value="' + PT.esc(p.base) + '">' : '') +
+            '<div class="row"><input class="pk grow" type="password" autocomplete="off" placeholder="' + (p.has_key && p.key_end ? 'Saved key …' + PT.esc(p.key_end) + ' - paste to replace' : 'Paste your API key') + '"><button class="p ps">Save</button><button class="pt">Test</button>' + (p.has_key ? '<button class="bad pd" title="Forget this key">✕</button>' : '') + '</div><div class="mut pr"></div></div>';
+        }).join(''), function () {
+        document.querySelectorAll('.pv').forEach(function (box) {
+          var id = box.dataset.id, out = box.querySelector('.pr');
+          box.querySelector('.ps').onclick = function () {
+            var body = { id: id }, k = box.querySelector('.pk').value.trim(), b = box.querySelector('.pb');
+            if (k) body.key = k; if (b) body.base = b.value.trim();
+            if (!k && !b) { out.textContent = 'Paste a key first.'; return; }
+            call('providers', { op: 'set', body: body }).then(function () { out.textContent = 'Saved - testing…'; test(id, out, true); });
+          };
+          box.querySelector('.pt').onclick = function () { test(id, out, false); };
+          var del = box.querySelector('.pd'); if (del) del.onclick = function () { call('providers', { op: 'set', body: { id: id, key: '' } }).then(function () { refresh(); providers(); }); };
+        });
+      });
+    });
+  }
+  function test(id, out, use) {
+    out.textContent = 'Testing…';
+    job('providers', { op: 'test', body: { id: id } }).then(function (r) {
+      out.textContent = r.ok ? '✓ ' + r.message : '⚠ ' + (r.error || 'It did not work');
+      if (r.ok && use) { S.provider = id; saveSet(); refresh(); }
+    });
+  }
   // ---- panels
   function panel(html, wire) { $('panel').innerHTML = html; $('side').classList.add('on'); wire(); }
   $('side').onclick = function (e) { if (e.target === $('side')) $('side').classList.remove('on'); };
@@ -317,10 +351,9 @@ PT.boot(function () {
     panel('<h2>Settings</h2><label>Your instructions (it follows these every time)</label><textarea id="sc">' + PT.esc(S.custom) + '</textarea>' +
       '<label>Steps per message (each step is one AI request)</label><input id="ss" type="number" min="1" max="100" value="' + S.steps + '">' +
       '<label>When the steps run out, keep going by itself this many more times (0 = stop and ask)</label><input id="sr" type="number" min="0" max="10" value="' + S.rounds + '">' +
-      '<label>Task budget: stop one task after this many tokens (0 = no limit)</label><input id="sb" type="number" min="0" step="5000" value="' + S.taskCap + '">' +
-      '<label><input type="checkbox" id="sau"' + (S.autoResume ? ' checked' : '') + '> When the daily limit stops a task, carry on by itself once limits reset (PyCmd open on this tab and chat)</label>' +
+      '<button id="skeys" style="margin:6px 0">🔑 AI providers and keys</button><label>Task budget: stop one task after this many tokens (0 = no limit)</label><input id="sb" type="number" min="0" step="5000" value="' + S.taskCap + '">' +
       '<label><input type="checkbox" id="sar"' + (S.autoRetry ? ' checked' : '') + '> Try again by itself when the AI does not answer</label>' +
-      '<label><input type="checkbox" id="sw"' + (S.warn ? ' checked' : '') + '> Warn me when the AI budget gets low</label>' +
+      '<label><input type="checkbox" id="sw"' + (S.warn ? ' checked' : '') + '> Warn me when a task gets near its budget</label>' +
       '<label><input type="checkbox" id="snd"' + (S.sound ? ' checked' : '') + '> Sound when a long task finishes</label>' +
       '<label><input type="checkbox" id="sac"' + (S.autoCompact ? ' checked' : '') + '> Compact a chat by itself when it gets long (✂ does it now)</label>' +
       '<label>Compact when the chat is bigger than (characters)</label><input id="sca" type="number" min="10000" step="10000" value="' + S.compactAt + '">' +
@@ -330,12 +363,12 @@ PT.boot(function () {
       '<label><input type="checkbox" id="sk"' + (S.compact ? ' checked' : '') + '> Compact: keep tool details closed</label>' +
       '<label><input type="checkbox" id="so"' + (S.autoOpenErrors ? ' checked' : '') + '> Open tools that failed</label>' +
       '<label>Always allowed tools</label><div id="sa" class="mut"></div><div class="row" style="margin-top:12px"><button class="p" id="sv">Save</button><button id="tl">All tools</button><button id="ex">Export this chat</button><button class="bad" id="cl">Delete all chats</button></div>' +
-      '<p class="mut">Up to ' + MAX_CHATS + ' chats are kept (the oldest goes first); long tool output is shortened when it is stored. Each account gets 85,000 tokens and 50 requests a day; one request can use up to 40,000. The agent is told how much is left and finishes up when it runs low. Old tool results are shortened by themselves to save tokens. The model is IBM Granite 4.0 Micro on Cloudflare. What it reads from your device goes to the model only while you chat.</p>', function () {
+      '<p class="mut">Up to ' + MAX_CHATS + ' chats are kept (the oldest goes first); long tool output is shortened when it is stored, and old tool results are shortened by themselves. The AI is the provider and model you pick in the top bar (🔑 sets up providers) with your own key - PyCmd adds no limits. What it reads from your device goes to that provider only while you chat.', function () {
       $('cinfo').textContent = cloudInfo || 'Chats: ' + chats.length + ' of ' + MAX_CHATS;
       var al = Object.keys(S.allow); $('sa').innerHTML = al.length ? al.map(function (n) { return '<button data-n="' + PT.esc(n) + '">' + PT.esc(n) + ' ✕</button>'; }).join(' ') : 'none';
       $('sa').querySelectorAll('button').forEach(function (b) { b.onclick = function () { delete S.allow[b.dataset.n]; saveSet(); b.remove(); }; });
-      $('sv').onclick = function () { S.custom = $('sc').value; S.steps = Math.max(1, Math.min(100, +$('ss').value || 25)); S.rounds = Math.max(0, Math.min(10, +$('sr').value || 0)); S.taskCap = Math.max(0, +$('sb').value || 0); S.autoResume = $('sau').checked; S.autoRetry = $('sar').checked; S.warn = $('sw').checked; S.sound = $('snd').checked; S.autoCompact = $('sac').checked; S.compactAt = Math.max(10000, +$('sca').value || 60000); var wasCloud = S.cloud; S.cloud = $('scl').checked; if (S.cloud && !wasCloud) download(); S.font = +$('sf').value; S.enter = $('se').checked; S.compact = $('sk').checked; S.autoOpenErrors = $('so').checked; saveSet(); document.body.style.fontSize = S.font + 'px'; $('side').classList.remove('on'); draw(); PT.toast('Saved'); };
-      $('tl').onclick = tools; $('ex').onclick = exportChat;
+      $('sv').onclick = function () { S.custom = $('sc').value; S.steps = Math.max(1, Math.min(100, +$('ss').value || 25)); S.rounds = Math.max(0, Math.min(10, +$('sr').value || 0)); S.taskCap = Math.max(0, +$('sb').value || 0); S.autoRetry = $('sar').checked; S.warn = $('sw').checked; S.sound = $('snd').checked; S.autoCompact = $('sac').checked; S.compactAt = Math.max(10000, +$('sca').value || 60000); var wasCloud = S.cloud; S.cloud = $('scl').checked; if (S.cloud && !wasCloud) download(); S.font = +$('sf').value; S.enter = $('se').checked; S.compact = $('sk').checked; S.autoOpenErrors = $('so').checked; saveSet(); document.body.style.fontSize = S.font + 'px'; $('side').classList.remove('on'); draw(); PT.toast('Saved'); };
+      $('tl').onclick = tools; $('ex').onclick = exportChat; $('skeys').onclick = providers;
       $('cl').onclick = function () { if ($('cl').dataset.sure) { chats.forEach(forget); chats = []; cur = null; keepChats(); newChat(); $('side').classList.remove('on'); } else { $('cl').dataset.sure = 1; $('cl').textContent = 'Sure?'; } };
     });
   };
@@ -415,18 +448,8 @@ PT.boot(function () {
       list();
     });
   };
-  // ---- every 20 s: auto-continue after the daily reset, routines, countdowns
+  // ---- every 20 s: routines
   function tick() {
-    var now = Date.now(), waiting = chats.filter(function (c) { return c.resume; });
-    waiting.forEach(function (c) {
-      if (now < Date.parse(c.resume.at) + 5000 || !S.autoResume || busy) return;
-      if (c === cur) { PT.toast('↻ Limits reset - carrying on'); delete c.resume; send(CONTINUE, { auto: true }); }
-    });
-    var other = waiting.filter(function (c) { return c !== cur; });
-    $('banner').classList.toggle('on', other.length > 0);
-    if (other.length) { $('banner').textContent = '⏸ "' + other[0].title + '" is waiting for the daily reset (' + left(Date.parse(other[0].resume.at) - now) + '). It carries on only while that chat is open - tap to open it.'; $('banner').onclick = function () { if (!busy) { cur = other[0]; draw(); tick(); } }; }
-    if (cur && cur.resume && !busy) { var rs = document.querySelector('.card2 .rs'); if (rs) draw(); }
-    if (usage && usage.reset_at && now > Date.parse(usage.reset_at)) refresh();
     checkRoutines();
   }
   setInterval(tick, 20000);
@@ -438,13 +461,15 @@ PT.boot(function () {
   $('q').onkeydown = function (e) { if (e.key === 'Enter' && S.enter && !e.shiftKey) { e.preventDefault(); $('send').click(); } };
   function grow() { var q = $('q'); q.style.height = 'auto'; q.style.height = Math.min(140, q.scrollHeight) + 'px'; }
   $('q').oninput = grow;
-  $('prov').value = S.provider || 'cloud';
   $('prov').onchange = function () {
     S.provider = $('prov').value; saveSet();
-    if (cur && cur.items.length) note(S.provider === 'local' ? '💻 Switched to the local model - the chat carries on.' : '☁ Switched to the cloud model - the chat carries on.');
-    if (S.provider === 'local') { localMeter(); call('local', { op: 'status' }).then(function (s) { if (s.ok && !s.running) PT.toast('No local model running - it starts by itself, or open Local AI to pick one'); }); }
-    else refresh();
+    var p = PROV.filter(function (x) { return x.id === S.provider; })[0];
+    if (p && !p.has_key) { PT.toast('Add your ' + p.name + ' key first'); providers(); }
+    else if (cur && cur.items.length) note('Switched to ' + provName(S.provider) + ' - the chat carries on.');
+    models(false);
   };
+  $('mdl').onchange = function () { if ($('mdl').value === '__refresh') return models(true); S.models[S.provider] = $('mdl').value; saveSet(); meter(); };
+  $('keys').onclick = providers;
   $('mode').value = S.mode; $('mode').onchange = function () { S.mode = $('mode').value; saveSet(); PT.toast({ ask: 'It asks before changing anything', auto: 'It acts without asking', read: 'It only reads' }[S.mode]); };
   $('newc').onclick = function () { if (!busy) newChat(); };
   chats = chats.slice(0, MAX_CHATS); chats.forEach(slim);

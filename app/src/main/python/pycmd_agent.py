@@ -1,8 +1,8 @@
 """The AI agent tab (4.4 / Windows 7.4): an assistant that can use the whole app.
 
-The model runs on Cloudflare Workers AI behind the PyCmd account server
-(pycmd.pages.dev /api/v1/ai/chat), which keeps each account to 85,000 tokens and
-50 requests a day. The tools are the app's own MCP tools (files, Python, the
+The model is whichever one the user picks, from a provider they have their own API key for
+(pycmd_providers: NVIDIA NIM, Gemini, Groq, OpenRouter, OpenAI, Anthropic and more) - no PyCmd
+account and no daily limits. The tools are the app's own MCP tools (files, Python, the
 console - which runs every command and every plugin's commands - Notes, Learn,
 cloud storage, the screen) plus music and Creator tools added here.
 
@@ -22,7 +22,7 @@ MAX_RESULT = 12000         # characters of a tool's answer the model sees
 OLD_RESULT = 600           # older tool answers are cut to this (auto-compact)
 KEEP_FULL = 12             # the last this-many messages are sent in full
 MAX_HISTORY = 80           # messages sent back each turn
-MAX_CHARS = 130000         # about 36k tokens: one request stays under the 40k cap
+MAX_CHARS = 200000         # about 55k tokens of history per request; older turns are dropped first
 TOOL_LINE = re.compile(r"TOOL\s*(\{.*\})", re.S)
 
 SYSTEM = """You are PyCmd Agent, built into the PyCmd app ({platform}). You DO things on the user's device by calling tools - you are not a chatbot that explains how. You control: files in the PyCmd workspace, Python, the Console (shell commands, `pip`, `pcmd`, and every plugin's commands), Notes, Learn, cloud storage, music (search free full songs, download, play, stop), Creator games, themes and the screen. You also BUILD inside PyCmd's own apps: Creator Studio games (creator_game_new, creator_object_add, creator_script_add with real blocks - creator_blocks finds them), Office documents (office_new: docs, sheets, slides, flowcharts, outlines, plans; office_read, office_update), Notes cards and arrows (notes_add, notes_link) and Paint designs (paint_new).
@@ -456,34 +456,22 @@ Keep EVERYTHING that matters, drop the rest:
 Use terse bullet points under headings Goal, Done, Facts, Open. No chit-chat. At most {words} words."""
 
 
-def compact(messages: list, platform: str = "Android", words: int = 350, provider: str = "cloud") -> dict:
-    if provider == "local":
-        return _compact_local(messages, platform, words)
-    cloud = _cloud()
-    if not cloud.status().get("signed_in"):
-        return {"ok": False, "signed_out": True, "error": "Sign in to use the agent."}
-    lines = []
-    for m in messages or []:
-        if not isinstance(m, dict):
-            continue
-        role, text = m.get("role"), str(m.get("content") or "")
-        if role == "tool":
-            lines.append(f"[tool {m.get('name')} {json.dumps(m.get('args') or {})[:300]}] -> {text[:700]}")
-        elif role in ("user", "assistant", "summary"):
-            lines.append(f"{'USER' if role == 'user' else 'EARLIER SUMMARY' if role == 'summary' else 'AGENT'}: {text[:4000]}")
-    convo = "\n".join(lines)[-110000:]
+def compact(messages: list, platform: str = "Android", words: int = 350, provider: str = "", model: str = "") -> dict:
+    import pycmd_providers as P
+
+    pid = _provider({"provider": provider})
+    if not pid:
+        return {"ok": False, "need_key": True, "error": NEED_KEY}
+    convo = _compact_lines(messages, 110000)
     sent = [{"role": "system", "content": COMPACT.format(words=max(80, min(1200, int(words or 350))))},
             {"role": "user", "content": convo or "(empty)"}]
     try:
-        code, reply = cloud._call("POST", "ai/chat", {"messages": sent, "max_tokens": 2000},
-                                  token=cloud._signed_token(), allow=(429, 400, 502, 503), timeout=3600)
-    except Exception as error:  # noqa: BLE001
+        reply = P.chat(_workspace(), pid, model, sent, None, 2000)
+    except P.ProviderError as error:
         return {"ok": False, "error": str(error)}
-    if code != 200:
-        return {"ok": False, "error": reply.get("error", "The AI did not answer."), "usage": reply.get("usage"),
-                "limit": code == 429}
-    return {"ok": True, "summary": str(reply.get("text") or "").strip(), "tokens": reply.get("tokens", 0),
-            "usage": reply.get("usage"), "before": len(convo)}
+    if not reply["text"].strip():
+        return {"ok": False, "error": "The model gave an empty summary - try another model.", "tokens": reply["tokens"]}
+    return {"ok": True, "summary": reply["text"], "tokens": reply["tokens"], "before": len(convo)}
 
 
 def _compact_lines(messages: list, limit: int) -> str:
@@ -491,26 +479,9 @@ def _compact_lines(messages: list, limit: int) -> str:
     for m in messages or []:
         if isinstance(m, dict):
             text = str(m.get("content") or "")
-            lines.append(f"[tool {m.get('name')}] -> {text[:300]}" if m.get("role") == "tool" else
-                         f"{'USER' if m.get('role') == 'user' else 'AGENT'}: {text[:1500]}")
+            lines.append(f"[tool {m.get('name')} {json.dumps(m.get('args') or {})[:300]}] -> {text[:700]}" if m.get("role") == "tool" else
+                         f"{'USER' if m.get('role') == 'user' else 'EARLIER SUMMARY' if m.get('role') == 'summary' else 'AGENT'}: {text[:4000]}")
     return "\n".join(lines)[-limit:]
-
-
-def _compact_local(messages: list, platform: str, words: int) -> dict:
-    runner = _REG.get("local_chat")
-    if runner is None and platform == "Android":
-        import pycmd_localai_android
-
-        runner = pycmd_localai_android.chat
-    if runner is None:
-        return {"ok": False, "error": "Local AI is not available here."}
-    convo = _compact_lines(messages, 9000)
-    reply = runner([{"role": "system", "content": COMPACT.format(words=max(80, min(600, int(words or 350))))},
-                    {"role": "user", "content": convo or "(empty)"}], None)
-    if not reply.get("ok"):
-        return reply
-    text = re.sub(r"(?s)<think>.*?</think>", "", str(reply.get("text") or "")).strip()
-    return {"ok": True, "summary": text, "tokens": reply.get("tokens", 0), "before": len(convo), "local": True}
 
 
 CHATS_FILE = "pycmd-agent/chats.z"
@@ -702,29 +673,18 @@ def _schemas(history: list, read_only: bool) -> list:
     return out[:80]
 
 def _budget(settings: dict) -> str:
-    """Tells the model how much it has left, so it can plan and finish in time."""
-    b = settings.get("budget") or {}
-    u = b.get("usage") or {}
+    """Tells the model where it is in the task, so it finishes in time."""
+    b = (settings or {}).get("budget") or {}
     try:
-        left = int(u.get("token_limit", 85000)) - int(u.get("tokens", 0))
-        reqs = int(u.get("request_limit", 50)) - int(u.get("requests", 0))
-        frac = left / max(1, int(u.get("token_limit", 85000)))
         step, steps = int(b.get("step", 0)) + 1, int(b.get("steps", 0))
-        task, task_cap = int(b.get("task_tokens", 0)), int(b.get("task_cap", 0))
     except (TypeError, ValueError):
         return ""
-    if not u:
+    if not steps:
         return ""
-    lines = [f"\nBUDGET: {left:,} AI tokens and {reqs} requests left today (resets at midnight UTC). "
-             f"Each request may use up to 40,000 tokens."]
-    if steps:
-        lines.append(f"This task: step {step} of {steps}, {task:,} tokens used"
-                     + (f" of {task_cap:,}." if task_cap else "."))
-    if frac < 0.1 or reqs <= 2 or (task_cap and task > task_cap * 0.9) or (steps and step >= steps):
-        lines.append("WARNING: almost out. Finish NOW: say what is done and what is left, so it can continue later.")
-    elif frac < 0.25 or reqs <= 6 or (task_cap and task > task_cap * 0.7) or (steps and step >= steps - 2):
-        lines.append("Budget is getting low: use as few steps as you can and keep answers short.")
-    return "\n".join(lines)
+    line = f"\nThis task: step {step} of {steps}."
+    if step >= steps - 1:
+        line += " Almost out of steps: finish now - say what is done and what is left."
+    return line
 
 
 CALL_LINE = re.compile(r"(?:^|\n)\s*`*\s*([a-z][a-z0-9_]{1,40})\s*\((.*?)\)\s*`*\s*(?:$|\n)", re.S)
@@ -819,72 +779,28 @@ def _messages(history: list, settings: dict, platform: str) -> list:
     return sent + body
 
 
-LOCAL_TOOLS = """
-To use a tool, reply with ONLY one line: tool_name({{"arg": "value"}}) - nothing else on that line.
-After the result comes back, continue. When the task is done, answer in plain words.
-Tools:
-{tools}"""
-LOCAL_CHARS = 11000          # a local model sees about 4,000 tokens
+NEED_KEY = ("Add an API key for an AI provider first: tap 🔑 at the top of the agent. NVIDIA NIM, Google Gemini, Groq, "
+            "Cerebras and OpenRouter give free keys.")
 
 
-def _local_chat(history: list, settings: dict, platform: str) -> dict:
-    """The same agent, on the model running on this device: no account, no daily limits."""
-    read_only = settings.get("mode") == "read"
-    tools = _schemas(history, read_only)
-    listing = "\n".join(f"{t['function']['name']}({', '.join(t['function']['parameters'].get('properties', {}))}): "
-                        f"{t['function']['description'].split('. ')[0][:70]}" for t in tools)
-    system = _system(settings, platform).replace("Each request may use up to 40,000 tokens.", "") + LOCAL_TOOLS.format(tools=listing)
-    sent = [{"role": "system", "content": system}]
-    body = []
-    for m in history[-30:]:
-        content = str(m.get("content") or "")
-        if m["role"] == "tool":
-            body.append({"role": "assistant", "content": f"{m.get('name')}({json.dumps(m.get('args') or {})[:300]})"})
-            body.append({"role": "user", "content": "Result:\n" + content[:2500]})
-        else:
-            body.append({"role": m["role"], "content": content[:4000]})
-    while len(body) > 1 and sum(len(x["content"]) for x in body) + len(system) > LOCAL_CHARS:
-        body.pop(0)
-    while body and body[0]["role"] != "user":
-        body.pop(0)
-    runner = _REG.get("local_chat")
-    if runner is None and platform == "Android":
-        import pycmd_localai_android
+def _provider(settings: dict) -> str:
+    """The provider the user picked, or the first one that has a key."""
+    import pycmd_providers as P
 
-        runner = pycmd_localai_android.chat
-    if runner is None:
-        return {"ok": False, "error": "Local AI is not available here."}
-    _progress("The local model is thinking (this can take a while)…")
-    reply = runner(sent + body, tools)
-    if not reply.get("ok"):
-        return {"ok": False, "error": reply.get("error", "The local model did not answer."), "retry": reply.get("retry", False),
-                "local": True}
-    text = str(reply.get("text") or "")
-    text = re.sub(r"(?s)<think>.*?</think>", "", text).strip()        # reasoning models think out loud first
-    asked = _parse(text)
-    result = {"ok": True, "text": text, "tokens": int(reply.get("tokens") or 0), "local": True,
-              "seconds": reply.get("seconds")}
-    if asked:
-        name, args = asked
-        tool = _registry().tools.get(name)
-        cut = text.find(name + "(")
-        result.update(type="tool", tool=name, args=args if isinstance(args, dict) else {},
-                      say=text[:cut].strip(" `\n")[:2000] if cut > 0 else "", known=tool is not None,
-                      read_only=bool(tool and tool.read_only) and not needs_ok(name, args))
-    else:
-        result["type"] = "final"
-    return result
+    pid = (settings or {}).get("provider") or ""
+    ready = P.listing(_workspace())["ready"]
+    if pid in ready:
+        return pid
+    return ready[0] if ready else ""
 
 
 def chat(messages: list, settings: dict, platform: str = "Android") -> dict:
+    import pycmd_providers as P
+
     settings = settings or {}
-    if settings.get("provider") == "local":
-        history = [m for m in (messages or []) if isinstance(m, dict) and m.get("role") in ("user", "assistant", "tool")]
-        return _local_chat(history, settings, platform)
-    cloud = _cloud()
-    if not cloud.status().get("signed_in"):
-        return {"ok": False, "signed_out": True, "error": "Sign in to your PyCmd account (Learn › Account) to use the agent."}
-    settings = settings or {}
+    pid = _provider(settings)
+    if not pid:
+        return {"ok": False, "need_key": True, "error": NEED_KEY}
     history = [m for m in (messages or []) if isinstance(m, dict) and m.get("role") in ("user", "assistant", "tool")]
     read_only = settings.get("mode") == "read"
     tools = _schemas(history, read_only)
@@ -893,14 +809,11 @@ def chat(messages: list, settings: dict, platform: str = "Android") -> dict:
     last = next((m for m in reversed(history) if m["role"] == "tool"), None)
     for attempt in range(3):
         try:
-            code, reply = cloud._call("POST", "ai/chat", {"messages": sent, "tools": tools},
-                                      token=cloud._signed_token(), allow=(429, 400, 502, 503), timeout=3600)
-        except Exception as error:  # noqa: BLE001 - offline, signed out
-            return {"ok": False, "error": str(error), "retry": True}
-        if code != 200:
-            usage = reply.get("usage") or {}
-            return {"ok": False, "error": reply.get("error", "The AI did not answer."), "usage": reply.get("usage"),
-                    "limit": code == 429, "retry": code in (502, 503), "reset_at": usage.get("reset_at", ""), "tokens": spent}
+            reply = P.chat(_workspace(), pid, settings.get("model") or "", sent, tools)
+        except P.ProviderError as error:
+            code = getattr(error, "code", 0)
+            return {"ok": False, "error": str(error), "retry": code in (0, 429, 500, 502, 503, 504), "wait": 20 if code == 429 else 0,
+                    "tokens": spent, "provider": pid}
         spent += int(reply.get("tokens") or 0)
         text = str(reply.get("text") or "")
         calls = reply.get("tool_calls") or []
@@ -925,7 +838,7 @@ def chat(messages: list, settings: dict, platform: str = "Android") -> dict:
                 continue
             asked, text = None, f"Done - {asked[0]} {json.dumps(asked[1])[:120]} worked."
         break
-    result = {"ok": True, "text": text, "usage": reply.get("usage"), "tokens": spent}
+    result = {"ok": True, "text": text, "tokens": spent, "provider": pid, "model": reply.get("model")}
     if asked:
         name, args = asked
         tool = _registry().tools.get(name)
@@ -1017,11 +930,11 @@ def _progress(text: str) -> None:
 
 
 def job_start(call: str, body: dict, platform: str) -> dict:
-    """Slow calls (the AI, local models) run in the background; the page asks how it is going."""
+    """Slow calls (the AI, model lists) run in the background; the page asks how it is going."""
     import threading
     import uuid
 
-    if call not in ("chat", "compact", "local", "chats_save", "chats_load", "optimize", "store_put"):
+    if call not in ("chat", "compact", "providers", "chats_save", "chats_load", "optimize", "store_put"):
         return {"ok": False, "error": f"{call} cannot run as a job"}
     jid = uuid.uuid4().hex[:12]
     _JOBS[jid] = {"done": False, "result": None, "progress": "", "started": __import__("time").time()}
@@ -1050,17 +963,6 @@ def job_poll(jid: str) -> dict:
     return {"ok": True, "done": False, "progress": job["progress"]}
 
 
-def local_op(op: str, body: dict, platform: str) -> dict:
-    ops = _REG.get("local_ops")
-    if ops is None and platform == "Android":
-        import pycmd_localai_android
-
-        ops = pycmd_localai_android.api
-    if ops is None:
-        return {"ok": False, "error": "Local AI is not available here."}
-    return ops(str(op), body or {})
-
-
 def api(name: str, payload: str = "{}", platform: str = "Android", workspace: str = "") -> str:
     if workspace:
         _REG["workspace"] = str(workspace)
@@ -1084,8 +986,10 @@ def api(name: str, payload: str = "{}", platform: str = "Android", workspace: st
             import pycmd_optimize
 
             out = pycmd_optimize.api(str(body.get("op") or ""), body.get("body") or {}, _workspace(), _progress)
-        elif name == "local":
-            out = local_op(body.get("op", ""), body.get("body") or {}, platform)
+        elif name == "providers":
+            import pycmd_providers
+
+            out = pycmd_providers.api(_workspace(), str(body.get("op") or ""), body.get("body") or {})
         elif name == "store_get":
             out = store_get(body.get("keys"))
         elif name == "store_put":
@@ -1097,14 +1001,9 @@ def api(name: str, payload: str = "{}", platform: str = "Android", workspace: st
         elif name == "tools":
             out = {"ok": True, "tools": tool_list()}
         elif name == "usage":
-            cloud = _cloud()
-            if not cloud.status().get("signed_in"):
-                out = {"ok": False, "signed_out": True}
-            else:
-                code, reply = cloud._call("GET", "ai/usage", token=cloud._signed_token())
-                out = reply if code == 200 else {"ok": False, "error": reply.get("error", "")}
+            out = {"ok": True, "unlimited": True}
         elif name == "compact":
-            out = compact(body.get("messages") or [], platform, body.get("words") or 350, body.get("provider") or "cloud")
+            out = compact(body.get("messages") or [], platform, body.get("words") or 350, body.get("provider") or "", body.get("model") or "")
         elif name == "chats_save":
             out = chats_save(body.get("chats") or [])
         elif name == "chats_load":

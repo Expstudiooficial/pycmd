@@ -1,0 +1,155 @@
+"""AI agent with your own key: the real page (agent.html) + the real Python agent + a fake provider.
+
+A fake OpenAI-compatible server stands in for NVIDIA NIM / Groq / OpenRouter... It checks the key,
+lists models (with some non-chat ones the app must hide), and answers chat requests: the first turn
+asks for a tool natively (tool_calls), the next gives the final answer. A second fake provider
+rejects tools, so the agent's no-tools fallback runs. Run: python3 tools/test_agent_providers.py
+"""
+import json, os, sys, tempfile, threading, subprocess, http.server, socketserver
+ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+sys.path.insert(0, os.path.join(ROOT, "app", "src", "main", "python"))
+import pycmd_mcp, pycmd_agent, pycmd_providers as P
+
+WS = tempfile.mkdtemp(prefix="ws_")
+reg = pycmd_mcp.Registry("t", "1")
+reg.add("file_list", "Lists files in the workspace.", lambda **kw: "hello.txt\nnotes.md", {}, read_only=True)
+pycmd_agent.set_registry(reg, WS)
+pycmd_agent.CORE = ("file_list",) + tuple(n for n in pycmd_agent.CORE if n != "file_list")
+ok = bad = 0
+def t(name, cond, extra=None):
+    global ok, bad
+    if cond: ok += 1; print("PASS", name)
+    else: bad += 1; print("FAIL", name, json.dumps(extra)[:500] if extra is not None else "")
+
+SEEN = []
+class Fake(http.server.BaseHTTPRequestHandler):
+    def log_message(self, *a): pass
+    def _send(self, code, obj):
+        b = json.dumps(obj).encode(); self.send_response(code); self.send_header("content-type", "application/json"); self.send_header("content-length", str(len(b))); self.end_headers(); self.wfile.write(b)
+    def _auth(self):
+        if self.headers.get("Authorization") != "Bearer sk-good-12345678":
+            self._send(401, {"error": {"message": "Invalid API key"}}); return False
+        return True
+    def do_GET(self):
+        if not self._auth(): return
+        if self.path.endswith("/models"):
+            return self._send(200, {"data": [{"id": "meta/llama-3.3-70b-instruct"}, {"id": "nvidia/nv-embedqa-e5-v5"}, {"id": "zeta/chat:free"}, {"id": "stabilityai/stable-diffusion-xl"}]})
+        self._send(404, {})
+    def do_POST(self):
+        if not self._auth(): return
+        body = json.loads(self.rfile.read(int(self.headers["content-length"])))
+        SEEN.append({"path": self.path, "body": body})
+        notools = "/notools/" in self.path
+        if notools and body.get("tools"):
+            return self._send(400, {"error": {"message": "This model does not support tools / function calling"}})
+        msgs = body["messages"]
+        if msgs[0]["role"] != "system":
+            return self._send(400, {"error": {"message": "no system"}})
+        if any(m.get("role") == "tool" or str(m.get("content", "")).startswith("Result:") for m in msgs):
+            return self._send(200, {"model": body["model"], "choices": [{"message": {"content": "<think>hmm</think>You have 2 files: hello.txt and notes.md."}}], "usage": {"total_tokens": 321}})
+        if not body.get("tools") and not notools:
+            return self._send(200, {"model": body["model"], "choices": [{"message": {"content": "Summary: the user said a, I said b."}}], "usage": {"total_tokens": 40}})
+        if notools:
+            return self._send(200, {"model": body["model"], "choices": [{"message": {"content": "file_list({})"}}], "usage": {"prompt_tokens": 50, "completion_tokens": 5}})
+        return self._send(200, {"model": body["model"], "choices": [{"message": {"content": "", "tool_calls": [{"id": "c1", "type": "function", "function": {"name": "file_list", "arguments": "{}"}}]}}], "usage": {"total_tokens": 123}})
+
+class TS(socketserver.ThreadingMixIn, http.server.HTTPServer): daemon_threads = True
+fake = TS(("127.0.0.1", 0), Fake); threading.Thread(target=fake.serve_forever, daemon=True).start()
+FAKE = f"http://127.0.0.1:{fake.server_address[1]}"
+P.PROVIDERS["nvidia"]["base"] = FAKE + "/v1"          # NVIDIA NIM, pointed at the fake
+
+# ---------------------------------------------------------------- Python level
+api = lambda name, body: json.loads(pycmd_agent.api(name, json.dumps(body), "Android"))
+r = api("chat", {"messages": [{"role": "user", "content": "hi"}], "settings": {}})
+t("no key: need_key", r.get("ok") is False and r.get("need_key"), r)
+r = api("providers", {"op": "list"}); t("list has NVIDIA first, 14 providers", r["providers"][0]["id"] == "nvidia" and len(r["providers"]) == 14 and r["ready"] == [], r)
+r = api("providers", {"op": "set", "body": {"id": "nvidia", "key": "sk-wrong-0000000"}})
+r = api("providers", {"op": "test", "body": {"id": "nvidia"}}); t("wrong key: friendly 401", r.get("ok") is False and "refused" in r["error"], r)
+r = api("providers", {"op": "set", "body": {"id": "nvidia", "key": "sk-good-12345678"}})
+r = api("providers", {"op": "test", "body": {"id": "nvidia"}}); t("test works", r.get("ok") and r["count"] == 2, r)
+r = api("providers", {"op": "models", "body": {"id": "nvidia"}}); t("models: chat only, :free first", r.get("models") == ["zeta/chat:free", "meta/llama-3.3-70b-instruct"], r)
+r = api("providers", {"op": "list"}); row = r["providers"][0]
+t("list never returns the key", "sk-good" not in json.dumps(r) and row["key_end"] == "5678" and r["ready"] == ["nvidia"], r)
+keyfile = os.path.join(WS, ".pycmd", "ai-keys.json"); t("key file is private", oct(os.stat(keyfile).st_mode & 0o777) == "0o600")
+r = api("chat", {"messages": [{"role": "user", "content": "list my files"}], "settings": {"provider": "nvidia", "model": "meta/llama-3.3-70b-instruct"}})
+t("native tool call", r.get("ok") and r.get("type") == "tool" and r["tool"] == "file_list" and r["tokens"] == 123 and r["provider"] == "nvidia", r)
+t("tools sent natively", SEEN[-1]["body"].get("tools") and SEEN[-1]["body"]["model"] == "meta/llama-3.3-70b-instruct")
+r = api("chat", {"messages": [{"role": "user", "content": "list my files"}, {"role": "tool", "name": "file_list", "args": {}, "content": "hello.txt\nnotes.md"}], "settings": {"provider": "nvidia"}})
+t("final answer, <think> stripped", r.get("type") == "final" and r["text"] == "You have 2 files: hello.txt and notes.md.", r)
+tm = [m for m in SEEN[-1]["body"]["messages"] if m["role"] == "tool"]
+t("tool result sent with tool_call_id", tm and tm[0]["tool_call_id"].startswith("call_"))
+# custom provider whose model cannot take tools
+r = api("providers", {"op": "set", "body": {"id": "custom", "key": "sk-good-12345678", "base": FAKE + "/notools/v1"}})
+r = api("chat", {"messages": [{"role": "user", "content": "list my files"}], "settings": {"provider": "custom", "model": "tiny"}})
+t("no-tools model: falls back, reads text call", r.get("type") == "tool" and r["tool"] == "file_list", r)
+r = api("chat", {"messages": [{"role": "user", "content": "list my files"}, {"role": "tool", "name": "file_list", "args": {}, "content": "hello.txt"}], "settings": {"provider": "custom", "model": "tiny"}})
+last = SEEN[-1]["body"]["messages"]
+t("fallback flattens tool turns", r.get("type") == "final" and not any(m["role"] == "tool" or m.get("tool_calls") for m in last), last)
+r = api("compact", {"messages": [{"role": "user", "content": "a"}, {"role": "assistant", "content": "b"}], "provider": "nvidia", "model": "x"})
+t("compact uses the provider", r.get("ok") and r.get("summary"), r)
+r = api("usage", {}); t("no usage limits", r.get("unlimited"), r)
+P.set_key(WS, "custom", key="", base="")
+
+# ---------------------------------------------------------------- the page, in Chromium
+ASSETS = os.path.join(ROOT, "app", "src", "main", "assets")
+class Page(http.server.SimpleHTTPRequestHandler):
+    def __init__(self, *a, **k): super().__init__(*a, directory=ASSETS, **k)
+    def log_message(self, *a): pass
+    def do_POST(self):
+        body = json.loads(self.rfile.read(int(self.headers["content-length"])))
+        out = pycmd_agent.api(body["name"], json.dumps(body["payload"]), "Android").encode()
+        self.send_response(200); self.send_header("content-type", "application/json"); self.send_header("content-length", str(len(out))); self.end_headers(); self.wfile.write(out)
+web = TS(("127.0.0.1", 0), Page); threading.Thread(target=web.serve_forever, daemon=True).start()
+P.set_key(WS, "nvidia", key="")   # start with no key: the user adds it in the page
+JS = r"""
+const { chromium } = require('playwright');
+(async () => {
+  const out = { errors: [] }, URL = process.argv[2];
+  const br = await chromium.launch(); const page = await br.newPage({ viewport: { width: 900, height: 800 } });
+  await page.addInitScript(() => { window.PyTool = { agent: (name, payload) => fetch('/api', { method: 'POST', body: JSON.stringify({ name, payload }) }).then(r => r.json()) }; });
+  page.on('pageerror', e => out.errors.push(e.message)); page.on('console', m => { if (m.type() === 'error' && !/favicon|404/.test(m.text())) out.errors.push(m.text()); });
+  await page.goto(URL + '/web/tools/agent.html'); await page.waitForTimeout(800);
+  out.provOptions = await page.$$eval('#prov option', o => o.map(x => x.textContent));
+  out.meterNoKey = await page.textContent('#meter');
+  await page.fill('#q', 'list my files'); await page.click('#send'); await page.waitForTimeout(800);
+  out.needKeyPanel = await page.isVisible('.side.on .pv');
+  const nv = page.locator('.pv[data-id=nvidia]');
+  out.getKeyLink = await nv.locator('a').getAttribute('href');
+  await nv.locator('.pk').fill('sk-good-12345678'); await nv.locator('.ps').click(); await page.waitForTimeout(1500);
+  out.testMsg = await nv.locator('.pr').textContent();
+  out.panelHasKey = (await page.content()).includes('sk-good-12345678');
+  await page.keyboard.press('Escape'); await page.evaluate(() => document.getElementById('side').classList.remove('on'));
+  await page.waitForTimeout(800);
+  out.provSel = await page.inputValue('#prov');
+  out.models = await page.$$eval('#mdl option', o => o.map(x => x.value));
+  await page.selectOption('#mdl', 'meta/llama-3.3-70b-instruct');
+  await page.fill('#q', 'list my files'); await page.click('#send');
+  await page.waitForFunction(() => /2 files/.test(document.getElementById('log').innerText), null, { timeout: 15000 }).catch(() => {});
+  out.log = await page.innerText('#log');
+  out.meter = await page.textContent('#meter');
+  out.saved = await page.evaluate(() => PT.get('agent.set', {}).models);
+  await page.screenshot({ path: process.argv[3] });
+  console.log(JSON.stringify(out)); await br.close();
+})();
+"""
+shot = os.environ.get("SHOTS", tempfile.gettempdir()) + "/agent-providers.png"
+js = os.path.join(tempfile.mkdtemp(), "t.js"); open(js, "w").write(JS)
+env = dict(os.environ, NODE_PATH=subprocess.run(["npm", "root", "-g"], capture_output=True, text=True).stdout.strip())
+res = subprocess.run(["node", js, f"http://127.0.0.1:{web.server_address[1]}", shot], capture_output=True, text=True, env=env, timeout=120)
+try:
+    o = json.loads(res.stdout.strip().splitlines()[-1])
+except Exception:
+    print(res.stdout, res.stderr); o = {}
+t("page: providers listed, NVIDIA first", (o.get("provOptions") or [""])[0] == "NVIDIA NIM" and len(o["provOptions"]) == 14, o.get("provOptions"))
+t("page: meter asks for a key", "No AI provider" in (o.get("meterNoKey") or ""), o.get("meterNoKey"))
+t("page: sending without a key opens the providers panel", o.get("needKeyPanel"))
+t("page: get-a-key link", o.get("getKeyLink") == "https://build.nvidia.com/settings/api-keys", o.get("getKeyLink"))
+t("page: save + test", "Works" in (o.get("testMsg") or ""), o.get("testMsg"))
+t("page: key not echoed into the page", o.get("panelHasKey") is False)
+t("page: NVIDIA picked after saving", o.get("provSel") == "nvidia", o.get("provSel"))
+t("page: models loaded from the provider", (o.get("models") or [])[:2] == ["zeta/chat:free", "meta/llama-3.3-70b-instruct"] and "__refresh" in o["models"], o.get("models"))
+t("page: tool step + final answer shown", "file_list" in (o.get("log") or "") and "2 files" in o["log"], o.get("log"))
+t("page: meter shows provider and model", "NVIDIA NIM" in (o.get("meter") or "") and "llama-3.3-70b-instruct" in o["meter"], o.get("meter"))
+t("page: model choice remembered", (o.get("saved") or {}).get("nvidia") == "meta/llama-3.3-70b-instruct", o.get("saved"))
+t("page: no errors", not o.get("errors"), o.get("errors"))
+print(f"{ok} passed, {bad} failed"); sys.exit(1 if bad else 0)
