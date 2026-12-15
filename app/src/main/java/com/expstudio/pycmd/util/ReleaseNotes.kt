@@ -41,6 +41,30 @@ object ReleaseNotes {
 
     val ALL: List<ReleaseNote> = listOf(
         ReleaseNote(
+            versionCode = 54,
+            versionName = "10.0.0",
+            headline = "PyCmd 10: your own AI key, a light new look, and an AI that works inside Notes, Creator and Paint.",
+            added = listOf(
+                "Version 10 for everyone: the phone and the PC now share version numbers.",
+                "The AI agent runs on an AI service you pick, with your own key - no PyCmd limits. 14 providers, NVIDIA NIM first, and the model list comes straight from the provider.",
+                "A guided setup gets you a free AI key in about a minute (NVIDIA NIM, Google Gemini or Groq): open the key page, paste, done.",
+                "Light by default: the new Paper look. Your chosen theme stays if you picked one.",
+                "The AI works on your Notes live while they are open: it reads every card and what you selected, and can move, edit, tick, arrange, select and delete cards. One Undo takes a change back.",
+                "The AI edits Creator games block by block and exports a game as one web page that plays anywhere.",
+                "Paint's Simple mode: every bone has three handles - stretch from the end, bend from the middle, grow a new bone from any joint - and bends and stretches animate. Onion skin, motion styles, sprite sheets and video export.",
+                "New guides: Creator, Notes and the AI agent.",
+                "Cleaner switches everywhere, with a smooth slide and a haptic tick.",
+            ),
+            fixed = listOf(
+                "Links in tool pages (like 'Get a key') now open in the browser - before, they did nothing.",
+                "Status bar icons follow the theme, so they are readable on light and dark themes.",
+            ),
+            removed = listOf(
+                "Local AI (models on the phone): the agent uses your own provider key instead, and the app is smaller.",
+                "The daily AI limits.",
+            ),
+        ),
+        ReleaseNote(
             versionCode = 53,
             versionName = "5.2.0",
             headline = "The AI builds inside your apps, smart guides and full-screen slide shows in Office, and better Creator games.",
