@@ -35,6 +35,24 @@ private data class Doc(
 
 private val DOCS = listOf(
     Doc(
+        "docs/AGENT.md",
+        "The AI agent",
+        "Your own AI key (NVIDIA NIM, Gemini, Groq and more, free), picking a model, " +
+            "and what the agent can do in Creator, Notes, Office and Paint.",
+    ),
+    Doc(
+        "docs/CREATOR.md",
+        "Creator",
+        "Blocks that write code, and Studio for 2D and 3D games: events, variables, " +
+            "templates, testing and exporting a game.",
+    ),
+    Doc(
+        "docs/NOTES.md",
+        "Notes",
+        "Cards, to-do lists, arrows, sections, due dates, boards, sync - every key, " +
+            "and how the AI works on your boards.",
+    ),
+    Doc(
         "docs/PLUGINS.md",
         "Writing a plugin",
         "The format, the API, the events, the panel bridge, four working " +

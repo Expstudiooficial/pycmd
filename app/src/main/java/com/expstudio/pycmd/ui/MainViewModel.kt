@@ -448,7 +448,7 @@ private fun JSONArray?.strings(): List<String> =
     }
 
 private val SHIPPED_GUIDES = setOf(
-    "README.md", "TUTORIAL.md", "PLUGINS.md", "BUILTINS.md", "FORKING.md",
+    "README.md", "TUTORIAL.md", "PLUGINS.md", "BUILTINS.md", "FORKING.md", "CREATOR.md", "NOTES.md", "AGENT.md",
 )
 
 private const val DEFAULT_SNIPPET = """# Welcome to PyCmd.
