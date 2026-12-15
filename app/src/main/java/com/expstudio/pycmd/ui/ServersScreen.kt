@@ -25,7 +25,6 @@ import androidx.compose.material3.OutlinedTextFieldDefaults
 import androidx.compose.material3.SegmentedButton
 import androidx.compose.material3.SegmentedButtonDefaults
 import androidx.compose.material3.SingleChoiceSegmentedButtonRow
-import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
@@ -412,7 +411,7 @@ private fun ToggleRow(
                 maxLines = 1,
             )
         }
-        Switch(checked = checked, onCheckedChange = onCheckedChange)
+        PySwitch(checked = checked, onCheckedChange = onCheckedChange)
     }
 }
 

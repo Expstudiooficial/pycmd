@@ -27,7 +27,6 @@ import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.OutlinedTextFieldDefaults
-import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
@@ -418,7 +417,7 @@ private fun InstalledRow(
                 )
             }
             if (!plugin.broken) {
-                Switch(checked = isOn, onCheckedChange = onToggle)
+                PySwitch(checked = isOn, onCheckedChange = onToggle)
             }
         }
 
@@ -626,7 +625,7 @@ private fun PluginRow(
                     color = MaterialTheme.colorScheme.secondary,
                 )
             }
-            Switch(checked = isOn, onCheckedChange = onToggle)
+            PySwitch(checked = isOn, onCheckedChange = onToggle)
         }
 
         Spacer(Modifier.height(8.dp))
@@ -845,7 +844,7 @@ private fun PluginSettingField(
                             )
                         }
                     }
-                    Switch(
+                    PySwitch(
                         checked = on,
                         onCheckedChange = { next -> onChange(next, next.toString()) },
                     )

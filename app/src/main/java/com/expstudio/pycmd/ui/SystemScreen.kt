@@ -17,7 +17,6 @@ import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
-import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
@@ -483,7 +482,7 @@ private fun BackgroundRow(
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
         }
-        Switch(checked = backgroundChecks, onCheckedChange = onChecks)
+        PySwitch(checked = backgroundChecks, onCheckedChange = onChecks)
     }
     if (backgroundChecks) {
         Spacer(Modifier.height(8.dp))
@@ -497,7 +496,7 @@ private fun BackgroundRow(
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
             }
-            Switch(checked = backgroundDownload, onCheckedChange = onDownload)
+            PySwitch(checked = backgroundDownload, onCheckedChange = onDownload)
         }
     }
 }

@@ -33,6 +33,13 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
+import androidx.compose.foundation.border
+import androidx.compose.foundation.interaction.collectIsPressedAsState
+import androidx.compose.foundation.layout.offset
+import androidx.compose.foundation.selection.toggleable
+import androidx.compose.runtime.getValue
+import androidx.compose.ui.draw.shadow
+import androidx.compose.ui.draw.alpha
 
 /** Section heading used across the non-terminal tabs. */
 @Composable
@@ -272,3 +279,85 @@ internal fun readableSize(bytes: Long): String = when {
     bytes >= 1024 -> "${bytes / 1024} KB"
     else -> "$bytes B"
 }
+
+/**
+ * PyCmd's on/off switch: one size of thumb that slides across on a soft spring while the track
+ * fades to the accent colour, stretches a little under the finger, and gives a light haptic tick.
+ * Reduced motion (Appearance) makes it snap. It is a real switch for TalkBack (Role.Switch).
+ */
+@androidx.compose.runtime.Composable
+fun PySwitch(
+    checked: Boolean,
+    onCheckedChange: ((Boolean) -> Unit)?,
+    modifier: Modifier = Modifier,
+    enabled: Boolean = true,
+) {
+    val reduced = LocalReducedMotion.current
+    val haptic = androidx.compose.ui.platform.LocalHapticFeedback.current
+    val interaction = androidx.compose.runtime.remember { androidx.compose.foundation.interaction.MutableInteractionSource() }
+    val pressed by interaction.collectIsPressedAsState()
+    val progress by androidx.compose.animation.core.animateFloatAsState(
+        targetValue = if (checked) 1f else 0f,
+        animationSpec = if (reduced) androidx.compose.animation.core.snap()
+        else androidx.compose.animation.core.spring(dampingRatio = 0.75f, stiffness = 520f),
+        label = "switch",
+    )
+    val stretch by androidx.compose.animation.core.animateDpAsState(
+        targetValue = if (pressed && enabled && !reduced) 6.dp else 0.dp,
+        animationSpec = androidx.compose.animation.core.tween(120),
+        label = "switch-press",
+    )
+    val cs = MaterialTheme.colorScheme
+    val p = progress.coerceIn(0f, 1f)
+    val track = androidx.compose.ui.graphics.lerp(cs.surfaceVariant, cs.primary, p)
+    val edge = androidx.compose.ui.graphics.lerp(cs.outline, cs.primary, p)
+    val thumb = androidx.compose.ui.graphics.lerp(cs.onSurfaceVariant, cs.onPrimary, p)
+    val width = 50.dp
+    val height = 30.dp
+    val pad = 4.dp
+    val thumbH = height - pad * 2
+    val thumbW = thumbH + stretch
+    Box(
+        modifier
+            .size(width, height)
+            .alpha(if (enabled) 1f else 0.38f)
+            .background(track, androidx.compose.foundation.shape.CircleShape)
+            .androidx_border(edge)
+            .then(
+                if (onCheckedChange != null) Modifier.toggleableSwitch(checked, enabled, interaction) {
+                    haptic.performHapticFeedback(androidx.compose.ui.hapticfeedback.HapticFeedbackType.TextHandleMove)
+                    onCheckedChange(it)
+                } else Modifier,
+            )
+            .padding(pad),
+        contentAlignment = Alignment.CenterStart,
+    ) {
+        Box(
+            Modifier
+                .androidx_offsetX((width - pad * 2 - thumbW) * progress)
+                .size(thumbW, thumbH)
+                .androidx_shadow()
+                .background(thumb, androidx.compose.foundation.shape.CircleShape),
+        )
+    }
+}
+
+private fun Modifier.androidx_border(c: Color) =
+    this.then(Modifier.border(1.dp, c.copy(alpha = 0.6f), androidx.compose.foundation.shape.CircleShape))
+private fun Modifier.androidx_offsetX(x: androidx.compose.ui.unit.Dp) = this.then(Modifier.offset(x = x))
+private fun Modifier.androidx_shadow() = this.then(Modifier.shadow(2.dp, androidx.compose.foundation.shape.CircleShape))
+private fun Modifier.toggleableSwitch(
+    checked: Boolean,
+    enabled: Boolean,
+    interaction: androidx.compose.foundation.interaction.MutableInteractionSource,
+    onChange: (Boolean) -> Unit,
+) = this.then(
+    Modifier.toggleable(
+        value = checked,
+        enabled = enabled,
+        role = androidx.compose.ui.semantics.Role.Switch,
+        interactionSource = interaction,
+        indication = null,
+        onValueChange = onChange,
+    ),
+)
