@@ -698,26 +698,33 @@ addEventListener('keyup', e => { if (e.key === ' ') spaceDown = false; });
 let playing = false, playRaf = 0;
 const norm = a => ((a % 360) + 540) % 360 - 180, ease = u => u < .5 ? 2 * u * u : 1 - Math.pow(-2 * u + 2, 2) / 2;
 function ensureRig() { if (!D.rig) D.rig = { bones: [], shapes: [], kf: [], cur: 0, fps: 12, step: 12, loop: true, show: true, lid: D.act, g: { kind: 'rect', style: 'round', size: 30, thick: 2, col: '#1e88e5', sticks: true, stick: '#222222', stickW: 6 } }; return D.rig; }
-function fk(r) { const m = {}; r.bones.forEach(b => { const p = b.p ? m[b.p] : null, a = (p ? p.a : 0) + b.a, s0x = p ? p.ex : b.x, s0y = p ? p.ey : b.y; m[b.id] = { sx: s0x, sy: s0y, a, ex: s0x + Math.cos(rad(a)) * b.len, ey: s0y + Math.sin(rad(a)) * b.len }; }); return m; }
+/* A bone: start (its parent's end, or x,y for a root), angle a (relative to the parent), length len and bend c
+   (how far its middle is pushed sideways, as a share of its length: 0 = straight). mx,my is the middle handle on the
+   curve, cx,cy the curve's control point. */
+function fk(r) { const m = {}; r.bones.forEach(b => { const p = b.p ? m[b.p] : null, a = (p ? p.a : 0) + b.a, s0x = p ? p.ex : b.x, s0y = p ? p.ey : b.y, ca = Math.cos(rad(a)), sa = Math.sin(rad(a)), ex = s0x + ca * b.len, ey = s0y + sa * b.len, off = (b.c || 0) * b.len, hx = (s0x + ex) / 2, hy = (s0y + ey) / 2; m[b.id] = { sx: s0x, sy: s0y, a, ex, ey, c: b.c || 0, mx: hx - sa * off, my: hy + ca * off, cx: hx - sa * off * 2, cy: hy + ca * off * 2 }; }); return m; }
+function bonePath(ctx, q, T) { const s = T ? T(q.sx, q.sy) : [q.sx, q.sy], e = T ? T(q.ex, q.ey) : [q.ex, q.ey]; ctx.beginPath(); ctx.moveTo(s[0], s[1]); if (q.c) { const c = T ? T(q.cx, q.cy) : [q.cx, q.cy]; ctx.quadraticCurveTo(c[0], c[1], e[0], e[1]); } else ctx.lineTo(e[0], e[1]); }
+function boneDist(p, q) { if (!q.c) return dseg(p.x, p.y, [q.sx, q.sy, q.ex, q.ey]); let best = 1e9, lx = q.sx, ly = q.sy; for (let i = 1; i <= 12; i++) { const t = i / 12, u = 1 - t, x = u * u * q.sx + 2 * u * t * q.cx + t * t * q.ex, y = u * u * q.sy + 2 * u * t * q.cy + t * t * q.ey; best = Math.min(best, dseg(p.x, p.y, [lx, ly, x, y])); lx = x; ly = y; } return best; }
 function drawRig(ctx, r, la) {
   if (!r || (!r.bones.length && !r.shapes.length)) return; const m = fk(r); ctx.save(); ctx.globalAlpha = la == null ? 1 : la;
-  if (r.g.sticks) { ctx.strokeStyle = r.g.stick; ctx.lineWidth = r.g.stickW; ctx.lineCap = 'round'; r.bones.forEach(b => { const q = m[b.id]; ctx.beginPath(); ctx.moveTo(q.sx, q.sy); ctx.lineTo(q.ex, q.ey); ctx.stroke(); }); }
+  if (r.g.sticks) { ctx.strokeStyle = r.g.stick; ctx.lineWidth = r.g.stickW; ctx.lineCap = 'round'; r.bones.forEach(b => { bonePath(ctx, m[b.id]); ctx.stroke(); }); }
   r.shapes.forEach(s => { const q = m[s.b]; if (!q) return; ctx.save(); ctx.translate(q.sx, q.sy); ctx.rotate(rad(q.a)); ctx.translate(s.ox, s.oy); if (s.kind === 'ellipse') { ctx.beginPath(); ctx.ellipse(0, 0, s.w / 2, s.h / 2, 0, 0, 7); } else rrPath(ctx, -s.w / 2, -s.h / 2, s.w, s.h, s.style === 'round' ? Math.min(s.w, s.h) / 2 : 0); ctx.fillStyle = s.col; ctx.fill(); if (s.thick > 0) { ctx.strokeStyle = '#111111'; ctx.lineWidth = s.thick; ctx.lineJoin = 'round'; ctx.stroke(); } ctx.restore(); });
   ctx.restore();
 }
 function rigSVG(r) {
   if (!r) return ''; const m = fk(r); let s = '<g>';
-  if (r.g.sticks) r.bones.forEach(b => { const q = m[b.id]; s += '<line x1="' + f1(q.sx) + '" y1="' + f1(q.sy) + '" x2="' + f1(q.ex) + '" y2="' + f1(q.ey) + '" stroke="' + r.g.stick + '" stroke-width="' + r.g.stickW + '" stroke-linecap="round"/>'; });
+  if (r.g.sticks) r.bones.forEach(b => { const q = m[b.id]; s += '<path d="M' + f1(q.sx) + ' ' + f1(q.sy) + (q.c ? ' Q' + f1(q.cx) + ' ' + f1(q.cy) + ' ' : ' L') + f1(q.ex) + ' ' + f1(q.ey) + '" fill="none" stroke="' + r.g.stick + '" stroke-width="' + r.g.stickW + '" stroke-linecap="round"/>'; });
   r.shapes.forEach(sh => { const q = m[sh.b]; if (!q) return; const st = ' fill="' + sh.col + '"' + (sh.thick > 0 ? ' stroke="#111111" stroke-width="' + sh.thick + '" stroke-linejoin="round"' : ''); s += '<g transform="translate(' + f1(q.sx) + ' ' + f1(q.sy) + ') rotate(' + f1(q.a) + ') translate(' + f1(sh.ox) + ' ' + f1(sh.oy) + ')">' + (sh.kind === 'ellipse' ? '<ellipse rx="' + f1(sh.w / 2) + '" ry="' + f1(sh.h / 2) + '"' + st + '/>' : '<rect x="' + f1(-sh.w / 2) + '" y="' + f1(-sh.h / 2) + '" width="' + f1(sh.w) + '" height="' + f1(sh.h) + '" rx="' + (sh.style === 'round' ? f1(Math.min(sh.w, sh.h) / 2) : 0) + '"' + st + '/>') + '</g>'; });
   return s + '</g>';
 }
 function scaleRig(r, k, ox, oy) { r.bones.forEach(b => { b.len *= k; if (!b.p) { b.x = b.x * k + ox; b.y = b.y * k + oy; } }); r.shapes.forEach(s => { s.w *= k; s.h *= k; s.ox *= k; s.oy *= k; s.thick *= k; }); r.kf.forEach(f => { Object.keys(f.pose).forEach(id => { const p = f.pose[id]; if (p.x != null) { p.x = p.x * k + ox; p.y = p.y * k + oy; } }); }); r.g.size *= k; r.g.stickW *= k; }
-function capturePose(r) { const p = {}; r.bones.forEach(b => { p[b.id] = b.p ? { a: b.a } : { a: b.a, x: b.x, y: b.y }; }); return p; }
+function capturePose(r) { const p = {}; r.bones.forEach(b => { p[b.id] = b.p ? { a: b.a, l: b.len, c: b.c || 0 } : { a: b.a, x: b.x, y: b.y, l: b.len, c: b.c || 0 }; }); return p; }
+const EASES = { smooth: ease, linear: u => u, out: u => 1 - (1 - u) * (1 - u), in: u => u * u, bounce: u => { const n = 7.5625, d = 2.75; return u < 1 / d ? n * u * u : u < 2 / d ? n * (u -= 1.5 / d) * u + .75 : u < 2.5 / d ? n * (u -= 2.25 / d) * u + .9375 : n * (u -= 2.625 / d) * u + .984375; }, hold: u => u < 1 ? 0 : 1 };
 function poseAt(r, f) {
   const k = r.kf; if (!k.length) return; let a = k[0], b = k[0];
   if (f >= k[k.length - 1].t) a = b = k[k.length - 1]; else if (f > k[0].t) for (let i = 0; i < k.length - 1; i++) if (f >= k[i].t && f <= k[i + 1].t) { a = k[i]; b = k[i + 1]; break; }
-  const u = a === b ? 0 : ease((f - a.t) / (b.t - a.t));
-  r.bones.forEach(bo => { const A = a.pose[bo.id], B = b.pose[bo.id]; if (!A && !B) return; const pa = A || B, pb = B || A; bo.a = norm(pa.a + norm(pb.a - pa.a) * u); if (!bo.p && pa.x != null) { bo.x = pa.x + (pb.x - pa.x) * u; bo.y = pa.y + (pb.y - pa.y) * u; } });
+  const u = a === b ? 0 : (EASES[r.ease] || ease)((f - a.t) / (b.t - a.t));
+  r.bones.forEach(bo => { const A = a.pose[bo.id], B = b.pose[bo.id]; if (!A && !B) return; const pa = A || B, pb = B || A; bo.a = norm(pa.a + norm(pb.a - pa.a) * u); if (!bo.p && pa.x != null) { bo.x = pa.x + (pb.x - pa.x) * u; bo.y = pa.y + (pb.y - pa.y) * u; }
+    if (pa.l != null && pb.l != null) bo.len = Math.max(4, pa.l + (pb.l - pa.l) * u); if (pa.c != null && pb.c != null) bo.c = pa.c + (pb.c - pa.c) * u; });
 }
 const lastT = r => r.kf.length ? r.kf[r.kf.length - 1].t : 0;
 function updateKf() { const r = D.rig; if (!r) return; const t = Math.round(r.cur), k = r.kf.filter(q => q.t === t)[0]; if (k) k.pose = capturePose(r); }
@@ -737,20 +744,43 @@ function animSync() {
 function overlaySimple(x) {
   const r = D.rig; if (!r) return; const m = fk(r);
   if (r.show) {
-    x.lineWidth = 2; r.bones.forEach(b => { const q = m[b.id], a = toS(q.sx, q.sy), e = toS(q.ex, q.ey); x.strokeStyle = ssel && ssel.k === 'bone' && ssel.id === b.id ? '#ffe14d' : '#ff9f1c'; x.beginPath(); x.moveTo(a[0], a[1]); x.lineTo(e[0], e[1]); x.stroke(); });
-    const jr = coarse ? 8 : 6; r.bones.forEach(b => { const q = m[b.id]; [[q.ex, q.ey, 1]].concat(b.p ? [] : [[q.sx, q.sy, 0]]).forEach(j => { const s = toS(j[0], j[1]); x.fillStyle = j[2] ? '#ffffff' : '#5fd38d'; x.beginPath(); x.arc(s[0], s[1], jr, 0, 7); x.fill(); x.strokeStyle = '#222'; x.lineWidth = 1.5; x.stroke(); }); });
+    if (r.onion && !playing && r.kf.length) onion(x, r);
+    x.lineWidth = 2; r.bones.forEach(b => { x.strokeStyle = ssel && ssel.k === 'bone' && ssel.id === b.id ? '#ffe14d' : '#ff9f1c'; bonePath(x, m[b.id], toS); x.stroke(); });
+    const jr = coarse ? 8 : 6, mr = coarse ? 7 : 5;
+    r.bones.forEach(b => { const q = m[b.id], on = ssel && ssel.k === 'bone' && ssel.id === b.id, s = toS(q.mx, q.my);   // the middle handle: drag sideways to bend
+      x.save(); x.translate(s[0], s[1]); x.rotate(rad(q.a) + PI / 4); x.fillStyle = on ? '#2dd4ff' : 'rgba(45,212,255,.75)'; x.fillRect(-mr, -mr, mr * 2, mr * 2); x.strokeStyle = '#123'; x.lineWidth = 1.2; x.strokeRect(-mr, -mr, mr * 2, mr * 2); x.restore(); });
+    r.bones.forEach(b => { const q = m[b.id]; [[q.ex, q.ey, 1]].concat(b.p ? [] : [[q.sx, q.sy, 0]]).forEach(j => { const s = toS(j[0], j[1]); x.fillStyle = j[2] ? '#ffffff' : '#5fd38d'; x.beginPath(); x.arc(s[0], s[1], jr, 0, 7); x.fill(); x.strokeStyle = '#222'; x.lineWidth = 1.5; x.stroke(); }); });
+    const pj = selJoint(m); if (pj) { x.strokeStyle = '#ffe14d'; x.lineWidth = 3; x.beginPath(); x.arc(pj.s[0], pj.s[1], jr + 5, 0, 7); x.stroke();
+      if (pj.plus) { const P = pj.plus; x.fillStyle = '#22c55e'; x.beginPath(); x.arc(P[0], P[1], JR() - 1, 0, 7); x.fill(); x.strokeStyle = '#fff'; x.lineWidth = 2.5; x.beginPath(); x.moveTo(P[0] - 6, P[1]); x.lineTo(P[0] + 6, P[1]); x.moveTo(P[0], P[1] - 6); x.lineTo(P[0], P[1] + 6); x.stroke(); } }
   }
   if (ssel && ssel.k === 'shape') { const s = r.shapes.filter(q => q.id === ssel.id)[0], q = s && m[s.b]; if (q) { const a = rad(q.a), c = Math.cos(a), si = Math.sin(a); x.strokeStyle = '#2dd4ff'; x.lineWidth = 1.5; x.setLineDash([5, 4]); x.beginPath(); [[-1, -1], [1, -1], [1, 1], [-1, 1]].forEach((k, i) => { const lx = s.ox + k[0] * s.w / 2, ly = s.oy + k[1] * s.h / 2, p = toS(q.sx + lx * c - ly * si, q.sy + lx * si + ly * c); i ? x.lineTo(p[0], p[1]) : x.moveTo(p[0], p[1]); }); x.closePath(); x.stroke(); x.setLineDash([]); } }
   if (!r.bones.length) { x.fillStyle = 'rgba(255,255,255,.85)'; x.font = '14px system-ui,sans-serif'; x.textAlign = 'center'; x.textBaseline = 'middle'; x.fillText('Choose the bone tool, then drag on the canvas to draw a bone.', SW / 2, SH / 2); }
 }
 const JR = () => coarse ? 18 : 11;
+/* The selected joint (a tapped end or start dot) on screen, and where its + (grow a bone from here) button is. */
+function selJoint(m) {
+  const r = D.rig; if (!ssel || ssel.k !== 'bone' || !ssel.joint || !r.show) return null; const b = r.bones.filter(z => z.id === ssel.id)[0], q = b && m[b.id]; if (!q) return null;
+  const end = ssel.joint === 'end', s = toS(end ? q.ex : q.sx, end ? q.ey : q.sy); let dx = end ? q.ex - (q.c ? q.cx : q.sx) : q.sx - (q.c ? q.cx : q.ex), dy = end ? q.ey - (q.c ? q.cy : q.sy) : q.sy - (q.c ? q.cy : q.ey); const l = Math.hypot(dx, dy) || 1, d = JR() * 2.6;
+  return { b, end, s, plus: [s[0] + dx / l * d, s[1] + dy / l * d] };
+}
+function hitMid(px, py) { const r = D.rig, m = fk(r); for (let i = r.bones.length - 1; i >= 0; i--) { const q = m[r.bones[i].id], s = toS(q.mx, q.my); if (Math.hypot(px - s[0], py - s[1]) <= JR() * .9) return r.bones[i]; } return null; }
+/* Grow a new bone out of a joint: from an end it is a child (it moves with that bone); from a root's start it is a new root there. */
+function growFrom(b, end) { const r = D.rig, m = fk(r), q = m[b.id], nb = end ? { id: uid(), p: b.id, x: q.ex, y: q.ey, a: 0, len: 1, c: 0 } : { id: uid(), p: null, x: q.sx, y: q.sy, a: norm(q.a + 180), len: 1, c: 0 }; r.bones.push(nb); ssel = { k: 'bone', id: nb.id }; return nb; }
+/* Onion skin: the keyframes before and after this frame, faint, so the next pose is easy to line up. */
+function onion(x, r) {
+  const t = r.cur, prev = r.kf.filter(k => k.t < t - .01).pop(), next = r.kf.filter(k => k.t > t + .01)[0];
+  [[prev, 'rgba(255,80,80,.45)'], [next, 'rgba(80,200,120,.45)']].forEach(([k, col]) => { if (!k) return; const bones = JSON.parse(JSON.stringify(r.bones)); bones.forEach(bo => { const p = k.pose[bo.id]; if (!p) return; bo.a = p.a; if (p.x != null) { bo.x = p.x; bo.y = p.y; } if (p.l != null) bo.len = p.l; if (p.c != null) bo.c = p.c; });
+    const mm = fk({ bones }); x.strokeStyle = col; x.lineWidth = Math.max(3, r.g.stickW * view.z); x.lineCap = 'round'; bones.forEach(bo => { bonePath(x, mm[bo.id], toS); x.stroke(); }); });
+}
 function hitJoint(px, py, endOnly) { const r = D.rig, m = fk(r); for (let i = r.bones.length - 1; i >= 0; i--) { const b = r.bones[i], q = m[b.id], e = toS(q.ex, q.ey); if (Math.hypot(px - e[0], py - e[1]) <= JR()) return { b, end: true }; if (!b.p && !endOnly) { const s = toS(q.sx, q.sy); if (Math.hypot(px - s[0], py - s[1]) <= JR()) return { b, start: true }; } } return null; }
 function hitShape(p) { const r = D.rig, m = fk(r); for (let i = r.shapes.length - 1; i >= 0; i--) { const s = r.shapes[i], q = m[s.b]; if (!q) continue; const a = rad(q.a), dx = p.x - q.sx, dy = p.y - q.sy, lx = dx * Math.cos(a) + dy * Math.sin(a) - s.ox, ly = -dx * Math.sin(a) + dy * Math.cos(a) - s.oy, tol = 4 / view.z; if (s.kind === 'ellipse' ? (lx * lx) / Math.pow(s.w / 2 + tol, 2) + (ly * ly) / Math.pow(s.h / 2 + tol, 2) <= 1 : Math.abs(lx) <= s.w / 2 + tol && Math.abs(ly) <= s.h / 2 + tol) return s; } return null; }
-function hitBone(p) { const r = D.rig, m = fk(r); for (let i = r.bones.length - 1; i >= 0; i--) { const q = m[r.bones[i].id]; if (dseg(p.x, p.y, [q.sx, q.sy, q.ex, q.ey]) <= Math.max(10 / view.z, r.g.stickW / 2)) return r.bones[i]; } return null; }
+function hitBone(p) { const r = D.rig, m = fk(r); for (let i = r.bones.length - 1; i >= 0; i--) { const q = m[r.bones[i].id]; if (boneDist(p, q) <= Math.max(10 / view.z, r.g.stickW / 2)) return r.bones[i]; } return null; }
 function downSimple(e, p, px, py) {
   const r = ensureRig(); if (playing) playStop(); const m = fk(r), G = r.g;
   if (tool === 's_move') {
-    const j = r.show ? hitJoint(px, py) : null; if (j) { ssel = { k: 'bone', id: j.b.id }; g = { t: 'sj', b: j.b, start: !!j.start, mut: true }; renderPanel(); return; }
+    const pj = selJoint(m); if (pj && pj.plus && Math.hypot(px - pj.plus[0], py - pj.plus[1]) <= JR()) { const nb = growFrom(pj.b, pj.end); g = { t: 'sb', b: nb, mut: true, keepA: true }; rq(); return; }
+    const j = r.show ? hitJoint(px, py) : null; if (j) { ssel = { k: 'bone', id: j.b.id, joint: j.start ? 'start' : 'end' }; g = { t: 'sj', b: j.b, start: !!j.start, mut: true, ox: p.x, oy: p.y }; renderPanel(); rq(); return; }
+    const mb = r.show ? hitMid(px, py) : null; if (mb) { ssel = { k: 'bone', id: mb.id }; g = { t: 'sm', b: mb, mut: true }; renderPanel(); rq(); return; }
     const sh = hitShape(p); if (sh) { const q = m[sh.b], a = rad(q.a), dx = p.x - q.sx, dy = p.y - q.sy; ssel = { k: 'shape', id: sh.id }; g = { t: 'ss', s: sh, mut: true, gx: dx * Math.cos(a) + dy * Math.sin(a) - sh.ox, gy: -dx * Math.sin(a) + dy * Math.cos(a) - sh.oy }; renderPanel(); return; }
     const bn = hitBone(p); if (bn) { ssel = { k: 'bone', id: bn.id }; renderPanel(); rq(); return; }
     ssel = null; renderPanel(); rq(); if (e.pointerType === 'touch') g = { t: 'pan', x: e.clientX, y: e.clientY, px: view.px, py: view.py }; return;
@@ -771,13 +801,14 @@ function delBone(id) { const r = D.rig, gone = { [id]: 1 }; r.bones.forEach(b =>
 function simpleDelete() { if (!ssel || !D.rig) return; ssel.k === 'shape' ? delShape(ssel.id) : delBone(ssel.id); }
 function moveSimple(p, e) {
   const r = D.rig, m = fk(r);
-  if (g.t === 'sj') { const b = g.b, q = m[b.id]; if (g.start) { b.x = p.x; b.y = p.y; } else { const wa = Math.atan2(p.y - q.sy, p.x - q.sx) * 180 / PI, pa = b.p ? m[b.p].a : 0; b.a = norm(wa - pa); } }
+  if (g.t === 'sj') { const b = g.b, q = m[b.id]; if (g.start) { b.x = p.x; b.y = p.y; } else { const wa = Math.atan2(p.y - q.sy, p.x - q.sx) * 180 / PI, pa = b.p ? m[b.p].a : 0; b.a = norm(wa - pa); if (!r.g.lockLen) b.len = Math.max(4, Math.hypot(p.x - q.sx, p.y - q.sy)); } }
+  else if (g.t === 'sm') { const b = g.b, q = m[b.id], ca = Math.cos(rad(q.a)), sa = Math.sin(rad(q.a)), off = (p.x - (q.sx + q.ex) / 2) * -sa + (p.y - (q.sy + q.ey) / 2) * ca; b.c = Math.abs(off) < 5 / view.z ? 0 : clamp(off / b.len, -1.5, 1.5); }
   else if (g.t === 'ss') { const s = g.s, q = m[s.b], a = rad(q.a), dx = p.x - q.sx, dy = p.y - q.sy; s.ox = dx * Math.cos(a) + dy * Math.sin(a) - g.gx; s.oy = -dx * Math.sin(a) + dy * Math.cos(a) - g.gy; }
   else if (g.t === 'sb') { const b = g.b, q = m[b.id]; if (!q) return; const d = Math.hypot(p.x - q.sx, p.y - q.sy); if (d > 2) { b.len = d; const pa = b.p ? m[b.p].a : 0; b.a = norm(Math.atan2(p.y - q.sy, p.x - q.sx) * 180 / PI - pa); } }
   rq();
 }
 function upSimple(gg) {
-  const r = D.rig; if (gg.t === 'sb') { const b = gg.b; if (b.len < 14) { const m = fk(r), pa = b.p ? m[b.p].a : 0; b.len = 90; b.a = norm(-90 - pa); } }
+  const r = D.rig; if (gg.t === 'sb') { const b = gg.b; if (b.len < 14) { const m = fk(r), pa = b.p ? m[b.p].a : 0; b.len = b.p ? Math.max(30, r.bones.filter(z => z.id === b.p)[0].len * .8) : 90; b.a = b.p ? 0 : gg.keepA ? b.a : norm(-90 - pa); } ssel = { k: 'bone', id: b.id, joint: 'end' }; rq(); }
   updateKf(); commit(); renderPanel();
 }
 const OPT = (list, v) => list.map(q => '<option value="' + q[0] + '"' + (q[0] === v ? ' selected' : '') + '>' + q[1] + '</option>').join('');
@@ -785,21 +816,28 @@ const KINDS = [['rect', 'Rectangle'], ['ellipse', 'Ellipse']], STYLES = [['round
 function sstyleHTML() {
   const r = ensureRig(), G = r.g; let h = '<h3>Global style</h3><p class="mut">New parts start with these settings.</p>' +
     F('Shape', '<select data-s="g.kind" data-t="s">' + OPT(KINDS, G.kind) + '</select>') + F('Corners', '<select data-s="g.style" data-t="s">' + OPT(STYLES, G.style) + '</select>') + F('Size', '<input type="number" data-s="g.size" data-t="n" min="2" max="800" value="' + f1(G.size) + '">') + F('Thickness', '<input type="range" data-s="g.thick" data-t="n" min="0" max="20" value="' + G.thick + '">') + F('Colour', '<input type="color" data-s="g.col" data-t="s" value="' + hex(G.col) + '">') +
-    F('Bones show', '<input type="checkbox" data-s="g.sticks" data-t="b"' + (G.sticks ? ' checked' : '') + '><span class="mut">as sticks in the picture</span>') + F('Stick colour', '<input type="color" data-s="g.stick" data-t="s" value="' + hex(G.stick) + '"><input type="range" data-s="g.stickW" data-t="n" min="1" max="30" value="' + G.stickW + '">') + F('Skeleton', '<input type="checkbox" data-s="r.show" data-t="b"' + (r.show ? ' checked' : '') + '><span class="mut">show joints (eye button)</span>');
+    F('Bones show', '<input type="checkbox" data-s="g.sticks" data-t="b"' + (G.sticks ? ' checked' : '') + '><span class="mut">as sticks in the picture</span>') + F('Stick colour', '<input type="color" data-s="g.stick" data-t="s" value="' + hex(G.stick) + '"><input type="range" data-s="g.stickW" data-t="n" min="1" max="30" value="' + G.stickW + '">') + F('Skeleton', '<input type="checkbox" data-s="r.show" data-t="b"' + (r.show ? ' checked' : '') + '><span class="mut">show joints (eye button)</span>') + F('Posing', '<input type="checkbox" data-s="g.lockLen" data-t="b"' + (G.lockLen ? ' checked' : '') + '><span class="mut">keep lengths (end dots only turn bones)</span>');
   const s = ssel && ssel.k === 'shape' ? r.shapes.filter(q => q.id === ssel.id)[0] : null, b = ssel && ssel.k === 'bone' ? r.bones.filter(q => q.id === ssel.id)[0] : null;
   h += '<h3>Settings for the selected part</h3>';
   if (s) h += F('Shape', '<select data-s="p.kind" data-t="s">' + OPT(KINDS, s.kind) + '</select>') + F('Corners', '<select data-s="p.style" data-t="s">' + OPT(STYLES, s.style) + '</select>') + '<div class="f"><label>Width / Height</label><input type="number" data-s="p.w" data-t="n" min="2" value="' + f1(s.w) + '"><input type="number" data-s="p.h" data-t="n" min="2" value="' + f1(s.h) + '"></div>' + F('Thickness', '<input type="range" data-s="p.thick" data-t="n" min="0" max="20" value="' + s.thick + '">') + F('Colour', '<input type="color" data-s="p.col" data-t="s" value="' + hex(s.col) + '">') + '<div class="sw">' + BTN('sback', 'Back to global') + BTN('sdelsel', 'Delete shape', 'class="bad"') + '</div><p class="mut">Drag the shape with the Move tool to slide it along or around its bone.</p>';
-  else if (b) h += F('Length', '<input type="number" data-s="b.len" data-t="n" min="4" value="' + f1(b.len) + '">') + '<div class="sw">' + BTN('sshape', 'Add shape on this bone', 'class="p"') + BTN('sdelsel', 'Delete bone', 'class="bad"') + '</div><p class="mut">Drag a white joint with the Move tool to pose: the bone and everything attached to it follow.</p>';
+  else if (b) h += F('Length', '<input type="number" data-s="b.len" data-t="n" min="4" value="' + f1(b.len) + '">') + F('Bend', '<input type="range" data-s="b.c" data-t="n" min="-150" max="150" value="' + Math.round((b.c || 0) * 100) + '">') +
+    '<div class="sw">' + BTN('sgrow', '+ Grow a bone from its end', 'class="p"') + BTN('sshape', 'Add shape on this bone') + (b.c ? BTN('sstraight', 'Straighten') : '') + BTN('sdelsel', 'Delete bone', 'class="bad"') + '</div>' +
+    '<p class="mut">Each bone has three handles. <b>End dot</b> (white): drag to turn and stretch it - everything attached follows. <b>Middle diamond</b> (blue): drag sideways to bend it into a curve. <b>Tap a dot</b> to select it, then drag its green <b>+</b> to grow a new bone from there. The green dot of a first bone moves the whole figure.</p>';
   else h += '<p class="mut">Nothing selected. Tap a bone or a shape with the Move tool.</p>';
   h += '<h3>Figure</h3><div class="sw">' + BTN('sbake', 'Paint figure onto layer') + BTN('sclear', 'Clear canvas', 'class="bad"') + '</div><p class="mut">The figure is part of your design, so Export includes it and Full mode can draw over it.</p>';
   return h;
 }
 function sanimHTML() {
   const r = ensureRig();
-  return '<div class="mut">1. Pose the figure. 2. Press Add keyframe. 3. Pose it again and add another. 4. Press Play.</div><div class="f"><label id="frl">Frame</label></div><input type="range" id="scrub" data-s="f.cur" min="0" max="24" value="0" style="width:100%">' +
-    '<div class="sw">' + BTN('kfadd', 'Add keyframe', 'class="p" id="kfadd"') + BTN('kfplay', 'Play', 'id="kfplay"') + '</div>' + F('Loop', '<input type="checkbox" data-s="r.loop" data-t="b"' + (r.loop ? ' checked' : '') + '>') + F('Frames/sec', '<input type="number" data-s="r.fps" data-t="n" min="1" max="30" value="' + r.fps + '">') + F('Frames apart', '<input type="number" data-s="r.step" data-t="n" min="2" max="60" value="' + r.step + '">') +
-    '<h3>Keyframes</h3><div class="tl">' + (r.kf.length ? r.kf.map(k => '<span><button data-act="kfgo" data-t="' + k.t + '">' + k.t + '</button><button data-act="kfdel" data-t="' + k.t + '" class="bad" title="Delete keyframe">&#10005;</button></span>').join('') : '<span class="mut">None yet</span>') + '</div>' +
-    '<h3>Save and share</h3><div class="sw">' + BTN('gifexp', 'Export animated GIF', 'class="p"') + BTN('saveproj', 'Save project') + BTN('loadproj', 'Load project') + '</div><p class="mut">GIF export makes a looping picture (up to 480 px wide, 216 colours) and saves it to your device. Save project keeps the bones and keyframes in the app so you can load them in any design.</p>';
+  const cur = Math.round(r.cur), onKf = r.kf.some(k => k.t === cur);
+  return '<div class="mut">1. Pose the figure. 2. Press Add keyframe. 3. Pose it again and add another. 4. Press Play. Turns, stretches and bends all animate.</div><div class="f"><label id="frl">Frame</label></div><input type="range" id="scrub" data-s="f.cur" min="0" max="24" value="0" style="width:100%">' +
+    '<div class="sw">' + BTN('kfadd', onKf ? 'Update keyframe' : 'Add keyframe', 'class="p" id="kfadd"') + BTN('kfplay', 'Play', 'id="kfplay"') + BTN('kfprev', '&#9664; Key', 'title="Previous keyframe"') + BTN('kfnext', 'Key &#9654;', 'title="Next keyframe"') + '</div>' +
+    F('Motion', '<select data-s="r.ease" data-t="s">' + OPT([['smooth', 'Smooth'], ['linear', 'Even'], ['out', 'Slow down'], ['in', 'Speed up'], ['bounce', 'Bounce'], ['hold', 'Jump (no in-between)']], r.ease || 'smooth') + '</select>') +
+    F('Onion skin', '<input type="checkbox" data-s="r.onion" data-t="b"' + (r.onion ? ' checked' : '') + '><span class="mut">show the keyframes before (red) and after (green)</span>') +
+    F('Loop', '<input type="checkbox" data-s="r.loop" data-t="b"' + (r.loop ? ' checked' : '') + '>') + F('Frames/sec', '<input type="number" data-s="r.fps" data-t="n" min="1" max="30" value="' + r.fps + '">') + F('Frames apart', '<input type="number" data-s="r.step" data-t="n" min="2" max="60" value="' + r.step + '">') +
+    '<h3>Keyframes</h3><div class="tl">' + (r.kf.length ? r.kf.map(k => '<span><button data-act="kfgo" data-t="' + k.t + '"' + (k.t === cur ? ' class="p"' : '') + '>' + k.t + '</button><button data-act="kfdel" data-t="' + k.t + '" class="bad" title="Delete keyframe">&#10005;</button></span>').join('') : '<span class="mut">None yet</span>') + '</div>' +
+    (r.kf.length ? '<div class="sw">' + BTN('kfcopy', 'Copy this pose to the end', 'title="Adds this pose as a new last keyframe"') + BTN('kfloop', 'Close the loop', 'title="Makes the last keyframe the same as the first, so a loop has no jump"') + BTN('kfrev', 'Reverse') + BTN('kfslow', 'Slower') + BTN('kffast', 'Faster') + '</div>' : '') +
+    '<h3>Save and share</h3><div class="sw">' + BTN('gifexp', 'Export animated GIF', 'class="p"') + BTN('sheetexp', 'Export sprite sheet') + BTN('videxp', 'Export video') + BTN('saveproj', 'Save project') + BTN('loadproj', 'Load project') + '</div><p class="mut">GIF: a looping picture (up to 480 px wide). Sprite sheet: every frame in one PNG grid, ready for games (Creator, Godot, Unity). Video: a .webm clip at full quality. Save project keeps the bones and keyframes in the app so you can load them in any design.</p>';
 }
 function simpleInput(el) {
   const r = ensureRig(), q = el.dataset.s.split('.'), sc = q[0], k = q[1]; let v = el.dataset.t === 'n' ? parseFloat(el.value) : el.dataset.t === 'b' ? el.checked : el.value;
@@ -807,7 +845,7 @@ function simpleInput(el) {
   if (typeof v === 'number' && isNaN(v)) return;
   if (sc === 'g') r.g[k] = v; else if (sc === 'r') { r[k] = v; if (k === 'show') { const eye = $('eye'); if (eye) eye.classList.toggle('on', v); } }
   else if (sc === 'p') { const s = r.shapes.filter(z => z.id === (ssel && ssel.id))[0]; if (s) s[k] = v; }
-  else if (sc === 'b') { const b = r.bones.filter(z => z.id === (ssel && ssel.id))[0]; if (b) b.len = Math.max(4, v); }
+  else if (sc === 'b') { const b = r.bones.filter(z => z.id === (ssel && ssel.id))[0]; if (b) { if (k === 'c') b.c = clamp(v / 100, -1.5, 1.5); else b.len = Math.max(4, v); updateKf(); } }
   rq(); commitDeb();
 }
 function simpleAct(a, d) {
@@ -824,6 +862,15 @@ function simpleAct(a, d) {
     case 'saveproj': PT.set('paint.skel', JSON.parse(JSON.stringify(r))); PT.toast('Skeleton project saved in the app'); break;
     case 'loadproj': { const s = PT.get('paint.skel', null); if (!s || !s.bones) { PT.toast('No saved project yet'); break; } playStop(); s.lid = D.act; D.rig = JSON.parse(JSON.stringify(s)); ssel = null; poseAt(D.rig, D.rig.cur || 0); commit(); renderPanel(); rq(); PT.toast('Project loaded'); break; }
     case 'gifexp': exportGif(); break;
+    case 'sheetexp': exportSheet(); break;
+    case 'videxp': exportVideo(); break;
+    case 'sgrow': { const b = r.bones.filter(z => z.id === ssel.id)[0]; if (!b) break; const nb = growFrom(b, true); nb.len = Math.max(20, b.len * .8); ssel = { k: 'bone', id: nb.id, joint: 'end' }; commit(); renderPanel(); rq(); break; }
+    case 'sstraight': { const b = r.bones.filter(z => z.id === ssel.id)[0]; if (b) { b.c = 0; updateKf(); commit(); renderPanel(); rq(); } break; }
+    case 'kfprev': case 'kfnext': { playStop(); const t = Math.round(r.cur), k = a === 'kfprev' ? r.kf.filter(q => q.t < t).pop() : r.kf.filter(q => q.t > t)[0]; if (!k) { PT.toast(a === 'kfprev' ? 'This is the first keyframe' : 'No keyframe after this'); break; } r.cur = k.t; poseAt(r, r.cur); renderPanel(); animSync(); rq(); break; }
+    case 'kfcopy': { const t = lastT(r) + r.step; r.kf.push({ t, pose: capturePose(r) }); r.cur = t; commit(); renderPanel(); animSync(); rq(); PT.toast('Pose copied to frame ' + t); break; }
+    case 'kfloop': { if (r.kf.length < 2) { PT.toast('Add two keyframes first'); break; } r.kf[r.kf.length - 1].pose = JSON.parse(JSON.stringify(r.kf[0].pose)); poseAt(r, r.cur); commit(); renderPanel(); rq(); PT.toast('The loop now ends where it starts'); break; }
+    case 'kfrev': { const end = lastT(r); r.kf.forEach(k => { k.t = end - k.t; }); r.kf.sort((x, y) => x.t - y.t); poseAt(r, r.cur); commit(); renderPanel(); rq(); break; }
+    case 'kfslow': case 'kffast': { const f = a === 'kfslow' ? 1.5 : 1 / 1.5; let last = -1; r.kf.forEach(k => { k.t = Math.max(last + 1, Math.round(k.t * f)); last = k.t; }); r.cur = Math.round(r.cur * f); poseAt(r, r.cur); commit(); renderPanel(); animSync(); rq(); break; }
   }
 }
 
@@ -856,6 +903,33 @@ function exportGif() {
   }, 40);
 }
 
+/* One frame of the animation, rendered at scale k (the rig is put back afterwards by the caller). */
+function frameTo(x, r, f, k, W, H) { poseAt(r, f); x.setTransform(1, 0, 0, 1, 0, 0); x.fillStyle = '#fff'; x.fillRect(0, 0, W, H); x.scale(k, k); renderDoc(x, D); x.setTransform(1, 0, 0, 1, 0, 0); }
+function exportSheet() {
+  const r = D.rig; if (!r || r.kf.length < 2) { PT.toast('Add at least two keyframes first'); return; } playStop();
+  const len = lastT(r), n = Math.min(len + (r.loop ? 0 : 1), 144), cols = Math.ceil(Math.sqrt(n)), rows = Math.ceil(n / cols), k = Math.min(1, 256 / Math.max(D.w, D.h)), W = Math.max(8, Math.round(D.w * k)), H = Math.max(8, Math.round(D.h * k)), keep = JSON.stringify(r.bones);
+  try {
+    const sheet = mk(W * cols, H * rows), sx = sheet.getContext('2d'), c = mk(W, H), x = c.getContext('2d');
+    for (let i = 0; i < n; i++) { frameTo(x, r, i * len / Math.max(1, r.loop ? n : n - 1), k, W, H); sx.drawImage(c, (i % cols) * W, Math.floor(i / cols) * H); }
+    PT.save(slug() + '-sheet-' + cols + 'x' + rows + '-' + W + 'x' + H + '.png', sheet.toDataURL('image/png'));
+    PT.toast(n + ' frames, ' + cols + ' x ' + rows + ', each ' + W + ' x ' + H + ' px');
+  } catch (e) { PT.toast('Sprite sheet export failed: ' + e); }
+  r.bones = JSON.parse(keep); rq();
+}
+function exportVideo() {
+  const r = D.rig; if (!r || r.kf.length < 2) { PT.toast('Add at least two keyframes first'); return; }
+  if (!window.MediaRecorder || !HTMLCanvasElement.prototype.captureStream) { PT.toast('Video export is not supported here - use GIF or the sprite sheet'); return; }
+  playStop(); const len = lastT(r), k = Math.min(1, 1280 / Math.max(D.w, D.h)), W = Math.round(D.w * k / 2) * 2, H = Math.round(D.h * k / 2) * 2, keep = JSON.stringify(r.bones);
+  const c = mk(W, H), x = c.getContext('2d'), stream = c.captureStream(r.fps), type = ['video/webm;codecs=vp9', 'video/webm;codecs=vp8', 'video/webm'].filter(t => MediaRecorder.isTypeSupported(t))[0];
+  if (!type) { PT.toast('This device cannot record video - use GIF or the sprite sheet'); return; }
+  const rec = new MediaRecorder(stream, { mimeType: type, videoBitsPerSecond: 6e6 }), parts = []; let f = 0;
+  rec.ondataavailable = e => { if (e.data && e.data.size) parts.push(e.data); };
+  rec.onstop = () => { r.bones = JSON.parse(keep); rq(); const fr = new FileReader(); fr.onload = () => PT.save(slug() + '-' + stamp() + '.webm', fr.result); fr.readAsDataURL(new Blob(parts, { type: 'video/webm' })); };
+  PT.toast('Recording the video (' + Math.ceil((len + 1) / r.fps) + ' s)...');
+  frameTo(x, r, 0, k, W, H); rec.start();
+  const timer = setInterval(() => { f++; if (f > len) { clearInterval(timer); setTimeout(() => rec.stop(), 1000 / r.fps); return; } frameTo(x, r, f, k, W, H); }, 1000 / r.fps);
+}
+
 /* ---------- top bar & start ---------- */
 let inited = false;
 $('gal').onclick = galleryOpen; $('undo').onclick = undo; $('redo').onclick = redo; $('help').onclick = helpOpen; $('export').onclick = exportOpen;
@@ -869,7 +943,7 @@ new ResizeObserver(() => resizeScr()).observe(stage);
 document.addEventListener('visibilitychange', () => { if (document.hidden) { saveNow(); PT.flush(); } });
 $('mObj').classList.add('on'); $('uiF').classList.add('on');
 if (matchMedia('(max-width:760px)').matches) $('panel').classList.add('min');
-window.__studio = { doc: () => D, ui: () => ui, view: () => view };
+window.__studio = { doc: () => D, ui: () => ui, view: () => view, fk: () => D.rig ? fk(D.rig) : {} };
 function firstOpen() { if (D.rig && D.rig.kf.length) poseAt(D.rig, D.rig.cur || 0); if (!inited) { inited = true; const u = PT.get('paint.ui', 'full'); if (u === 'simple') setUI('simple'); } }
 resizeScr();
 /* designs the AI agent made (pycmd_control): it opens the newest one; while this page is open it is
