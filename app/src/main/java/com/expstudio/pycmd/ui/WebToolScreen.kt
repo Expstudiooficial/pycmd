@@ -87,7 +87,6 @@ private class ToolBridge(private val holder: ToolHolder, private val page: Strin
     /** Each tool page may only make the calls it needs: only the agent page can run tools. */
     private fun allowed(name: String): Boolean = when (page) {
         "agent" -> true
-        "localai" -> name in setOf("store_get", "store_put", "local", "job_start", "job_poll")
         "optimize" -> name in setOf("store_get", "store_put", "optimize", "job_start", "job_poll")
         else -> name == "store_get" || name == "store_put"
     }

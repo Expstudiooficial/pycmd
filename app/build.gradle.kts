@@ -101,8 +101,6 @@ android {
 
     kotlinOptions {
         jvmTarget = "17"
-        // The on-device AI library (LiteRT-LM) is built with a newer Kotlin; its classes are plain JVM ones.
-        freeCompilerArgs += listOf("-Xskip-metadata-version-check")
     }
 
     // PyCmd, the language: its engine lives in lang/ (a build of its own, so
@@ -199,8 +197,6 @@ chaquopy {
 }
 
 dependencies {
-    // Local AI: open models on the phone (.litertlm files), Google's LiteRT-LM engine.
-    implementation("com.google.ai.edge.litertlm:litertlm-android:0.16.1")
     implementation(libs.androidx.core.ktx)
     implementation(libs.androidx.lifecycle.runtime.ktx)
     implementation(libs.androidx.lifecycle.viewmodel.compose)

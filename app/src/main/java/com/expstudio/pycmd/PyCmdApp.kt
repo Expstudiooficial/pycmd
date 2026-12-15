@@ -16,7 +16,6 @@ class PyCmdApp : Application() {
 
     override fun onCreate() {
         super.onCreate()
-        com.expstudio.pycmd.ai.LocalAi.init(this)
         // Installed before anything else so a crash during start-up is still
         // recorded for the debug console.
         DebugLog.installCrashHandler()
