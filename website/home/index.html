@@ -1,0 +1,305 @@
+<!doctype html>
+<html lang="en" data-theme="light">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>PyCmd — one console, your own AI, phone and PC · Exp_Studio</title>
+<meta name="description" content="PyCmd is a free console for Android and Windows: Python and 50 languages, an AI agent on your own free key, games in Creator, live Notes, Office, Paint with an animator, and more.">
+<meta name="theme-color" content="#F6F4EF">
+<meta property="og:title" content="PyCmd — one console, your own AI, phone and PC">
+<meta property="og:description" content="Run anything. Let the AI agent build it - on a free key you get in a minute. Free for Android and Windows.">
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Crect width='64' height='64' rx='14' fill='%23107A55'/%3E%3Cpath d='M16 20l16 12-16 12' fill='none' stroke='%23fff' stroke-width='6' stroke-linecap='round' stroke-linejoin='round'/%3E%3Cpath d='M36 46h14' stroke='%23fff' stroke-width='6' stroke-linecap='round'/%3E%3C/svg%3E">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:opsz,wght@12..96,600;12..96,800&family=Inter:wght@400;500;600&family=JetBrains+Mono:wght@400;600&display=swap" rel="stylesheet">
+<style>
+:root{--bg:#F6F4EF;--bg2:#EFECE4;--card:#FFFFFF;--line:#DDD7CA;--fg:#1B2128;--mut:#5F6A75;--acc:#107A55;--acc2:#16A36F;--accSoft:#DDF1E5;--vio:#7C5CFF;--sky:#38BDF8;--warm:#F59E0B;--shadow:0 1px 2px rgba(20,30,25,.05),0 14px 40px -22px rgba(20,40,30,.35);--r:20px;
+  --display:"Bricolage Grotesque",system-ui,sans-serif;--body:Inter,system-ui,-apple-system,"Segoe UI",sans-serif;--mono:"JetBrains Mono",ui-monospace,monospace}
+[data-theme=dark]{--bg:#0B0F14;--bg2:#0F151D;--card:#121A24;--line:#223041;--fg:#E3EAF2;--mut:#8C9BAD;--acc:#4DD0A0;--acc2:#3FCB7E;--accSoft:#12362A;--shadow:0 1px 2px rgba(0,0,0,.3),0 18px 44px -24px rgba(0,0,0,.8)}
+*{box-sizing:border-box}html{scroll-behavior:smooth}body{margin:0;background:var(--bg);color:var(--fg);font:16px/1.6 var(--body);-webkit-font-smoothing:antialiased;overflow-x:hidden;transition:background-color .4s,color .4s}
+a{color:inherit}img,svg{display:block}
+.wrap{max-width:1160px;margin:0 auto;padding:0 22px}
+h1,h2,h3{font-family:var(--display);line-height:1.08;margin:0;letter-spacing:-.02em}
+h2{font-size:clamp(30px,4.4vw,50px)}h3{font-size:20px;letter-spacing:-.01em}
+.mut{color:var(--mut)}
+.btn{display:inline-flex;align-items:center;gap:10px;padding:14px 20px;border-radius:14px;border:1px solid var(--line);background:var(--card);color:var(--fg);font:600 15px var(--body);text-decoration:none;cursor:pointer;transition:transform .25s cubic-bezier(.3,1.5,.5,1),box-shadow .25s,border-color .2s,background-color .2s}
+.btn:hover{transform:translateY(-2px);border-color:var(--acc);box-shadow:var(--shadow)}.btn:active{transform:scale(.97)}
+.btn.p{background:var(--acc);border-color:var(--acc);color:#fff;box-shadow:0 12px 30px -12px color-mix(in srgb,var(--acc) 80%,transparent)}[data-theme=dark] .btn.p{color:#04231A}
+.btn small{display:block;font:500 11.5px var(--body);opacity:.8}.btn .ico{font-size:20px}
+.pill{display:inline-flex;align-items:center;gap:8px;padding:6px 12px 6px 8px;border-radius:30px;background:var(--card);border:1px solid var(--line);font-size:13px;font-weight:500;box-shadow:var(--shadow)}
+.pill b{background:var(--acc);color:#fff;border-radius:20px;padding:1px 8px;font-size:11px}[data-theme=dark] .pill b{color:#04231A}
+/* ---------- nav */
+nav{position:sticky;top:0;z-index:30;backdrop-filter:saturate(1.6) blur(14px);-webkit-backdrop-filter:saturate(1.6) blur(14px);background:color-mix(in srgb,var(--bg) 72%,transparent);border-bottom:1px solid transparent;transition:border-color .3s,background-color .3s}
+nav.sc{border-bottom-color:var(--line)}
+nav .wrap{display:flex;align-items:center;gap:22px;height:66px}
+.logo{display:flex;align-items:center;gap:10px;font:800 19px var(--display);text-decoration:none}
+.mark{width:34px;height:34px;border-radius:10px;background:linear-gradient(135deg,var(--acc2),var(--acc));display:grid;place-items:center;color:#fff;font:700 15px var(--mono);box-shadow:0 6px 16px -6px color-mix(in srgb,var(--acc) 80%,transparent);transition:transform .4s cubic-bezier(.3,1.6,.5,1)}
+.logo:hover .mark{transform:rotate(-8deg) scale(1.08)}
+.links{display:flex;gap:6px;margin-left:12px}.links a{text-decoration:none;color:var(--mut);font-weight:500;font-size:14.5px;padding:8px 12px;border-radius:10px;transition:color .2s,background-color .2s}.links a:hover{color:var(--fg);background:var(--bg2)}
+.navr{margin-left:auto;display:flex;gap:10px;align-items:center}
+.tgl{width:40px;height:40px;border-radius:12px;border:1px solid var(--line);background:var(--card);cursor:pointer;display:grid;place-items:center;font-size:17px;transition:transform .4s cubic-bezier(.3,1.6,.5,1)}.tgl:hover{transform:rotate(20deg)}
+.navr .btn{padding:10px 16px;font-size:14px}
+/* ---------- hero */
+.hero{position:relative;padding:70px 0 40px;overflow:hidden}
+.aur{position:absolute;inset:-30% -20% auto;height:900px;pointer-events:none;z-index:-1;background:radial-gradient(600px 380px at 20% 30%,color-mix(in srgb,var(--acc2) 22%,transparent),transparent 65%),radial-gradient(520px 360px at 80% 20%,color-mix(in srgb,var(--vio) 16%,transparent),transparent 65%),radial-gradient(420px 300px at 60% 70%,color-mix(in srgb,var(--sky) 14%,transparent),transparent 65%);filter:blur(10px);animation:drift 18s ease-in-out infinite alternate}
+@keyframes drift{to{transform:translate3d(-40px,30px,0) scale(1.06)}}
+.hero .wrap{display:grid;grid-template-columns:1.02fr 1fr;gap:48px;align-items:center}
+.hero h1{font-size:clamp(42px,6.4vw,78px);margin:18px 0 18px}
+.shine{background:linear-gradient(90deg,var(--acc) 0,var(--acc2) 25%,var(--vio) 50%,var(--sky) 70%,var(--acc) 100%);background-size:220% 100%;-webkit-background-clip:text;background-clip:text;color:transparent;animation:shine 6s linear infinite}
+@keyframes shine{to{background-position:-220% 0}}
+.lead{font-size:19px;color:var(--mut);max-width:540px;margin:0 0 28px}
+.ctas{display:flex;gap:12px;flex-wrap:wrap}
+.trust{display:flex;gap:18px;flex-wrap:wrap;margin-top:22px;font-size:13.5px;color:var(--mut)}.trust span::before{content:"✓ ";color:var(--acc);font-weight:700}
+/* the demo window */
+.demo{position:relative;border-radius:24px;background:var(--card);border:1px solid var(--line);box-shadow:0 40px 80px -40px rgba(20,40,30,.45),var(--shadow);overflow:hidden;transform:perspective(1400px) rotateY(-6deg) rotateX(3deg);transition:transform .6s cubic-bezier(.2,.9,.3,1)}
+.demo:hover{transform:perspective(1400px) rotateY(0) rotateX(0)}
+.bar{display:flex;align-items:center;gap:7px;padding:12px 14px;border-bottom:1px solid var(--line);background:var(--bg2);font-size:13px;font-weight:600}.bar i{width:11px;height:11px;border-radius:50%;background:#FF5F57}.bar i:nth-child(2){background:#FEBC2E}.bar i:nth-child(3){background:#28C840}.bar span{margin-left:8px}.bar em{margin-left:auto;font-style:normal;font-size:11.5px;color:var(--mut);background:var(--card);border:1px solid var(--line);padding:2px 9px;border-radius:20px}
+.chat{padding:16px;min-height:228px;display:flex;flex-direction:column;gap:9px}
+.m{max-width:86%;padding:9px 13px;border-radius:16px;font-size:14px;opacity:0;transform:translateY(8px);transition:opacity .35s,transform .45s cubic-bezier(.2,.9,.3,1.2)}.m.on{opacity:1;transform:none}
+.m.u{align-self:flex-end;background:var(--acc);color:#fff;border-bottom-right-radius:5px}[data-theme=dark] .m.u{color:#04231A}
+.m.a{background:var(--bg2);border-bottom-left-radius:5px}
+.tp{font:600 12.5px var(--mono);display:flex;align-items:center;gap:8px;padding:7px 11px;border-radius:11px;border:1px solid var(--line);background:var(--card);opacity:0;transform:translateX(-8px);transition:opacity .3s,transform .4s cubic-bezier(.2,.9,.3,1.3)}.tp.on{opacity:1;transform:none}.tp .ok{color:var(--acc)}.tp .sp{width:12px;height:12px;border-radius:50%;border:2px solid var(--line);border-top-color:var(--acc);animation:spin .7s linear infinite}
+@keyframes spin{to{transform:rotate(360deg)}}
+.typing{display:inline-flex;gap:4px}.typing b{width:6px;height:6px;border-radius:50%;background:var(--mut);animation:td 1s infinite}.typing b:nth-child(2){animation-delay:.15s}.typing b:nth-child(3){animation-delay:.3s}@keyframes td{30%{transform:translateY(-4px);opacity:1}0%,60%,100%{opacity:.4}}
+.board{position:relative;height:170px;margin:0 16px 16px;border-radius:16px;background:radial-gradient(circle,color-mix(in srgb,var(--mut) 25%,transparent) 1px,transparent 1.2px) 0 0/16px 16px,var(--bg);border:1px solid var(--line);overflow:hidden}
+.col{position:absolute;top:10px;bottom:10px;width:31%;border-radius:12px;border:1.5px dashed var(--line);padding:6px 8px;font:700 11px var(--body);color:var(--mut);opacity:0;transition:opacity .4s}.col.on{opacity:1}
+.nc{position:absolute;width:27%;height:30px;border-radius:8px;font:600 11px var(--body);padding:7px 8px;color:#3a2f00;box-shadow:0 4px 10px -4px rgba(0,0,0,.25);transition:left .7s cubic-bezier(.3,1.3,.5,1),top .7s cubic-bezier(.3,1.3,.5,1),opacity .4s,transform .7s cubic-bezier(.3,1.3,.5,1);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.nc.sel{outline:2.5px solid var(--acc);outline-offset:2px}
+/* ---------- marquee */
+.strip{padding:26px 0;border-block:1px solid var(--line);overflow:hidden;background:var(--bg2)}
+.track{display:flex;gap:42px;width:max-content;animation:marq 38s linear infinite;font:600 15px var(--display);color:var(--mut)}.track span::before{content:"✦";color:var(--acc);margin-right:42px;font-size:12px}
+@keyframes marq{to{transform:translateX(-50%)}}
+/* ---------- sections */
+section{padding:96px 0}
+.head{max-width:720px;margin-bottom:44px}.head p{font-size:18px;color:var(--mut);margin:14px 0 0}
+.eye{font:700 12.5px var(--mono);letter-spacing:.12em;text-transform:uppercase;color:var(--acc);margin-bottom:14px}
+.bento{display:grid;grid-template-columns:repeat(6,1fr);gap:16px}
+.f{grid-column:span 2;position:relative;background:var(--card);border:1px solid var(--line);border-radius:var(--r);padding:24px;box-shadow:var(--shadow);overflow:hidden;transition:transform .35s cubic-bezier(.2,.9,.3,1.2),border-color .25s;transform-style:preserve-3d}
+.f:hover{border-color:color-mix(in srgb,var(--acc) 50%,var(--line))}
+.f.w3{grid-column:span 3}.f.w4{grid-column:span 4}
+.f .ic{width:46px;height:46px;border-radius:14px;display:grid;place-items:center;font-size:22px;margin-bottom:16px;background:var(--accSoft)}
+.f p{color:var(--mut);margin:8px 0 0;font-size:15px}.f ul{margin:12px 0 0;padding:0;list-style:none;font-size:14px;color:var(--mut)}.f li{padding:3px 0}.f li::before{content:"→ ";color:var(--acc)}
+.f::after{content:"";position:absolute;inset:0;background:radial-gradient(400px circle at var(--mx,50%) var(--my,50%),color-mix(in srgb,var(--acc) 10%,transparent),transparent 45%);opacity:0;transition:opacity .3s;pointer-events:none}.f:hover::after{opacity:1}
+.tag{display:inline-block;font:700 11px var(--mono);padding:3px 8px;border-radius:20px;background:var(--accSoft);color:var(--acc);margin-left:8px;vertical-align:3px}
+.rv{opacity:0;transform:translateY(24px);transition:opacity .7s cubic-bezier(.2,.9,.3,1),transform .8s cubic-bezier(.2,.9,.3,1)}.rv.in{opacity:1;transform:none}
+/* ---------- free key */
+.key{display:grid;grid-template-columns:1fr 1fr;gap:40px;align-items:center}
+.steps{display:flex;flex-direction:column;gap:14px;counter-reset:s}
+.st{display:flex;gap:16px;align-items:flex-start;background:var(--card);border:1px solid var(--line);border-radius:18px;padding:18px;box-shadow:var(--shadow)}
+.st::before{counter-increment:s;content:counter(s);flex:none;width:34px;height:34px;border-radius:50%;display:grid;place-items:center;font:800 15px var(--display);background:var(--accSoft);color:var(--acc);transition:background-color .4s,color .4s,transform .5s cubic-bezier(.3,1.6,.5,1)}
+.st.lit::before{background:var(--acc);color:#fff;transform:scale(1.12)}[data-theme=dark] .st.lit::before{color:#04231A}
+.st b{display:block;font-size:16px}.st span{color:var(--mut);font-size:14.5px}
+.provs{display:flex;flex-wrap:wrap;gap:8px;margin-top:20px}.provs span{padding:6px 12px;border-radius:30px;border:1px solid var(--line);background:var(--card);font-size:13px;font-weight:500;transition:transform .3s cubic-bezier(.3,1.6,.5,1),border-color .2s}.provs span:hover{transform:translateY(-3px);border-color:var(--acc)}.provs span.free{border-color:color-mix(in srgb,var(--acc) 50%,var(--line))}.provs span.free::after{content:" · free";color:var(--acc);font-weight:600}
+.orbx{position:relative;display:grid;place-items:center;min-height:380px}
+.orb{width:150px;height:150px;border-radius:50%;display:grid;place-items:center;font-size:58px;color:#fff;background:radial-gradient(circle at 34% 28%,#fff 0,color-mix(in srgb,var(--acc2) 85%,#fff) 20%,var(--acc2) 45%,#4c35d6 100%);box-shadow:0 30px 70px -20px color-mix(in srgb,var(--acc) 70%,transparent),inset 0 -16px 30px rgba(0,0,0,.25);animation:float 4.5s ease-in-out infinite;position:relative;z-index:1}
+.orb::before,.orb::after{content:"";position:absolute;inset:-14px;border-radius:50%;border:2px solid color-mix(in srgb,var(--acc) 50%,transparent);animation:ring 3s ease-out infinite}.orb::after{animation-delay:1.5s}
+@keyframes float{50%{transform:translateY(-12px)}}@keyframes ring{from{transform:scale(.9);opacity:.9}to{transform:scale(1.7);opacity:0}}
+.sat{position:absolute;left:50%;top:50%;white-space:nowrap;padding:6px 12px;border-radius:30px;background:var(--card);border:1px solid var(--line);font:600 12.5px var(--body);box-shadow:var(--shadow);will-change:transform}
+/* ---------- paint */
+.paint{display:grid;grid-template-columns:1fr 1fr;gap:40px;align-items:center}
+.canvas{background:var(--card);border:1px solid var(--line);border-radius:24px;box-shadow:var(--shadow);aspect-ratio:4/3;position:relative;overflow:hidden}
+.canvas svg{width:100%;height:100%}
+.bone{fill:none;stroke:var(--fg);stroke-width:9;stroke-linecap:round}
+.h-end{fill:#fff;stroke:#222;stroke-width:2}.h-mid{fill:var(--sky);stroke:#123;stroke-width:1.5}.h-root{fill:#5fd38d;stroke:#222;stroke-width:2}
+.arm{transform-origin:200px 158px;animation:wave 1.6s ease-in-out infinite alternate}.fore{transform-origin:262px 128px;animation:wave2 1.6s ease-in-out infinite alternate}
+@keyframes wave{from{transform:rotate(10deg)}to{transform:rotate(-5deg)}}@keyframes wave2{from{transform:rotate(-30deg)}to{transform:rotate(18deg)}}
+.legs{transform-origin:200px 214px;animation:bob 1.6s ease-in-out infinite alternate}@keyframes bob{to{transform:translateY(-4px)}}
+.chips{display:flex;gap:8px;flex-wrap:wrap;margin-top:18px}.chips span{font:600 12.5px var(--mono);padding:5px 10px;border-radius:9px;background:var(--bg2);border:1px solid var(--line)}
+/* ---------- download */
+.dl{display:grid;grid-template-columns:1fr 1fr;gap:18px}
+.dc{background:var(--card);border:1px solid var(--line);border-radius:24px;padding:28px;box-shadow:var(--shadow);position:relative;overflow:hidden}
+.dc .os{font-size:40px}.dc h3{font-size:26px;margin:10px 0 4px}.dc .v{font:600 13px var(--mono);color:var(--acc);min-height:20px}.dc p{color:var(--mut);font-size:14.5px}.dc .btn{margin-top:8px}
+.dc::before{content:"";position:absolute;width:260px;height:260px;right:-80px;top:-80px;border-radius:50%;background:radial-gradient(circle,color-mix(in srgb,var(--acc) 18%,transparent),transparent 70%)}
+/* ---------- faq */
+.faq{max-width:780px}
+details{border-bottom:1px solid var(--line);padding:4px 0}summary{list-style:none;cursor:pointer;font:600 18px var(--body);padding:18px 40px 18px 0;position:relative}summary::-webkit-details-marker{display:none}
+summary::after{content:"+";position:absolute;right:6px;top:50%;transform:translateY(-50%);font:400 26px var(--body);color:var(--acc);transition:transform .35s cubic-bezier(.3,1.6,.5,1)}details[open] summary::after{transform:translateY(-50%) rotate(45deg)}
+details .ans{color:var(--mut);overflow:hidden;padding:0 0 18px}details[open] .ans{animation:open .4s ease}@keyframes open{from{opacity:0;transform:translateY(-6px)}}
+footer{padding:50px 0 60px;border-top:1px solid var(--line);color:var(--mut);font-size:14px}footer .wrap{display:flex;gap:20px;flex-wrap:wrap;align-items:center}footer a{text-decoration:none}footer a:hover{color:var(--acc)}
+/* ---------- small screens */
+@media (max-width:900px){.hero .wrap,.key,.paint,.dl{grid-template-columns:1fr}.demo{transform:none}.f,.f.w3,.f.w4{grid-column:span 6}.links{display:none}.orbx{min-height:320px}section{padding:72px 0}}
+@media (max-width:520px){.navr .btn{display:none}.hero{padding-top:40px}.lead{font-size:17px}.ctas .btn{flex:1 1 100%;justify-content:center}}
+@media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}.rv{opacity:1;transform:none}.m,.tp{opacity:1;transform:none}}
+</style>
+</head>
+<body>
+<nav id="nav"><div class="wrap">
+  <a class="logo" href="#top"><span class="mark">&gt;_</span>PyCmd</a>
+  <div class="links"><a href="#features">Features</a><a href="#ai">AI agent</a><a href="#paint">Paint</a><a href="#download">Download</a><a href="#faq">FAQ</a></div>
+  <div class="navr"><button class="tgl" id="tgl" aria-label="Switch light or dark">🌙</button><a class="btn p" href="#download">Download</a></div>
+</div></nav>
+
+<header class="hero" id="top"><div class="aur"></div><div class="wrap">
+  <div>
+    <span class="pill rv"><b>New</b> PyCmd 10 · your own AI, no limits</span>
+    <h1 class="rv">One console.<br><span class="shine">Your own AI.</span><br>Phone and PC.</h1>
+    <p class="lead rv">Run Python and whole projects, build games, notes, documents and animations - and let the AI agent do the work, on a free key you get in about a minute.</p>
+    <div class="ctas rv">
+      <a class="btn p" id="ctaA" href="#download"><span class="ico">🤖</span><span>Get it for Android<small id="ctaAv">Free · Android 7+</small></span></a>
+      <a class="btn" id="ctaW" href="#download"><span class="ico">🪟</span><span>Get it for Windows<small id="ctaWv">Free · Windows 10 and 11</small></span></a>
+    </div>
+    <div class="trust rv"><span>Free</span><span>No account needed</span><span>Python 3.13 built in</span><span>Works offline</span></div>
+  </div>
+  <div class="demo rv" id="demo" aria-label="The AI agent making a Notes board">
+    <div class="bar"><i></i><i></i><i></i><span>✦ Agent</span><em>NVIDIA NIM · llama-3.3-70b</em></div>
+    <div class="chat" id="chat"></div>
+    <div class="board" id="board"></div>
+  </div>
+</div></header>
+
+<div class="strip" aria-hidden="true"><div class="track" id="track"></div></div>
+
+<section id="features"><div class="wrap">
+  <div class="head rv"><div class="eye">Everything in one app</div><h2>Every tool knows about the others.</h2><p>Not a pile of apps - one place where your code, your games, your notes and your AI work together, on your phone and on your PC.</p></div>
+  <div class="bento">
+    <div class="f w4 rv"><div class="ic">✦</div><h3>An AI agent that does things <span class="tag">10.0</span></h3><p>Ask in plain words. It uses your files, Python, the console and every tool in PyCmd - and you watch each step.</p><ul><li>Your own key: 14 providers, NVIDIA NIM, Gemini and Groq free</li><li>The model list comes live from your provider</li><li>Asks before changing anything (or just does it - your call)</li></ul></div>
+    <div class="f w2 rv"><div class="ic">&gt;_</div><h3>Console &amp; editor</h3><p>Python 3.13 built in, packages, a real editor, servers you can open in the browser, and 50 languages to learn.</p></div>
+    <div class="f w2 rv"><div class="ic">🎮</div><h3>Creator</h3><p>2D and 3D games from blocks - 390+ of them - with templates. The AI builds and edits them block by block, and one tap exports a game that plays in any browser.</p></div>
+    <div class="f w2 rv"><div class="ic">🗒</div><h3>Notes, live</h3><p>Boards of cards, to-dos, arrows and sections. The AI makes whole boards and moves, ticks and arranges cards while you watch - one Undo takes it back.</p></div>
+    <div class="f w2 rv"><div class="ic">📄</div><h3>Office</h3><p>Quill (Word files), Cells (110+ functions, Excel files), slides with smart guides and full-screen shows, flowcharts and real PDFs.</p></div>
+    <div class="f w3 rv"><div class="ic">🎨</div><h3>Paint, now an animator</h3><p>Design with layers and shapes - or draw a skeleton, pose it and animate it. Export GIFs, sprite sheets for games, or video.</p></div>
+    <div class="f w3 rv"><div class="ic">🔌</div><h3>Plugins &amp; MCP</h3><p>Switch features on and off, add plugins, and let other AI apps drive PyCmd through its MCP server - the same tools the agent has.</p></div>
+  </div>
+</div></section>
+
+<section id="ai" style="background:var(--bg2)"><div class="wrap key">
+  <div>
+    <div class="head rv" style="margin-bottom:26px"><div class="eye">The AI agent</div><h2>A free AI key in about a minute.</h2><p>The first time you open the agent, PyCmd walks you through it - and it is never stuck waiting for a key.</p></div>
+    <div class="steps" id="steps">
+      <div class="st rv"><div><b>Pick a free AI</b><span>NVIDIA NIM is recommended - 100+ models, no card. Gemini and Groq are free too.</span></div></div>
+      <div class="st rv"><div><b>Tap "Open the key page", make a key</b><span>Sign in, press Generate - PyCmd shows you exactly where.</span></div></div>
+      <div class="st rv"><div><b>Paste it. Done.</b><span>PyCmd recognises the key, checks it, and you are chatting. Keys stay on your device.</span></div></div>
+    </div>
+    <div class="provs rv"><span class="free">NVIDIA NIM</span><span class="free">Google Gemini</span><span class="free">Groq</span><span class="free">Cerebras</span><span class="free">OpenRouter</span><span>Mistral</span><span>Hugging Face</span><span>OpenAI</span><span>Claude</span><span>DeepSeek</span><span>Grok</span><span>Together</span><span>Fireworks</span><span>Your own server</span></div>
+  </div>
+  <div class="orbx rv" aria-hidden="true"><div class="orb">✦</div><div id="sats"></div></div>
+</div></section>
+
+<section id="paint"><div class="wrap paint">
+  <div class="canvas rv" aria-label="A skeleton waving">
+    <svg viewBox="0 0 400 300">
+      <g class="legs"><path class="bone" d="M200 214 Q188 242 178 270"/><path class="bone" d="M200 214 Q214 242 226 270"/></g>
+      <path class="bone" d="M200 214 Q194 186 200 158"/>
+      <path class="bone" d="M200 158 Q172 176 150 202"/>
+      <g class="arm"><path class="bone" d="M200 158 Q234 136 262 128"/><rect class="h-mid" x="228" y="135" width="9" height="9" transform="rotate(45 232.5 139.5)"/>
+        <g class="fore"><path class="bone" d="M262 128 Q286 110 298 86"/><rect class="h-mid" x="281" y="101" width="9" height="9" transform="rotate(45 285.5 105.5)"/><circle class="h-end" cx="298" cy="86" r="7"/>
+          <circle cx="298" cy="86" r="13" fill="none" stroke="#facc15" stroke-width="3"/><g transform="translate(318 62)"><circle r="13" fill="#22c55e"/><path d="M-6 0h12M0-6v12" stroke="#fff" stroke-width="3" stroke-linecap="round"/></g></g>
+        <circle class="h-end" cx="262" cy="128" r="7"/></g>
+      <circle cx="200" cy="120" r="21" fill="none" stroke="var(--fg)" stroke-width="8"/>
+      <rect class="h-mid" x="192" y="181" width="9" height="9" transform="rotate(45 196.5 185.5)"/>
+      <circle class="h-root" cx="200" cy="214" r="8"/><circle class="h-end" cx="150" cy="202" r="7"/><circle class="h-end" cx="178" cy="270" r="7"/><circle class="h-end" cx="226" cy="270" r="7"/>
+    </svg>
+  </div>
+  <div>
+    <div class="head rv" style="margin-bottom:18px"><div class="eye">Paint · Simple mode</div><h2>Simple to use. Seriously powerful.</h2><p>Every bone has three handles: drag the end to turn and stretch it, the middle to bend it into a curve, and tap a joint to grow a new bone from it. Pose, add a keyframe, press Play.</p></div>
+    <div class="chips rv"><span>onion skin</span><span>bounce · ease · hold</span><span>animated GIF</span><span>sprite sheets</span><span>.webm video</span><span>layers</span><span>SVG export</span></div>
+  </div>
+</div></section>
+
+<section id="download" style="background:var(--bg2)"><div class="wrap">
+  <div class="head rv"><div class="eye">Download</div><h2>Get PyCmd. It is free.</h2><p>No account, no ads. Sign in only if you want your Learn progress and Notes on both devices.</p></div>
+  <div class="dl">
+    <div class="dc rv"><div class="os">🤖</div><h3>Android</h3><div class="v" id="vA">&nbsp;</div><p>Android 7.0 or newer · arm64 and x86_64 · updates itself from inside the app.</p><a class="btn p" id="dA" href="https://github.com/expstudiooficial/pycmd">Download the APK</a></div>
+    <div class="dc rv"><div class="os">🪟</div><h3>Windows</h3><div class="v" id="vW">&nbsp;</div><p>Windows 10 and 11 (64-bit) · installer or a single portable .exe · updates itself.</p><a class="btn p" id="dW" href="https://github.com/expstudiooficial/pycmd/releases/latest/download/PyCmd-Setup.exe">Download the installer</a> <a class="btn" id="dWp" href="https://github.com/expstudiooficial/pycmd/releases/latest/download/PyCmd.exe">Portable .exe</a></div>
+  </div>
+</div></section>
+
+<section id="faq"><div class="wrap faq">
+  <div class="head rv"><div class="eye">FAQ</div><h2>Before you ask.</h2></div>
+  <details class="rv"><summary>Is PyCmd really free?</summary><div class="ans">Yes - the apps, every tool in them, and updates. The AI agent uses your own key from an AI provider; NVIDIA NIM, Google Gemini, Groq and others give free keys.</div></details>
+  <details class="rv"><summary>Where does my AI key go?</summary><div class="ans">It stays on your device, in your PyCmd workspace, and is sent only to the provider it belongs to. PyCmd's servers never see it.</div></details>
+  <details class="rv"><summary>Do I need an account?</summary><div class="ans">No. An account is only for keeping PyCmd Learn progress, Notes and a little cloud storage the same on your phone and PC.</div></details>
+  <details class="rv"><summary>Does it work offline?</summary><div class="ans">The console, the editor, Creator, Notes, Office and Paint all work offline. The AI agent and web search need the internet.</div></details>
+  <details class="rv"><summary>What happened to Local AI?</summary><div class="ans">It was removed in 10.0 in favour of your own provider key, which is faster and smarter on any device. Running a model on your own computer still works: choose <b>Custom</b> and point it at LM Studio, Ollama or vLLM.</div></details>
+</div></section>
+
+<footer><div class="wrap"><a class="logo" href="#top"><span class="mark">&gt;_</span>PyCmd</a><span>by Exp_Studio</span><span style="margin-left:auto"></span><a href="https://github.com/expstudiooficial/pycmd">Source on GitHub</a><a href="https://github.com/expstudiooficial/pycmd/issues">Report a bug</a><a href="#download">Download</a></div></footer>
+
+<script>
+(function () {
+  'use strict';
+  var $ = function (id) { return document.getElementById(id); };
+  var still = matchMedia('(prefers-reduced-motion: reduce)').matches;
+  /* theme: light by default, dark if you choose it */
+  var root = document.documentElement;
+  function theme(t) { root.setAttribute('data-theme', t); $('tgl').textContent = t === 'dark' ? '☀️' : '🌙'; document.querySelector('meta[name=theme-color]').content = t === 'dark' ? '#0B0F14' : '#F6F4EF'; }
+  var saved = null; try { saved = localStorage.getItem('pycmd.theme'); } catch (e) {}
+  theme(saved === 'dark' ? 'dark' : 'light');
+  $('tgl').onclick = function () { var t = root.getAttribute('data-theme') === 'dark' ? 'light' : 'dark'; theme(t); try { localStorage.setItem('pycmd.theme', t); } catch (e) {} };
+  /* nav gets a line once you scroll */
+  addEventListener('scroll', function () { $('nav').classList.toggle('sc', scrollY > 8); }, { passive: true });
+  /* reveal on scroll, in a gentle cascade */
+  var io = 'IntersectionObserver' in window ? new IntersectionObserver(function (es) {
+    es.forEach(function (e) { if (!e.isIntersecting) return; var n = e.target, sibs = Array.prototype.filter.call(n.parentNode.children, function (x) { return x.classList.contains('rv'); }); n.style.transitionDelay = Math.min(sibs.indexOf(n), 6) * 70 + 'ms'; n.classList.add('in'); io.unobserve(n); });
+  }, { threshold: .12, rootMargin: '0px 0px -40px 0px' }) : null;
+  document.querySelectorAll('.rv').forEach(function (n) { if (io && !still) io.observe(n); else n.classList.add('in'); });
+  /* feature cards follow the pointer: a soft light and a slight tilt */
+  document.querySelectorAll('.f').forEach(function (c) {
+    c.addEventListener('pointermove', function (e) { var r = c.getBoundingClientRect(), x = (e.clientX - r.left) / r.width, y = (e.clientY - r.top) / r.height; c.style.setProperty('--mx', x * 100 + '%'); c.style.setProperty('--my', y * 100 + '%'); if (!still) c.style.transform = 'perspective(900px) rotateX(' + ((.5 - y) * 4).toFixed(2) + 'deg) rotateY(' + ((x - .5) * 5).toFixed(2) + 'deg) translateY(-3px)'; });
+    c.addEventListener('pointerleave', function () { c.style.transform = ''; });
+  });
+  /* the marquee */
+  var words = ['Console', 'Editor', 'Files', 'Servers', 'Packages', 'AI agent', 'Creator', 'Notes', 'Office', 'Paint', 'Animator', 'PyCmd Learn', 'Plugins', 'MCP', 'Music', 'Optimize'];
+  $('track').innerHTML = words.concat(words).map(function (w) { return '<span>' + w + '</span>'; }).join('');
+  /* providers orbiting the orb */
+  /* providers orbiting the orb: an ellipse, labels upright, the ones behind the orb smaller and fainter */
+  var sat = ['NVIDIA NIM', 'Gemini', 'Groq', 'OpenRouter', 'Cerebras', 'Claude', 'OpenAI', 'Mistral'];
+  $('sats').innerHTML = sat.map(function (s) { return '<div class="sat">' + s + '</div>'; }).join('');
+  var satN = $('sats').children, orbitOn = false;
+  function orbit(t) {
+    var R = Math.min(190, innerWidth * .38);
+    for (var i = 0; i < satN.length; i++) {
+      var a = t / 9000 * Math.PI * 2 + i / satN.length * Math.PI * 2, x = Math.cos(a) * R, y = Math.sin(a) * R * .45, front = (Math.sin(a) + 1) / 2;
+      satN[i].style.transform = 'translate(-50%,-50%) translate(' + x.toFixed(1) + 'px,' + y.toFixed(1) + 'px) scale(' + (.82 + front * .22).toFixed(3) + ')';
+      satN[i].style.opacity = (.55 + front * .45).toFixed(2); satN[i].style.zIndex = front > .5 ? 2 : 0;
+    }
+    if (orbitOn) requestAnimationFrame(orbit);
+  }
+  orbit(0);
+  if (!still && io) new IntersectionObserver(function (es) { var on = es[0].isIntersecting; if (on && !orbitOn) { orbitOn = true; requestAnimationFrame(orbit); } else if (!on) orbitOn = false; }).observe($('sats').parentNode);
+  /* the steps light up one by one while they are on screen */
+  var stepT = 0; function steps(on) { clearInterval(stepT); var s = document.querySelectorAll('.st'), i = 0; if (!on) return; stepT = setInterval(function () { s.forEach(function (n, k) { n.classList.toggle('lit', k === i % s.length); }); i++; }, 1400); }
+  if (io) new IntersectionObserver(function (es) { steps(es[0].isIntersecting && !still); }).observe($('steps'));
+  /* ---------- the hero demo: the agent makes a Kanban board, card by card ---------- */
+  var chat = $('chat'), board = $('board'), timers = [], running = false;
+  var COLS = [['To do', 3], ['Doing', 35.5], ['Done', 68]], COLOURS = ['#FDE68A', '#BFDBFE', '#BBF7D0', '#FBCFE8', '#DDD6FE'];
+  var TASKS = [['Research volcanoes', 0], ['Make the poster', 1], ['Write the report', 0], ['Pick a topic', 2], ['Practice the talk', 0]];
+  function later(ms, fn) { timers.push(setTimeout(fn, ms)); }
+  function add(cls, html) { var n = document.createElement('div'); n.className = cls; n.innerHTML = html; chat.appendChild(n); requestAnimationFrame(function () { requestAnimationFrame(function () { n.classList.add('on'); }); }); while (chat.children.length > 5) chat.removeChild(chat.firstChild); return n; }
+  function tool(name, args, ms) { var t = add('tp', '<span class="sp"></span>' + name + '<span class="mut" style="font-weight:400">' + args + '</span>'); later(ms, function () { t.querySelector('.sp').outerHTML = '<span class="ok">✓</span>'; }); return t; }
+  function play() {
+    timers.forEach(clearTimeout); timers = []; chat.innerHTML = ''; board.innerHTML = '';
+    var cols = COLS.map(function (c) { var n = document.createElement('div'); n.className = 'col'; n.style.left = c[1] + '%'; n.textContent = c[0]; board.appendChild(n); return n; });
+    var cards = TASKS.map(function (t, i) { var n = document.createElement('div'); n.className = 'nc'; n.textContent = t[0]; n.style.background = COLOURS[i % COLOURS.length]; n.style.left = (20 + i * 12) + '%'; n.style.top = '120%'; n.style.opacity = 0; board.appendChild(n); return n; });
+    add('m u', 'Make a Kanban board for my school project');
+    var think; later(700, function () { think = add('m a', '<span class="typing"><b></b><b></b><b></b></span>'); });
+    later(1500, function () { think.remove(); tool('notes_board', '(new, kanban)', 700); });
+    later(2200, function () { cols.forEach(function (c, i) { setTimeout(function () { c.classList.add('on'); }, i * 140); }); });
+    later(2600, function () { tool('notes_add', ' × 5', 1700); });
+    cards.forEach(function (n, i) { later(2800 + i * 320, function () { var t = TASKS[i], col = COLS[t[1]], row = TASKS.slice(0, i).filter(function (x) { return x[1] === t[1]; }).length; n.style.opacity = 1; n.style.left = (col[1] + 2) + '%'; n.style.top = (32 + row * 38) + 'px'; }); });
+    later(4900, function () { tool('notes_select', '("Make the poster")', 500); });
+    later(5400, function () { cards[1].classList.add('sel'); });
+    later(6000, function () { add('m a', 'Done - your board has 5 tasks. I selected the one you are doing now.'); });
+    later(10500, function () { if (running) play(); });
+  }
+  function finalState() { play(); timers.forEach(clearTimeout); timers = []; chat.querySelectorAll('.m,.tp').forEach(function (n) { n.classList.add('on'); }); }
+  if (still) finalState();
+  else if (io) new IntersectionObserver(function (es) { var on = es[0].isIntersecting; if (on && !running) { running = true; play(); } else if (!on && running) { running = false; } }).observe($('demo'));
+  else { running = true; play(); }
+  document.addEventListener('visibilitychange', function () { if (document.hidden) { running = false; } else if (!still && !running) { running = true; play(); } });
+  /* ---------- downloads: the newest builds, read from the same files the apps update from ---------- */
+  function fetchJSON(u) { return fetch(u, { cache: 'no-store' }).then(function (r) { if (!r.ok) throw new Error(r.status); return r.json(); }); }
+  fetchJSON('https://raw.githubusercontent.com/expstudiooficial/pycmd/claude/python-mobile-cmd-android-dj1ixb/dist/latest.json').then(function (m) {
+    if (!m.url) return; $('dA').href = m.url; $('ctaA').href = m.url;
+    $('vA').textContent = 'Version ' + m.versionName + (m.sizeText ? ' · ' + m.sizeText : ''); $('ctaAv').textContent = 'Free · ' + m.versionName + ' · Android ' + (m.minAndroid || '7') + '+';
+  }).catch(function () { $('vA').textContent = 'Latest version'; });
+  fetchJSON('https://raw.githubusercontent.com/expstudiooficial/pycmd/windowsmain/dist-windows/latest.json').then(function (m) {
+    $('vW').textContent = 'Version ' + m.version + (m.sizeText ? ' · ' + m.sizeText : ''); $('ctaWv').textContent = 'Free · ' + m.version + ' · Windows 10 and 11';
+    if (m.url) $('dWp').href = m.url;
+    if (m.tag) $('dW').href = 'https://github.com/expstudiooficial/pycmd/releases/download/' + m.tag + '/PyCmd-Setup.exe';
+    $('ctaW').href = $('dW').href;
+  }).catch(function () { $('vW').textContent = 'Latest version'; });
+}());
+</script>
+</body>
+</html>
