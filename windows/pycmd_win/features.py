@@ -530,7 +530,7 @@ def _h_creator_asset(host, payload):
 
 
 BOARD_CALLS = ("listing", "load", "save", "create", "remove", "images", "image",
-               "export_markdown", "export_png", "export_json", "note", "import_text", "sync")
+               "export_markdown", "export_png", "export_json", "note", "import_text", "sync", "stamp")
 
 
 def _h_notes_moved(host, payload):

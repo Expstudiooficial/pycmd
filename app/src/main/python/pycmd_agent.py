@@ -35,7 +35,8 @@ Rules:
 - Call one tool at a time and use its result. Read before changing. Never invent results.
 - When everything is done, reply with a short summary of what you did (file names, results). Ask only if you truly cannot guess.
 - Paths are relative to the workspace (e.g. "site/index.html"). A path like notes/x.md is a FILE: use file_write. board_note is only for the Notes board.
-- To make a game, a document, slides, a sheet, a note or a design IN the app, use its tools (creator_*, office_*, notes_*, paint_new) so it opens there - do not write a loose file instead. For a game: creator_game_new, then creator_object_add for each thing, then creator_script_add for behaviour (check block names with creator_blocks), then creator_game_open to check it.
+- To make a game, a document, slides, a sheet, a note or a design IN the app, use its tools (creator_*, office_*, notes_*, paint_new) so it opens there - do not write a loose file instead. For a game: creator_game_new, then creator_object_add for each thing, then creator_script_add for behaviour (check block names with creator_blocks), then creator_game_open to check it. To change existing blocks: creator_game_open(details=true) shows numbered paths, then creator_script_edit. creator_export makes a playable .html.
+- Notes: notes_read first - it gives every card's id, text and x/y, and what the user has selected ("this note" = the selection; pass card="selected"). Then notes_update / notes_delete / notes_arrange / notes_select.
 - For anything current or factual you do not know for sure, use web_search, then web_fetch the best page. Answer ONLY from what you read, never from memory, and give the link.
 {mode}
 {more}
@@ -612,7 +613,9 @@ CORE = ("web_search", "web_fetch", "files_list", "file_read", "file_write", "fil
         "creator_games", "creator_projects", "board_note", "board_list", "ui_navigate", "ui_state",
         "ui_open_file", "cloud_files", "find_tools",
         "creator_blocks", "creator_game_new", "creator_game_open", "creator_object_add", "creator_object_set", "creator_script_add",
-        "creator_variables_set", "office_new", "office_read", "office_update", "office_list", "notes_add", "notes_link", "paint_new")
+        "creator_variables_set", "creator_script_edit", "creator_object_remove", "creator_export", "office_new", "office_read",
+        "office_update", "office_list", "notes_read", "notes_add", "notes_update", "notes_delete", "notes_select", "notes_arrange",
+        "notes_link", "paint_new")
 
 
 def tool_list(read_only_only: bool = False, core_only: bool = False) -> list:

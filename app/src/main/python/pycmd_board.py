@@ -24,6 +24,38 @@ IMAGE_TYPES = {".png": "image/png", ".jpg": "image/jpeg", ".jpeg": "image/jpeg",
                ".gif": "image/gif", ".webp": "image/webp", ".svg": "image/svg+xml",
                ".bmp": "image/bmp"}
 _LOCK = threading.Lock()
+# Live link between the open Notes page and the AI (same process): which board the page shows and what is
+# selected there, what the AI asked it to select, and a change counter per board so the page notices edits
+# made by the AI (or a sync) and an older copy in the page never overwrites them.
+_LIVE = {"rev": 0, "boards": {}, "ui": {}, "ask": {}}
+
+
+def _bump(board_id: str) -> int:
+    _LIVE["rev"] += 1
+    _LIVE["boards"][board_id] = _LIVE["rev"]
+    return _LIVE["rev"]
+
+
+def live_ui() -> dict:
+    """What the open Notes page shows: {board, selected, view, t} (empty when Notes is not open)."""
+    ui = dict(_LIVE["ui"])
+    return ui if ui and time.time() - ui.get("t", 0) < 10 else {}
+
+
+def ask_page(board_id: str, select: list, focus: bool = True) -> None:
+    """Asks the open Notes page to open a board and select (and show) these cards."""
+    _LIVE["ask"] = {"board": board_id, "select": list(select), "focus": bool(focus), "t": time.time()}
+
+
+def _merge_page(stored: dict, page: dict) -> dict:
+    """The page saves a board the AI changed after the page loaded it: keep both sides' cards.
+    Cards the page has win; cards only the AI added are kept; links likewise."""
+    have = {c.get("id") for c in page.get("cards", [])}
+    page.setdefault("cards", []).extend(c for c in stored.get("cards", []) if c.get("id") not in have)
+    links = {l.get("id") for l in page.get("links", [])}
+    ids = {c.get("id") for c in page["cards"]}
+    page.setdefault("links", []).extend(l for l in stored.get("links", []) if l.get("id") not in links and l.get("from") in ids and l.get("to") in ids)
+    return page
 _SAFE = re.compile(r"[^A-Za-z0-9 _.-]")
 
 
@@ -291,7 +323,15 @@ def _call(name: str, body: dict, workspace: str) -> dict:
         if data.get("current") != board_id and not body.get("peek"):
             data["current"] = board_id
             _write(workspace, data)
-        return {"ok": True, "id": board_id, "board": rows[board_id]}
+        return {"ok": True, "id": board_id, "board": rows[board_id], "rev": _LIVE["boards"].get(board_id, 0)}
+    if name == "stamp":
+        # The open page, every ~1.5 s: says what it shows, hears whether its board changed elsewhere.
+        board_id = str(body.get("id") or "")
+        _LIVE["ui"] = {"board": board_id, "selected": [str(x) for x in (body.get("selected") or [])][:300],
+                       "view": body.get("view") if isinstance(body.get("view"), dict) else {}, "t": time.time()}
+        ask = _LIVE["ask"]
+        return {"ok": True, "rev": _LIVE["boards"].get(board_id, 0),
+                "ask": ask if ask and ask.get("t", 0) > float(body.get("ask_seen") or 0) else None}
     if name == "save":
         board, board_id = body.get("board"), str(body.get("id") or "")
         if not isinstance(board, dict) or not board_id:
@@ -301,12 +341,17 @@ def _call(name: str, body: dict, workspace: str) -> dict:
             return {"ok": False, "error": f"This board is {size // 1024} KB; the limit is "
                                           f"{MAX_BOARD_BYTES // 1048576} MB. Remove an image or two."}
         data = _read(workspace)
+        merged = False
+        if body.get("page") and board_id in data["boards"] and int(body.get("rev") or 0) < _LIVE["boards"].get(board_id, 0):
+            board, merged = _merge_page(data["boards"][board_id], board), True
         board["saved"] = int(time.time())
         board["name"] = str(board.get("name") or "Board")[:60]
         data["boards"][board_id] = board
         data["current"] = board_id
         _write(workspace, data)
-        return {"ok": True, "saved": board["saved"], "bytes": size}
+        # A save from the page itself moves the page's own counter along; anyone else's save is news to the page.
+        rev = _bump(board_id) if not body.get("page") or merged else _LIVE["boards"].get(board_id, 0)
+        return {"ok": True, "saved": board["saved"], "bytes": size, "rev": rev, "merged": merged}
     if name == "create":
         data = _read(workspace)
         if len(data["boards"]) >= MAX_BOARDS:

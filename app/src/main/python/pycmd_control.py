@@ -252,23 +252,24 @@ class _Creator:
 
     @staticmethod
     def summary(game: dict, full=False) -> dict:
-        def blocks_text(items, depth=0):
+        def blocks_text(items, depth=0, path=""):
             lines = []
-            for b in items or []:
+            for i, b in enumerate(items or []):
+                here = f"{path}{i}"
                 args = ", ".join(f"{k}={v}" for k, v in (b.get("a") or {}).items())
-                lines.append("  " * depth + f"{b.get('op')}({args})")
-                lines += blocks_text(b.get("in"), depth + 1)
+                lines.append("  " * depth + f"[{here}] {b.get('op')}({args})")
+                lines += blocks_text(b.get("in"), depth + 1, here + ".")
                 if b.get("else"):
                     lines.append("  " * depth + "else:")
-                    lines += blocks_text(b.get("else"), depth + 1)
+                    lines += blocks_text(b.get("else"), depth + 1, here + ".else.")
             return lines
 
         def scripts(items):
             rows = []
-            for s in items or []:
+            for n, s in enumerate(items or []):
                 on = s.get("on") or {}
                 args = ", ".join(f"{k}={v}" for k, v in (on.get("a") or {}).items())
-                rows.append({"when": f"{on.get('type')}({args})", "do": blocks_text(s.get("do")) if full else len(s.get("do") or [])})
+                rows.append({"script": n, "when": f"{on.get('type')}({args})", "do": blocks_text(s.get("do")) if full else len(s.get("do") or [])})
             return rows
 
         keys = ("x", "y", "z", "w", "h", "d", "color", "text", "body", "tags", "visible")
@@ -804,6 +805,147 @@ def register(reg, workspace) -> None:
         creator.save(g)
         return {"ok": True, "scene": sc["name"], "scenes": [s["name"] for s in g["scenes"]]}
 
+    def _block_list(script, path):
+        """'2' -> (script do-list, 2); '1.0' -> (block 1's inner list, 0); '1.else.0' -> its else list."""
+        parts = [p for p in str(path).strip().split(".") if p != ""]
+        if not parts:
+            raise ValueError("path is a block number from creator_game_open(details=true), e.g. 2, 1.0 or 1.else.0")
+        items, i = script["do"], 0
+        while True:
+            head = parts.pop(0)
+            if not head.lstrip("-").isdigit():
+                raise ValueError(f"'{path}' is not a block path (numbers joined by dots, 'else' for an else-branch).")
+            i = int(head)
+            if not parts:
+                return items, i
+            if not 0 <= i < len(items):
+                raise ValueError(f"There is no block {i} at '{path}'.")
+            block = items[i]
+            if parts[0] == "else":
+                parts.pop(0)
+                items = block.setdefault("else", [])
+            else:
+                if "in" not in block:
+                    raise ValueError(f"Block {block.get('op')} at '{path}' holds no other blocks.")
+                items = block["in"]
+            if not parts:
+                raise ValueError(f"'{path}' must end with a block number.")
+
+    def creator_script_edit(game, action, script=0, path="", args=None, blocks=None, to="", object="", scene="", event="", event_args=None):
+        g = creator.load(game)
+        sc = creator.scene(g, scene)
+        target = creator.obj(sc, object) if object else sc
+        scripts = target.setdefault("scripts", [])
+        if not scripts:
+            return {"ok": False, "error": f"{object or 'The scene'} has no scripts yet - use creator_script_add."}
+        pick = next((n for n, x in enumerate(scripts) if x.get("id") == script), None)
+        if pick is None:
+            try:
+                pick = int(script)
+            except (TypeError, ValueError):
+                pick = -1
+        if not 0 <= pick < len(scripts):
+            return {"ok": False, "error": f"There is no script {script}; {object or 'the scene'} has {len(scripts)} (numbered from 0)."}
+        sx = scripts[pick]
+        action = str(action or "").lower()
+        if action == "delete_script":
+            scripts.pop(pick)
+        elif action == "set_event":
+            new = creator.script(g, str(event or sx["on"]["type"]), event_args if isinstance(event_args, dict) else {}, [], bool(object))
+            sx["on"] = new["on"]
+        elif action == "set_args":
+            items, i = _block_list(sx, path)
+            if not 0 <= i < len(items):
+                return {"ok": False, "error": f"There is no block at '{path}'."}
+            b = items[i]
+            spec = _catalog()["ops"].get(b.get("op"), {})
+            known = spec.get("args") or {}
+            for key, value in (args or {}).items():
+                if key not in known:
+                    return {"ok": False, "error": f"Block '{b.get('op')}' has no argument '{key}'. Its arguments: " + (", ".join(known) or "none") + "."}
+                if known[key][0] == "scene" and value:
+                    value = creator.scene(g, value)["id"]
+                b.setdefault("a", {})[key] = value if isinstance(value, (int, float, bool)) else str(value)
+        elif action == "insert":
+            items, i = _block_list(sx, path) if path != "" else (sx["do"], len(sx["do"]))
+            new = creator.blocks(g, blocks if isinstance(blocks, list) else [blocks] if blocks else [])
+            if not new:
+                return {"ok": False, "error": "insert needs blocks."}
+            items[max(0, min(i, len(items))):max(0, min(i, len(items)))] = new
+        elif action == "delete":
+            items, i = _block_list(sx, path)
+            if not 0 <= i < len(items):
+                return {"ok": False, "error": f"There is no block at '{path}'."}
+            items.pop(i)
+        elif action == "move":
+            items, i = _block_list(sx, path)
+            if not 0 <= i < len(items):
+                return {"ok": False, "error": f"There is no block at '{path}'."}
+            block = items.pop(i)
+            dest, j = _block_list(sx, to) if str(to) != "" else (sx["do"], len(sx["do"]))
+            dest.insert(max(0, min(j, len(dest))), block)
+        else:
+            return {"ok": False, "error": "action is set_args, insert, delete, move, set_event or delete_script."}
+        creator.save(g)
+        left = creator.summary(g, True)
+        where = next(x for x in left["scenes"] if x["id"] == sc["id"])
+        rows = (next(o for o in where["objects"] if o["name"] == target.get("name"))["scripts"] if object else where["scripts"])
+        return {"ok": True, "scripts_now": rows}
+
+    def _asset_text(rel):
+        """A file shipped with the app (assets/web/...): on disk on the PC and in a checkout, inside the APK on Android."""
+        roots = [os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "assets")]
+        try:
+            from pycmd_win import store as _wstore
+
+            roots.insert(0, _wstore.assets_path())
+        except Exception:  # noqa: BLE001 - not the PC app
+            pass
+        for root in roots:
+            path = os.path.join(root, rel)
+            if os.path.isfile(path):
+                with open(path, encoding="utf-8") as handle:
+                    return handle.read()
+        try:
+            from java import jclass
+
+            app = jclass("com.chaquo.python.Python").getPlatform().getApplication()
+            stream = app.getAssets().open(rel)
+            try:
+                return str(jclass("java.util.Scanner")(stream, "UTF-8").useDelimiter("\\A").next())
+            finally:
+                stream.close()
+        except Exception as error:  # noqa: BLE001
+            raise ValueError(f"The game player ({rel}) could not be read: {error}") from None
+
+    def creator_export(game):
+        import html as _html
+        import pycmd_creator
+
+        g = creator.load(game)
+        if not g.get("scenes"):
+            return {"ok": False, "error": "This game has no scene to export."}
+        three = g.get("mode") == "3d"
+        runtime = _asset_text("web/studio/runtime.js")
+        lib = _asset_text("web/lib/three.min.js") if three else ""
+
+        def safe_js(t):
+            return re.sub(r"</script", r"<\\/script", str(t), flags=re.I).replace("<!--", "<\\!--")
+        data = json.dumps(g, ensure_ascii=False, separators=(",", ":")).replace("<", "\\u003c").replace("\u2028", "\\u2028").replace("\u2029", "\\u2029")
+        pixel = "#b canvas{image-rendering:pixelated}" if (g.get("settings") or {}).get("pixelArt") else ""
+        page = ('<!doctype html>\n<html><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no">'
+                f'<title>{_html.escape(str(g.get("name") or "Game"))}</title><style>html,body{{margin:0;height:100%;background:#000;overflow:hidden;touch-action:none}}'
+                '#w{position:absolute;inset:0;display:flex;align-items:center;justify-content:center}#b{position:relative}#b canvas{position:absolute;left:0;top:0;width:100%;height:100%;outline:none}'
+                + pixel + '</style></head><body><div id="w"><div id="b"><canvas id="c" tabindex="0"></canvas></div></div>\n'
+                + (f"<script>{safe_js(lib)}</script>\n" if lib else "") + f"<script>{safe_js(runtime)}</script>\n"
+                + '<script>var GAME=' + data + ';var b=document.getElementById("b");function fit(){var s=Math.min(innerWidth/GAME.width,innerHeight/GAME.height);'
+                'b.style.width=Math.floor(GAME.width*s)+"px";b.style.height=Math.floor(GAME.height*s)+"px"}addEventListener("resize",fit);fit();'
+                'new PyStudio.Game(document.getElementById("c"),GAME,{allowJS:true}).start();document.getElementById("c").focus();</script>\n<!-- made with PyCmd Creator Studio --></body></html>\n')
+        reply = json.loads(pycmd_creator.api("game_export", json.dumps({"html": page, "name": g.get("name")}), workspace()))
+        if reply.get("ok"):
+            reply["note"] = "One .html file with the player inside: it runs in any browser, offline. preview_file or web_serve can show it."
+        return reply
+
     games = "the game's name (creator_games lists them)"
     add("creator_blocks", "Searches Creator Studio's events and blocks (393 blocks) and object types, with each block's arguments and defaults. "
         "Use it before creator_script_add.", safe(creator_blocks),
@@ -836,6 +978,16 @@ def register(reg, workspace) -> None:
         safe(creator_variables_set), {"game": games, "variables": {"type": "object"}}, ["game", "variables"])
     add("creator_scene_add", "Adds a scene (a level, a menu, a game-over screen) to a game.", safe(creator_scene_add),
         {"game": games, "name": "scene name", "background": "colour"}, ["game", "name"])
+    add("creator_script_edit", "Edits one script of an object (or the scene) block by block. creator_game_open(details=true) numbers "
+        "scripts and blocks: path '2' = block 2, '1.0' = first block inside block 1, '1.else.0' = its else. actions: set_args "
+        "(change a block's values), insert (blocks before path; no path = at the end), delete, move (path -> to), set_event, delete_script.",
+        safe(creator_script_edit), {"game": games, "action": "set_args, insert, delete, move, set_event or delete_script",
+                                    "script": "script number (or id)", "path": "block path, e.g. 0, 2.1, 1.else.0", "args": {"type": "object", "description": "set_args: e.g. {\"v\": \"5\"}"},
+                                    "blocks": {"type": "array", "items": {"type": "object"}, "description": "insert: blocks as in creator_script_add"},
+                                    "to": "move: destination path", "object": "object name ('' = the scene)", "scene": "scene name",
+                                    "event": "set_event: new event", "event_args": {"type": "object"}}, ["game", "action"])
+    add("creator_export", "Exports a Creator game as ONE standalone .html file (player included) into creator/ - it plays in any browser, "
+        "offline, and can be shared or put on a website.", safe(creator_export), {"game": games}, ["game"])
 
     # ---------------- Office
     def _docs(data=None):
@@ -956,6 +1108,13 @@ def register(reg, workspace) -> None:
     def _board(board_id=""):
         import pycmd_board
 
+        if not board_id:                       # the board open in Notes right now, else the current one
+            board_id = pycmd_board.live_ui().get("board", "")
+            if board_id:
+                reply = json.loads(pycmd_board.api("load", json.dumps({"id": board_id, "peek": True}), workspace()))
+                if reply.get("ok") and reply.get("id") == board_id:
+                    return reply["id"], reply["board"]
+                board_id = ""
         if board_id:
             listing = json.loads(pycmd_board.api("listing", "{}", workspace()))
             low = str(board_id).lower()
@@ -1007,20 +1166,199 @@ def register(reg, workspace) -> None:
         _board_save(board_id, b)
         return {"ok": True, "card": card["id"], "board": b.get("name"), "kind": kind}
 
+    def _card_find(cards, which):
+        """A card by id, by its exact text, or by a piece of text only one card has."""
+        low = str(which).strip().lower()
+        for c in cards:
+            if c.get("id") == which or str(c.get("text", "")).strip().lower() == low:
+                return c
+        hits = [c for c in cards if low and low in str(c.get("text", "")).lower()]
+        if len(hits) == 1:
+            return hits[0]
+        if hits:
+            raise ValueError(f"{len(hits)} cards match '{which}': " + ", ".join(f"{c['id']} ({str(c.get('text', ''))[:30]!r})" for c in hits[:6]) + " - use the id.")
+        raise ValueError(f"No card matches '{which}'. notes_read lists the cards with their ids.")
+
+    def _cards_arg(cards, value):
+        if value in (None, "", []):
+            return []
+        items = value if isinstance(value, list) else [value]
+        if items == ["selected"] or items == ["selection"]:
+            import pycmd_board
+
+            chosen = set(pycmd_board.live_ui().get("selected") or [])
+            return [c for c in cards if c.get("id") in chosen]
+        out = []
+        for w in items:
+            c = _card_find(cards, w)
+            if c not in out:
+                out.append(c)
+        return out
+
+    def _show(c, full=False):
+        row = {"id": c.get("id"), "type": c.get("type"), "x": c.get("x"), "y": c.get("y"), "w": c.get("w"), "h": c.get("h"),
+               "color": c.get("color"), "text": str(c.get("text", ""))[: 4000 if full else 240]}
+        if c.get("items"):
+            row["items"] = [{"text": i.get("t", ""), "done": bool(i.get("done"))} for i in c["items"]]
+        for k in ("url", "due", "locked", "pinned"):
+            if c.get(k):
+                row[k] = c[k]
+        if c.get("type") == "image":
+            row["image"] = True
+            row.pop("text", None) if not row["text"] else None
+        return row
+
+    def notes_read(board="", card="", query=""):
+        import pycmd_board
+
+        board_id, b = _board(board)
+        cards = b.get("cards", [])
+        ui = pycmd_board.live_ui()
+        selected = ui.get("selected", []) if ui.get("board") == board_id else []
+        if card:
+            c = _card_find(cards, card)
+            links = [l for l in b.get("links", []) if c["id"] in (l.get("from"), l.get("to"))]
+            return {"ok": True, "board": b.get("name"), "card": _show(c, True), "links": links, "selected": c["id"] in selected}
+        rows = [c for c in cards if not query or str(query).lower() in str(c.get("text", "")).lower()]
+        names = {c.get("id"): str(c.get("text", ""))[:30] for c in cards}
+        out = {"ok": True, "board": b.get("name"), "board_id": board_id, "open_in_notes": ui.get("board") == board_id,
+               "selected": selected, "cards": [_show(c) for c in rows[:200]], "count": len(rows),
+               "links": [{"id": l.get("id"), "from": l.get("from"), "to": l.get("to"), "from_text": names.get(l.get("from")),
+                          "to_text": names.get(l.get("to")), "label": l.get("label", "")} for l in b.get("links", [])][:200],
+               "note": "x,y is a card's top-left corner on the board (y grows downward); w,h its size."}
+        if ui.get("board") == board_id and ui.get("view"):
+            out["view"] = ui["view"]
+        return out
+
+    def notes_update(card, board="", text=None, x=None, y=None, w=None, h=None, dx=None, dy=None, color=None, items=None,
+                     check=None, uncheck=None, add_items=None, due=None, url=None, locked=None, pinned=None):
+        board_id, b = _board(board)
+        targets = _cards_arg(b.get("cards", []), card)
+        if not targets:
+            return {"ok": False, "error": "Say which card (id or text), or 'selected' for what is selected in Notes."}
+        if color is not None and str(color).lower() not in colours:
+            return {"ok": False, "error": "color is one of: " + ", ".join(colours) + "."}
+        for c in targets:
+            if text is not None and len(targets) == 1:
+                c["text"] = str(text)
+            if x is not None:
+                c["x"] = int(x)
+            if y is not None:
+                c["y"] = int(y)
+            if dx:
+                c["x"] = int(c.get("x", 0) + float(dx))
+            if dy:
+                c["y"] = int(c.get("y", 0) + float(dy))
+            if w is not None:
+                c["w"] = max(60, int(w))
+            if h is not None:
+                c["h"] = max(40, int(h))
+            if color is not None:
+                c["color"] = str(color).lower()
+            if items is not None and c.get("type") == "todo":
+                c["items"] = [{"t": str(i.get("text") if isinstance(i, dict) else i), "done": bool(i.get("done")) if isinstance(i, dict) else False} for i in items]
+            if add_items and c.get("type") == "todo":
+                c.setdefault("items", []).extend({"t": str(i), "done": False} for i in (add_items if isinstance(add_items, list) else [add_items]))
+            for flag, value in ((True, check), (False, uncheck)):
+                for want in (value if isinstance(value, list) else [value]) if value not in (None, "") else []:
+                    rows = c.get("items") or []
+                    hit = rows[int(want)] if str(want).isdigit() and int(want) < len(rows) else next((r for r in rows if str(want).lower() in r.get("t", "").lower()), None)
+                    if hit is None:
+                        raise ValueError(f"No to-do item matches '{want}'.")
+                    hit["done"] = flag
+            if c.get("type") == "todo":
+                c["h"] = max(int(c.get("h", 150)), 60 + 30 * len(c.get("items") or []))
+            if due is not None:
+                c["due"] = str(due) if due else ""
+                if not due:
+                    c.pop("due", None)
+            if url is not None and c.get("type") == "link":
+                if not re.match(r"https?://", str(url)):
+                    return {"ok": False, "error": "url must start with http:// or https://"}
+                c["url"] = str(url)
+            if locked is not None:
+                c["locked"] = bool(locked)
+            if pinned is not None:
+                c["pinned"] = bool(pinned)
+        _board_save(board_id, b)
+        return {"ok": True, "changed": [_show(c) for c in targets]}
+
+    def notes_delete(cards, board="", links_only=False):
+        board_id, b = _board(board)
+        gone = _cards_arg(b.get("cards", []), cards)
+        if not gone:
+            return {"ok": False, "error": "Say which cards (ids or text), or 'selected'."}
+        ids = {c["id"] for c in gone}
+        before = len(b.get("links", []))
+        b["links"] = [l for l in b.get("links", []) if l.get("from") not in ids and l.get("to") not in ids]
+        if not links_only:
+            b["cards"] = [c for c in b.get("cards", []) if c["id"] not in ids]
+        _board_save(board_id, b)
+        return {"ok": True, "deleted": 0 if links_only else len(ids), "links_removed": before - len(b["links"]),
+                "texts": [str(c.get("text", ""))[:40] for c in gone]}
+
+    def notes_select(cards, board="", show=True):
+        import pycmd_board
+
+        board_id, b = _board(board)
+        chosen = _cards_arg(b.get("cards", []), cards) if cards not in ("none", "nothing") else []
+        pycmd_board.ask_page(board_id, [c["id"] for c in chosen], bool(show))
+        open_now = pycmd_board.live_ui().get("board") is not None and bool(pycmd_board.live_ui())
+        return {"ok": True, "selected": [c["id"] for c in chosen], "board": b.get("name"),
+                "note": "Selected in Notes." if open_now else "Notes is not open right now: it selects them when the user opens Notes (within 30 s)."}
+
+    def notes_arrange(cards, layout="grid", gap=30, columns=0, x=None, y=None, board=""):
+        board_id, b = _board(board)
+        group = _cards_arg(b.get("cards", []), cards)
+        if len(group) < 2:
+            return {"ok": False, "error": "Arrange needs two or more cards."}
+        layout = str(layout or "grid").lower()
+        if layout not in ("grid", "row", "column", "align-left", "align-top", "align-center", "align-middle"):
+            return {"ok": False, "error": "layout is grid, row, column, align-left, align-top, align-center or align-middle."}
+        gap = int(gap if gap is not None else 30)
+        left = int(x if x is not None else min(c.get("x", 0) for c in group))
+        top = int(y if y is not None else min(c.get("y", 0) for c in group))
+        if layout == "row":
+            group.sort(key=lambda c: c.get("x", 0))
+            at = left
+            for c in group:
+                c["x"], c["y"], at = at, top, at + c.get("w", 200) + gap
+        elif layout == "column":
+            group.sort(key=lambda c: c.get("y", 0))
+            at = top
+            for c in group:
+                c["x"], c["y"], at = left, at, at + c.get("h", 120) + gap
+        elif layout == "grid":
+            group.sort(key=lambda c: (c.get("y", 0), c.get("x", 0)))
+            cols = int(columns) or max(1, round(len(group) ** 0.5 + 0.49))
+            cw = max(c.get("w", 200) for c in group) + gap
+            rows = [group[i:i + cols] for i in range(0, len(group), cols)]
+            at = top
+            for row in rows:
+                for i, c in enumerate(row):
+                    c["x"], c["y"] = left + i * cw, at
+                at += max(c.get("h", 120) for c in row) + gap
+        elif layout == "align-left":
+            for c in group:
+                c["x"] = left
+        elif layout == "align-top":
+            for c in group:
+                c["y"] = top
+        elif layout == "align-center":
+            mid = sum(c.get("x", 0) + c.get("w", 0) / 2 for c in group) / len(group)
+            for c in group:
+                c["x"] = int(mid - c.get("w", 0) / 2)
+        else:
+            mid = sum(c.get("y", 0) + c.get("h", 0) / 2 for c in group) / len(group)
+            for c in group:
+                c["y"] = int(mid - c.get("h", 0) / 2)
+        _board_save(board_id, b)
+        return {"ok": True, "cards": [{"id": c["id"], "x": c["x"], "y": c["y"]} for c in group]}
+
     def notes_link(source, target, label="", board=""):
         board_id, b = _board(board)
         cards = b.get("cards", [])
-
-        def find(which):
-            low = str(which).lower()
-            for c in cards:
-                if c.get("id") == which or str(c.get("text", "")).strip().lower() == low:
-                    return c
-            hits = [c for c in cards if low and low in str(c.get("text", "")).lower()]
-            if len(hits) == 1:
-                return hits[0]
-            raise ValueError(f"No single card matches '{which}'.")
-        a, z = find(source), find(target)
+        a, z = _card_find(cards, source), _card_find(cards, target)
         b.setdefault("links", []).append({"id": f"l{int(time.time() * 1000):x}{os.urandom(2).hex()}", "from": a["id"], "to": z["id"],
                                           "label": str(label), "style": "arrow"})
         _board_save(board_id, b)
@@ -1034,6 +1372,28 @@ def register(reg, workspace) -> None:
          "due": "YYYY-MM-DD (optional)"}, ["text"])
     add("notes_link", "Draws an arrow between two cards on a Notes board (cards by id or by their text).", safe(notes_link),
         {"source": "first card", "target": "second card", "label": "optional label", "board": "board name (optional)"}, ["source", "target"])
+    cards_param = {"description": "card ids or texts (a list or one), or \"selected\" for what the user selected in Notes"}
+    add("notes_read", "Reads a Notes board (default: the one open in Notes): every card with id, type, text, x/y position, size, "
+        "colour and to-do items, the arrows, and which cards the user has selected right now. card= reads one card in full.",
+        safe(notes_read), {"board": "board name (optional)", "card": "one card (id or text) to read in full", "query": "only cards containing this text"},
+        read_only=True)
+    add("notes_update", "Changes Notes cards: text, position (x,y or move by dx,dy), size (w,h), colour, to-do items (items replaces, "
+        "add_items adds, check/uncheck by index or text), due date, url, lock, pin. Use card=\"selected\" for the user's selection.",
+        safe(notes_update), {"card": cards_param, "board": "board name (optional)", "text": "new text (one card)", "x": {"type": "number"}, "y": {"type": "number"},
+                              "w": {"type": "number"}, "h": {"type": "number"}, "dx": {"type": "number"}, "dy": {"type": "number"},
+                              "color": "none, yellow, green, blue, pink, purple, orange, red, gray",
+                              "items": {"type": "array", "items": {"type": "string"}}, "add_items": {"type": "array", "items": {"type": "string"}},
+                              "check": "item index or text (or a list)", "uncheck": "item index or text (or a list)", "due": "YYYY-MM-DD, or empty to clear",
+                              "url": "link cards", "locked": {"type": "boolean"}, "pinned": {"type": "boolean"}}, ["card"])
+    add("notes_delete", "Deletes Notes cards (and their arrows); links_only=true removes only the arrows touching them.", safe(notes_delete),
+        {"cards": cards_param, "board": "board name (optional)", "links_only": {"type": "boolean"}}, ["cards"])
+    add("notes_select", "Selects cards in the Notes page the user sees and scrolls them into view (opens that board). cards=\"none\" clears it.",
+        safe(notes_select), {"cards": cards_param, "board": "board name (optional)", "show": {"type": "boolean", "description": "scroll to them (default true)"}},
+        ["cards"], read_only=True)
+    add("notes_arrange", "Lays out Notes cards: grid, row, column, or aligns them (align-left, align-top, align-center, align-middle).",
+        safe(notes_arrange), {"cards": cards_param, "layout": "grid, row, column, align-left, align-top, align-center, align-middle",
+                              "gap": {"type": "number"}, "columns": {"type": "number"}, "x": {"type": "number"}, "y": {"type": "number"},
+                              "board": "board name (optional)"}, ["cards"])
 
     # ---------------- Paint
     def paint_new(name, shapes, width=1080, height=1080, background="#ffffff", background2=""):

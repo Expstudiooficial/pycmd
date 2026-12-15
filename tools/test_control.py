@@ -98,6 +98,80 @@ b = json.load(open(os.path.join(WS, ".pycmd", "boards.json"))); bd = b["boards"]
 todo = [c for c in bd["cards"] if c["text"] == "Shopping"][0]
 t("todo items", todo["items"] == [{"t": "milk", "done": False}, {"t": "eggs", "done": False}], todo)
 t("arrow saved", any(l["label"] == "then" for l in bd.get("links", [])), bd.get("links"))
+# ---------- Notes: read positions, the user's selection, update, arrange, select, delete
+import pycmd_board
+r = call("notes_read"); t("read lists cards with positions", r.get("ok") and all({"id", "x", "y", "w", "h"} <= set(c) for c in r["cards"]) and r["count"] >= 2, r)
+shop = next(c for c in r["cards"] if c["text"] == "Shopping"); ideas = next(c for c in r["cards"] if c["text"] == "Ideas")
+t("read shows to-do items", shop["items"][0] == {"text": "milk", "done": False}, shop)
+t("read shows arrows with texts", any(l["from_text"] == "Shopping" and l["label"] == "then" for l in r["links"]), r["links"])
+r = call("notes_read", card="Shopp"); t("read one card by part of its text", r.get("card", {}).get("id") == shop["id"] and len(r["links"]) == 1, r)
+r = call("notes_update", card="Shopping", x=500, y=40, color="green", check="milk", add_items=["bread"]); t("update move/colour/check/add", r.get("ok"), r)
+r = call("notes_read", card=shop["id"])["card"]
+t("update took", (r["x"], r["y"], r["color"]) == (500, 40, "green") and r["items"][0]["done"] and r["items"][2]["text"] == "bread", r)
+r = call("notes_update", card=shop["id"], dx=-100, dy=10); c = call("notes_read", card=shop["id"])["card"]; t("nudge by dx/dy", (c["x"], c["y"]) == (400, 50), c)
+r = call("notes_update", card="nothing like this", x=1); t("unknown card: clear error", r.get("ok") is False and "notes_read" in r["error"], r)
+r = call("notes_update", card="Ideas", color="teal"); t("bad colour refused", r.get("ok") is False, r)
+# the page reports a selection; "selected" means it
+board_id = call("notes_read")["board_id"]
+pycmd_board.api("stamp", json.dumps({"id": board_id, "selected": [ideas["id"]], "view": {"x": 0, "y": 0, "z": 1}}), WS)
+r = call("notes_read"); t("read shows the user's selection", r["selected"] == [ideas["id"]] and r["open_in_notes"], r.get("selected"))
+r = call("notes_update", card="selected", text="Big ideas"); t("update the selected card", r.get("ok") and r["changed"][0]["text"] == "Big ideas", r)
+for i in range(4):
+    call("notes_add", text=f"n{i}")
+r = call("notes_arrange", cards=["n0", "n1", "n2", "n3"], layout="grid", columns=2, x=0, y=600, gap=20)
+pos = {c["id"]: (c["x"], c["y"]) for c in r.get("cards", [])}
+t("arrange grid 2x2", r.get("ok") and sorted(pos.values()) == [(0, 600), (0, 760), (240, 600), (240, 760)], r)
+r = call("notes_arrange", cards=["n0", "n1"], layout="align-top"); t("align top", r.get("ok") and r["cards"][0]["y"] == r["cards"][1]["y"], r)
+r = call("notes_select", cards=["n2", "n3"]); t("select", r.get("ok") and len(r["selected"]) == 2, r)
+st = json.loads(pycmd_board.api("stamp", json.dumps({"id": board_id, "ask_seen": 0}), WS)); t("the page gets the selection request", st["ask"]["select"] == r["selected"] and st["ask"]["focus"], st)
+st2 = json.loads(pycmd_board.api("stamp", json.dumps({"id": board_id, "ask_seen": st["ask"]["t"]}), WS)); t("...only once", st2["ask"] is None, st2)
+t("AI edits move the page's change counter", st["rev"] > 0)
+r = call("notes_delete", cards=["n0", "Shopping"]); t("delete cards + their arrows", r.get("ok") and r["deleted"] == 2 and r["links_removed"] == 1, r)
+t("deleted", not any(c["text"] in ("n0", "Shopping") for c in call("notes_read")["cards"]))
+# an older copy saved by the page keeps what the AI added meanwhile
+lo = json.loads(pycmd_board.api("load", json.dumps({"id": board_id, "peek": True}), WS)); old = lo["board"]; old_rev = lo["rev"]
+call("notes_add", text="added by AI")
+old["cards"].append({"id": "cUSER", "type": "note", "x": 0, "y": 0, "w": 200, "h": 120, "text": "typed by user", "color": "yellow"})
+sv = json.loads(pycmd_board.api("save", json.dumps({"id": board_id, "board": old, "page": True, "rev": old_rev}), WS))
+texts = [c["text"] for c in call("notes_read")["cards"]]
+t("page save merges with the AI's change", sv.get("merged") and "added by AI" in texts and "typed by user" in texts, sv)
+sv = json.loads(pycmd_board.api("save", json.dumps({"id": board_id, "board": json.loads(pycmd_board.api("load", json.dumps({"id": board_id}), WS))["board"], "page": True, "rev": sv["rev"]}), WS))
+t("an up-to-date page save is not a merge", sv.get("merged") is False, sv)
+# ---------- Creator: block-level edits and export
+call("creator_game_new", name="Edit Me", variables={"score": 0})
+call("creator_object_add", game="Edit Me", type="rect", name="Box")
+call("creator_script_add", game="Edit Me", object="Box", event="click", blocks=[
+    {"op": "change_var", "args": {"name": "score", "v": "1"}},
+    {"op": "if_", "args": {"cond": "score > 2"}, "do": [{"op": "set_color", "args": {"c": "#ff0000"}}]}])
+r = call("creator_game_open", game="Edit Me", details=True)
+lines = r["scenes"][0]["objects"][0]["scripts"][0]["do"]
+t("details number the blocks", lines[0].startswith("[0] change_var") and lines[2].strip().startswith("[1.0] set_color"), lines)
+r = call("creator_script_edit", game="Edit Me", object="Box", action="set_args", path="0", args={"v": "5"})
+t("set_args", r.get("ok") and "v=5" in r["scripts_now"][0]["do"][0], r)
+r = call("creator_script_edit", game="Edit Me", object="Box", action="set_args", path="1.0", args={"c": "#00ff00"}); t("set_args nested", r.get("ok") and "#00ff00" in r["scripts_now"][0]["do"][2], r)
+r = call("creator_script_edit", game="Edit Me", object="Box", action="set_args", path="0", args={"amount": 1}); t("unknown arg refused", r.get("ok") is False and "name, v" in r["error"], r)
+r = call("creator_script_edit", game="Edit Me", object="Box", action="insert", path="1.0", blocks=[{"op": "sfx"}]); t("insert inside if", r.get("ok") and r["scripts_now"][0]["do"][2].strip().startswith("[1.0] sfx"), r)
+r = call("creator_script_edit", game="Edit Me", object="Box", action="insert", blocks=["sfx"]); t("insert at the end", r.get("ok") and r["scripts_now"][0]["do"][-1].startswith("[2] sfx"), r)
+r = call("creator_script_edit", game="Edit Me", object="Box", action="move", path="2", to="0"); t("move", r.get("ok") and r["scripts_now"][0]["do"][0].startswith("[0] sfx"), r)
+r = call("creator_script_edit", game="Edit Me", object="Box", action="delete", path="0"); t("delete block", r.get("ok") and r["scripts_now"][0]["do"][0].startswith("[0] change_var"), r)
+r = call("creator_script_edit", game="Edit Me", object="Box", action="delete", path="9"); t("bad path refused", r.get("ok") is False, r)
+r = call("creator_script_edit", game="Edit Me", object="Box", action="set_event", event="key", event_args={"key": "Space"}); t("set_event", r.get("ok") and r["scripts_now"][0]["when"].startswith("key("), r)
+r = call("creator_export", game="Edit Me"); t("export html", r.get("ok") and r["path"] == "creator/Edit Me.html", r)
+EXPORTED = os.path.join(WS, "creator", "Edit Me.html"); html_text = open(EXPORTED, encoding="utf-8").read()
+t("export is standalone", "PyStudio" in html_text and "var GAME=" in html_text and "<script src" not in html_text)
+try:
+    run = subprocess.run(["node", "-e", """
+const { chromium } = require('playwright');
+(async () => { const b = await chromium.launch(); const p = await b.newPage(); const errs = [];
+  p.on('pageerror', e => errs.push(e.message)); await p.goto('file://' + process.argv[1]); await p.waitForTimeout(800);
+  const box = await p.evaluate(() => { const c = document.getElementById('c'); return [c.width, c.height, typeof PyStudio]; });
+  console.log(JSON.stringify({ errs, box })); await b.close(); })();""", EXPORTED], capture_output=True, text=True, timeout=90,
+        env=dict(os.environ, NODE_PATH=subprocess.run(["npm", "root", "-g"], capture_output=True, text=True).stdout.strip()))
+    out = json.loads(run.stdout.strip().splitlines()[-1])
+    t("exported game runs in a browser", not out["errs"] and out["box"][2] == "object" and out["box"][0] > 0, out)
+except (FileNotFoundError, ValueError, IndexError) as error:
+    print("(could not run the exported game in a browser:", error, ")")
+r = call("creator_script_edit", game="Edit Me", object="Box", action="delete_script"); t("delete_script", r.get("ok") and r["scripts_now"] == [], r)
 # ---------- the catalogue is up to date with the runtime the app ships
 try:
     live = subprocess.run(["node", "-e", "global.window=global;global.performance={now:()=>0};eval(require('fs').readFileSync(process.argv[1],'utf8'));"

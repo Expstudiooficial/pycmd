@@ -382,11 +382,37 @@
     clearTimeout(saveTimer); saveTimer = 0;
     if (!pending) return Promise.resolve();
     var p = pending; pending = null;
-    return call('save', { id: p.bid, board: p.bd }).then(function (r) {
+    return call('save', { id: p.bid, board: p.bd, page: true, rev: p.bid === id ? rev : 0 }).then(function (r) {
       if (p.bid === id) $('saved').textContent = r.ok ? 'saved' : 'not saved';
       if (!r.ok) toast(r.error || 'That did not save.');
+      else if (p.bid === id && r.merged) pull();          // the AI changed this board meanwhile: both kept
     });
   }
+  // ---- live: the AI (or MCP) edits boards while Notes is open. Every 1.5 s the page says what it shows and
+  // what is selected (so the AI can read it) and takes in changes made elsewhere, keeping the view and selection.
+  var rev = 0, askSeen = Date.now() / 1000 - 30;
+  function pull() {
+    return call('load', { id: id, peek: true }).then(function (r) {
+      if (!r.ok || r.id !== id || !r.board) return;
+      remember();     // one Undo takes the AI's change back
+      B.cards = r.board.cards || []; B.links = r.board.links || []; B.name = r.board.name || B.name; $('boardName').value = B.name;
+      rev = r.rev || rev; sel = sel.filter(card); selLink = null; draw(); later(D_MINI | D_QBAR);
+    });
+  }
+  function applyAsk(a) {
+    askSeen = a.t;
+    return (a.board && a.board !== id ? open(a.board) : Promise.resolve()).then(function () {
+      sel = (a.select || []).filter(card); selLink = null; mark();
+      var cs = selected(); if (a.focus && cs.length) { if (cs.length === 1) centreOn(cs[0], .7); else fit(cs); }
+    });
+  }
+  setInterval(function () {
+    if (!B || !id || document.hidden) return;
+    call('stamp', { id: id, selected: sel, view: B.view, ask_seen: askSeen }).then(function (r) {
+      if (!r.ok || pending || editing || gesture) return;     // busy: next time
+      (r.rev > rev ? pull() : Promise.resolve()).then(function () { if (r.ask) applyAsk(r.ask); });
+    });
+  }, 1500);
   document.addEventListener('visibilitychange', function () { if (document.hidden) flush(); });
   window.addEventListener('pagehide', flush);
   function snapTo(v) { return B.view.snap ? Math.round(v / 20) * 20 : Math.round(v); }
@@ -1786,7 +1812,7 @@
     stopEdit();   // leave no text half-typed in a card that is about to go
     return flush().then(function () { return call('listing'); }).then(function (l) { listing = l.boards || []; return call('load', { id: which || l.current }); }).then(function (r) {
       if (!r.ok) return toast(r.error || 'That board would not open.');
-      id = r.id; B = r.board; B.cards = B.cards || []; B.links = B.links || []; B.view = B.view || { x: 0, y: 0, z: 1 };
+      id = r.id; rev = r.rev || 0; B = r.board; B.cards = B.cards || []; B.links = B.links || []; B.view = B.view || { x: 0, y: 0, z: 1 };
       past = []; future = []; sel = []; selLink = null; found = []; foundAt = -1; $('search').value = '';
       imgKey = new Map(); imgPool = {}; imgN = 0; filter = { tags: [], colors: [], due: false };
       buttons(); $('boardName').value = B.name || 'Board'; refreshList(); draw();
