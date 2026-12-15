@@ -1,17 +1,21 @@
 # Prebuilt APK
 
-`PyCmd-10.0.0.apk` — ready to install, nothing else needed.
+`PyCmd-10.1.0.apk` — ready to install, nothing else needed.
 
 | | |
 |---|---|
 | Package | `com.expstudio.pycmd.debug` |
-| Version | 10.0.0 |
+| Version | 10.1.0 |
 | Size | 27 MB |
 | Signed with | the key in [`keystore/`](../keystore/), committed so updates can install over it |
 | Works on | Android 7.0 (API 24) and newer, **arm64-v8a and x86_64** — every phone since about 2016, and emulators |
 | SHA-256 | see [SHA256SUMS.txt](SHA256SUMS.txt) |
 
 The universal APK, as in 2.7.0: one file for a phone and for an emulator.
+
+## What is new in 10.1.0
+
+- **Fixed:** with Google Gemini, the AI agent stopped after its first step (a web search, a file list...) with "AttributeError: 'list' object has no attribute 'get'". Gemini's error replies are read properly now, and when a provider refuses the earlier steps the agent asks again with them written out.
 
 ## What is new in 10.0.0
 
