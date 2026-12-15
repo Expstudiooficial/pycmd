@@ -260,7 +260,7 @@ async function whatsNewSheet(force) {
     el('div', { class: 'grow' }, el('b', { text: title }), el('div', { class: 'muted small-text', text })))));
   PyCmd.sheet(reply.title, el('div', {}, list,
     el('div', { class: 'row', style: 'margin-top:12px' },
-      el('button', { class: 'small primary', text: 'Open PyCmd Learn', onclick: () => { PyCmd.closeSheet(); go('learn'); } }),
+      el('button', { class: 'small primary', text: 'Set up the AI agent', onclick: () => { PyCmd.closeSheet(); go('agent'); } }),
       el('button', { class: 'small', text: 'Close', onclick: PyCmd.closeSheet }))));
   PyCmd.call('whatsnew.seen', {});
 }

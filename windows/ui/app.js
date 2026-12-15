@@ -285,7 +285,12 @@ function go(id) {
   // finishes late now lands on a detached node nobody can see.
   const old = document.getElementById('screen');
   const screen = old.cloneNode(false);
-  screen.className = 'screen';
+  // The arrival animation is for a new destination only: a screen redrawn after an action (a
+  // switch, a filter, Refresh) changes in place instead of replaying it.
+  const arriving = go.last !== id;
+  go.last = id;
+  if (arriving) { document.body.classList.add('moved'); clearTimeout(go.movedT); go.movedT = setTimeout(() => document.body.classList.remove('moved'), 450); }
+  screen.className = 'screen' + (arriving ? ' enter' : '');
   old.replaceWith(screen);
 
   // A plugin panel is a screen like any other; it just is not in the table,

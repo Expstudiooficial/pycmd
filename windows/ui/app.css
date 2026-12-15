@@ -880,3 +880,37 @@ details.unit.practice summary b { font-weight: 560; }
 .panel-holder > iframe { flex: 1 1 auto; }
 .sheet-body:focus { outline: none; }
 .palette-list { max-height: min(50vh, 420px); }
+
+/* ---- motion (10.0): calm, quick, springy where something is touched. Off with reduced motion. ---- */
+/* A new screen's parts arrive in a short cascade (go() makes a fresh .screen each time). */
+.screen.enter > * { animation: scr-in .34s cubic-bezier(.2, .9, .25, 1) both; }
+.screen.enter > :nth-child(2) { animation-delay: .03s; } .screen.enter > :nth-child(3) { animation-delay: .06s; }
+.screen.enter > :nth-child(4) { animation-delay: .09s; } .screen.enter > :nth-child(5) { animation-delay: .12s; }
+.screen.enter > :nth-child(6) { animation-delay: .15s; } .screen.enter > :nth-child(n+7) { animation-delay: .18s; }
+.screen.enter.panel-screen > * { animation-name: scr-fade; }
+@keyframes scr-in { from { opacity: 0; transform: translateY(10px); } }
+@keyframes scr-fade { from { opacity: 0; } }
+/* The rail: icons lift on hover, the active bar springs in. */
+.tab .k { transition: transform .3s cubic-bezier(.34, 1.56, .64, 1); }
+.tab:hover .k { transform: scale(1.14); }
+.tab.on .k { transform: scale(1.1); }
+.moved .tab.on::before { animation: bar-in .38s cubic-bezier(.34, 1.56, .64, 1) both; }
+@keyframes bar-in { from { transform: scaleY(0); opacity: 0; } }
+/* Buttons press in; primary ones glow a little on hover. */
+button.small, .btn { transition: background .16s ease, border-color .16s ease, transform .16s cubic-bezier(.34, 1.56, .64, 1), box-shadow .2s ease; }
+button.small:active, .btn:active { transform: scale(.96); }
+button.small.primary:hover, .btn.primary:hover { box-shadow: 0 6px 18px -8px color-mix(in srgb, var(--accent) 60%, transparent); }
+.card { transition: border-color .18s ease, box-shadow .2s ease; }
+.course-card, .theme-card { transition: border-color .18s ease, transform .25s cubic-bezier(.34, 1.56, .64, 1), box-shadow .2s ease; }
+.course-card:hover, .theme-card:hover { transform: translateY(-3px); box-shadow: 0 12px 28px -16px rgba(0, 0, 0, .45); }
+/* Sheets (dialogs) fade the backdrop and pop the card; toasts spring up. */
+.sheet:not([hidden]) { animation: sh-fade .22s ease both; }
+.sheet:not([hidden]) .sheet-card { animation: sh-pop .36s cubic-bezier(.2, .9, .3, 1.15) both; }
+@keyframes sh-fade { from { background: transparent; backdrop-filter: blur(0); } }
+@keyframes sh-pop { from { opacity: 0; transform: translateY(18px) scale(.97); } }
+.toast:not([hidden]) { animation: to-in .36s cubic-bezier(.2, .9, .3, 1.25) both; }
+@keyframes to-in { from { opacity: 0; transform: translate(-50%, 14px) scale(.95); } }
+@media (prefers-reduced-motion: reduce) {
+  .screen.enter > *, .tab.on::before, .sheet, .sheet-card, .toast { animation: none !important; }
+  .tab .k, button.small, .btn, .card, .course-card, .theme-card { transition: none !important; }
+}

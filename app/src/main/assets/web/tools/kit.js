@@ -7,7 +7,12 @@
     'input,select,textarea{background:var(--k-bg);border:1px solid var(--k-line);border-radius:9px;padding:7px 9px;min-width:0}input:focus,textarea:focus{outline:none;border-color:var(--k-acc)}' +
     '.wrap{max-width:900px;margin:0 auto;padding:12px}.card{background:var(--k-sur);border:1px solid var(--k-line);border-radius:14px;padding:12px;margin-bottom:12px}' +
     '.row{display:flex;gap:8px;align-items:center;flex-wrap:wrap}.grow{flex:1;min-width:0}.mut{color:var(--k-mut);font-size:12px}h2{margin:0 0 8px;font-size:16px}' +
-    '.tabs{display:flex;gap:6px;flex-wrap:wrap;margin-bottom:12px}.toast{position:fixed;left:50%;bottom:18px;transform:translateX(-50%);background:#1d2530;color:#fff;padding:8px 14px;border-radius:10px;z-index:9}';
+    '.tabs{display:flex;gap:6px;flex-wrap:wrap;margin-bottom:12px}.toast{position:fixed;left:50%;bottom:18px;transform:translateX(-50%);background:#1d2530;color:#fff;padding:8px 14px;border-radius:10px;z-index:9}' +
+    /* motion: buttons press in, toasts spring up, focus glows - off with reduced motion */
+    'button{transition:transform .16s cubic-bezier(.3,1.5,.5,1),background-color .2s,border-color .2s,color .2s,box-shadow .2s}button:active:not(:disabled){transform:scale(.95)}' +
+    'input,select,textarea{transition:border-color .2s,box-shadow .2s}input:focus,textarea:focus,select:focus{box-shadow:0 0 0 3px color-mix(in srgb,var(--k-acc) 22%,transparent)}' +
+    '.toast{box-shadow:0 10px 30px -8px rgba(0,0,0,.45);animation:kt-in .34s cubic-bezier(.2,.9,.3,1.25)}@keyframes kt-in{from{opacity:0;transform:translate(-50%,14px) scale(.94)}}' +
+    '[data-pycmd-motion=reduced] *{animation:none!important;transition:none!important}@media (prefers-reduced-motion:reduce){*{animation:none!important;transition:none!important}}';
   var st = document.createElement('style'); st.textContent = css; document.head.appendChild(st);
   var t = 0, mem = {}, dirty = {}, pushT = 0;
   function app(call, body, then) {
