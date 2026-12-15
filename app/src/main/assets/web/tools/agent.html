@@ -419,7 +419,7 @@ PT.boot(function () {
     if (at === 1) obPick(); else obWelcome();
   }
   function obWelcome() {
-    var caps = ['🎮 Builds games in Creator', '📝 Writes docs and slides', '🗒 Sorts your Notes', '🎨 Draws in Paint', '🐍 Runs Python', '🌐 Searches the web'];
+    var caps = ['🎮 Makes and edits Creator games', '🗒 Makes and runs your Notes', '📝 Writes docs, sheets and slides', '🎨 Draws and animates in Paint', '🐍 Runs Python and the console', '🌐 Searches the web'];
     obStep(0, '<div class="orb">✦</div><h1>Your AI agent is one key away</h1><p class="lead">PyCmd\'s agent runs on an AI service you pick, with your own key - no PyCmd limits. Getting a free one takes about a minute, no card needed.</p>' +
       '<div class="caps">' + caps.map(function (c, i) { return '<span style="animation-delay:' + (.25 + i * .07).toFixed(2) + 's">' + c + '</span>'; }).join('') + '</div>' +
       '<button class="p big" id="obn">Get a free key  →</button><button class="lnk" id="obhave">I already have a key</button><button class="lnk" id="obskip">Not now</button>', function () {
@@ -476,7 +476,7 @@ PT.boot(function () {
     });
   }
   function obDone(id, count) {
-    var sug = ['Make a clicker game in Creator', 'What can you do?', 'Make slides about the solar system', 'Add a to-do list to my Notes'];
+    var sug = ['Make a clicker game in Creator', 'Make a Notes board to plan my week', 'Make slides about the solar system', 'What can you do?'];
     obStep(3, '<svg class="chk" viewBox="0 0 104 104"><circle cx="52" cy="52" r="48"/><path d="M31 54 l14 14 l28 -30"/></svg><h1>You\'re all set!</h1>' +
       '<p class="lead">' + PT.esc(prov(id).name) + ' is connected' + (count ? ' - ' + count + ' models ready' : '') + '. Pick a model any time at the top. Try one of these:</p>' +
       '<div class="sug">' + sug.map(function (t) { return '<button data-q="' + PT.esc(t) + '">' + PT.esc(t) + '  →</button>'; }).join('') + '</div><button class="p big" id="obstart">Start chatting</button>', function (box) {

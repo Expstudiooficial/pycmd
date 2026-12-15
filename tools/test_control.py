@@ -137,6 +137,18 @@ texts = [c["text"] for c in call("notes_read")["cards"]]
 t("page save merges with the AI's change", sv.get("merged") and "added by AI" in texts and "typed by user" in texts, sv)
 sv = json.loads(pycmd_board.api("save", json.dumps({"id": board_id, "board": json.loads(pycmd_board.api("load", json.dumps({"id": board_id}), WS))["board"], "page": True, "rev": sv["rev"]}), WS))
 t("an up-to-date page save is not a merge", sv.get("merged") is False, sv)
+# ---------- Notes: whole boards
+r = call("notes_board", action="new", name="Trip plan", template="kanban"); t("new board from a template", r.get("ok") and r["board"] == "Trip plan" and r["cards"] > 2, r)
+trip = r.get("board_id")
+st = json.loads(pycmd_board.api("stamp", json.dumps({"id": board_id, "ask_seen": 0}), WS)); t("the open page is asked to show the new board", st["ask"]["board"] == trip, st)
+r = call("notes_add", text="Book the train", board="Trip plan"); t("cards go on the named board", r.get("ok") and r["board"] == "Trip plan", r)
+r = call("notes_board", action="list"); t("boards listed", any(b["name"] == "Trip plan" for b in r["boards"]), r)
+r = call("notes_board", action="rename", board="Trip plan", name="Summer trip"); t("rename", r.get("ok") and r["to"] == "Summer trip", r)
+r = call("notes_board", action="open", board="Summer trip"); t("open", r.get("ok") and r["board_id"] == trip, r)
+r = call("notes_board", action="new", template="nope"); t("unknown template refused", r.get("ok") is False and "kanban" in r["error"], r)
+r = call("notes_board", action="delete", board="Summer trip"); t("delete board", r.get("ok") and r["deleted"] == "Summer trip", r)
+t("deleted board gone", not any(b["name"] == "Summer trip" for b in call("notes_board", action="list")["boards"]))
+pycmd_board.api("stamp", json.dumps({"id": board_id}), WS)     # the page is back on the first board
 # ---------- Creator: block-level edits and export
 call("creator_game_new", name="Edit Me", variables={"score": 0})
 call("creator_object_add", game="Edit Me", type="rect", name="Box")

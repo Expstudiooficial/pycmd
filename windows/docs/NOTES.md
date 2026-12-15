@@ -53,11 +53,13 @@ The AI agent (and any MCP client connected to PyCmd) can work on your boards whi
 - you see its changes within a second or two, and one **Undo** takes a change back.
 - It reads every card with its text, position, size, colour and to-do items, and **what you have
   selected** - so "make this green" or "turn these into a to-do list" means the cards you picked.
+- It makes whole boards (blank, or Kanban, Mind map, My week, Project, Pros and cons), opens,
+  renames and deletes them, and fills them with notes, headings, to-do lists, links, code and sections.
 - It can add, edit, move, resize, recolour, tick, delete and arrange cards (grid, row, column,
   aligned), draw arrows, and select cards on your screen to show you what it means.
 - If you edit while it edits, both changes are kept.
 
-Try: *"Read my board and group the cards about the trip into a grid"*, *"Tick milk on my
+Try: *"Make a Kanban board for my school project with five tasks"*, *"Read my board and group the cards about the trip into a grid"*, *"Tick milk on my
 shopping list"*, *"Select every card that is overdue"*.
 
 ## Keys

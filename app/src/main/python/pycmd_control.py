@@ -1355,6 +1355,47 @@ def register(reg, workspace) -> None:
         _board_save(board_id, b)
         return {"ok": True, "cards": [{"id": c["id"], "x": c["x"], "y": c["y"]} for c in group]}
 
+    def notes_board(action="list", board="", name="", template="blank"):
+        """Whole boards: list, new (blank or a template), open (shows it in Notes), rename, delete."""
+        import pycmd_board
+
+        action = str(action or "list").lower()
+        call = lambda op, body: json.loads(pycmd_board.api(op, json.dumps(body), workspace()))
+        if action == "list":
+            listing = call("listing", {})
+            ui = pycmd_board.live_ui()
+            return {"ok": True, "boards": [{"id": b["id"], "name": b["name"], "cards": b["cards"]} for b in listing.get("boards", [])],
+                    "current": listing.get("current"), "open_in_notes": ui.get("board", "")}
+        if action == "new":
+            kinds = ("blank", "kanban", "mindmap", "week", "project", "proscons")
+            if template not in kinds:
+                return {"ok": False, "error": "template is one of: " + ", ".join(kinds) + "."}
+            made = call("create", {"name": str(name or "").strip()[:60], "template": template})
+            if not made.get("ok"):
+                return made
+            if name:
+                made["board"]["name"] = str(name).strip()[:60]
+                _board_save(made["id"], made["board"])
+            pycmd_board.ask_page(made["id"], [], False)
+            return {"ok": True, "board": made["board"].get("name"), "board_id": made["id"], "cards": len(made["board"].get("cards", [])),
+                    "note": "It is the current board now (and opens in Notes if Notes is on screen). Add cards with notes_add."}
+        if action not in ("open", "rename", "delete"):
+            return {"ok": False, "error": "action is list, new, open, rename or delete."}
+        board_id, b = _board(board)
+        if action == "open":
+            pycmd_board.ask_page(board_id, [], False)
+            call("load", {"id": board_id})          # also the current board for next time
+            return {"ok": True, "board": b.get("name"), "board_id": board_id}
+        if action == "rename":
+            if not str(name or "").strip():
+                return {"ok": False, "error": "rename needs a name."}
+            old = b.get("name")
+            b["name"] = str(name).strip()[:60]
+            _board_save(board_id, b)
+            return {"ok": True, "renamed": old, "to": b["name"]}
+        gone = call("remove", {"id": board_id})
+        return {"ok": bool(gone.get("ok")), "deleted": b.get("name"), "cards": len(b.get("cards", []))}
+
     def notes_link(source, target, label="", board=""):
         board_id, b = _board(board)
         cards = b.get("cards", [])
@@ -1372,6 +1413,10 @@ def register(reg, workspace) -> None:
          "due": "YYYY-MM-DD (optional)"}, ["text"])
     add("notes_link", "Draws an arrow between two cards on a Notes board (cards by id or by their text).", safe(notes_link),
         {"source": "first card", "target": "second card", "label": "optional label", "board": "board name (optional)"}, ["source", "target"])
+    add("notes_board", "Notes boards themselves: list them, make a new one (blank or a template: kanban, mindmap, week, project, "
+        "proscons), open one in Notes, rename or delete one. Then notes_add / notes_update work on it.", safe(notes_board),
+        {"action": "list, new, open, rename or delete", "board": "the board (name or id) for open/rename/delete", "name": "new or renamed board's name",
+         "template": "for new: blank, kanban, mindmap, week, project or proscons"}, ["action"])
     cards_param = {"description": "card ids or texts (a list or one), or \"selected\" for what the user selected in Notes"}
     add("notes_read", "Reads a Notes board (default: the one open in Notes): every card with id, type, text, x/y position, size, "
         "colour and to-do items, the arrows, and which cards the user has selected right now. card= reads one card in full.",
