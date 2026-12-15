@@ -56,12 +56,16 @@ fun WebToolScreen(
             settings.javaScriptEnabled = true
             settings.domStorageEnabled = true
             settings.textZoom = 100
-            addJavascriptInterface(ToolBridge(holder, page), "PyToolNative")
+            addJavascriptInterface(ToolBridge(holder, page, context.applicationContext), "PyToolNative")
             webChromeClient = chrome
             webViewClient = object : WebViewClient() {
                 override fun onPageFinished(view: WebView, url: String?) { holder.theme?.let { view.evaluateJavascript(it, null) } }
-                override fun shouldOverrideUrlLoading(view: WebView, request: android.webkit.WebResourceRequest): Boolean =
-                    !request.url.toString().startsWith("file:///android_asset/web/tools/")
+                override fun shouldOverrideUrlLoading(view: WebView, request: android.webkit.WebResourceRequest): Boolean {
+                    val url = request.url.toString()
+                    if (url.startsWith("file:///android_asset/web/tools/")) return false
+                    if (request.hasGesture()) openInBrowser(view.context, url)   // a tapped web link: the browser, not this page
+                    return true
+                }
             }
             loadUrl("file:///android_asset/web/tools/$page.html")
         }
@@ -83,7 +87,27 @@ private class ToolHolder {
     var theme: String? = null
 }
 
-private class ToolBridge(private val holder: ToolHolder, private val page: String) {
+/** A web address from a tool page, in the phone's browser. Only http(s): never file:, intent: or javascript:. */
+private fun openInBrowser(context: Context, url: String) {
+    if (!url.startsWith("https://") && !url.startsWith("http://")) return
+    runCatching {
+        context.startActivity(
+            android.content.Intent(android.content.Intent.ACTION_VIEW, android.net.Uri.parse(url))
+                .addFlags(android.content.Intent.FLAG_ACTIVITY_NEW_TASK),
+        )
+    }
+}
+
+private class ToolBridge(private val holder: ToolHolder, private val page: String, private val context: Context) {
+    /** Opens a web page (e.g. where to get an API key) in the browser. */
+    @JavascriptInterface
+    fun open(url: String?): String {
+        val u = url.orEmpty()
+        if (!u.startsWith("https://") && !u.startsWith("http://")) return "{\"ok\":false}"
+        android.os.Handler(android.os.Looper.getMainLooper()).post { openInBrowser(context, u) }
+        return "{\"ok\":true}"
+    }
+
     /** Each tool page may only make the calls it needs: only the agent page can run tools. */
     private fun allowed(name: String): Boolean = when (page) {
         "agent" -> true

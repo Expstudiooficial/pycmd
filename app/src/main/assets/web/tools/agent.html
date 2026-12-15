@@ -25,6 +25,49 @@ html,body{height:100%;overflow:hidden}body{display:flex;flex-direction:column}
 .sum{border:1px solid var(--k-line);border-left:3px solid var(--k-acc);border-radius:10px;margin:8px 0;max-width:860px;font-size:13px}.sum .h{padding:6px 10px;cursor:pointer;color:var(--k-mut)}.sum .b{display:none;padding:0 10px 8px;white-space:pre-wrap}.sum.open .b{display:block}
 .pv{border:1px solid var(--k-line);border-radius:12px;padding:8px 10px;margin:8px 0;background:var(--k-sur)}.pv .row{display:flex;gap:6px;align-items:center;margin-top:6px}.pv a{font-size:12px;color:var(--k-acc)}.pv input{min-width:0}.pv .pr{font-size:12px;margin-top:4px}.pv .pb{width:100%;margin-top:6px}
 .empty{text-align:center;color:var(--k-mut);margin-top:12vh}.empty h1{font-size:22px;color:var(--k-fg)}
+
+/* ---- first-run setup: get a free AI key (animated) ---- */
+#onb{position:fixed;inset:0;z-index:20;display:none;overflow:auto;background:radial-gradient(900px 520px at 0% -10%,color-mix(in srgb,var(--k-acc) 26%,transparent),transparent 62%),radial-gradient(800px 560px at 110% 110%,rgba(124,92,255,.24),transparent 60%),var(--k-bg)}
+#onb.on{display:block;animation:ob-fade .4s ease both}#onb.out{animation:ob-out .32s ease both}
+#onb .aur{position:fixed;inset:-25%;pointer-events:none;background:conic-gradient(from 0deg,transparent,color-mix(in srgb,var(--k-acc) 16%,transparent),transparent 28%,rgba(124,92,255,.14),transparent 58%,color-mix(in srgb,var(--k-acc) 10%,transparent),transparent 85%);filter:blur(50px);animation:ob-spin 22s linear infinite}
+#onb .stars i{position:fixed;width:3px;height:3px;border-radius:50%;background:#fff;opacity:0;pointer-events:none;animation:ob-tw 4.5s ease-in-out infinite}
+#onb .box{position:relative;max-width:540px;margin:0 auto;padding:26px 18px 40px}
+#onb .dots{display:flex;gap:6px;justify-content:center;margin-bottom:18px}#onb .dots i{width:8px;height:8px;border-radius:9px;background:var(--k-line);transition:width .45s cubic-bezier(.3,1.5,.5,1),background-color .35s}#onb .dots i.on{width:28px;background:var(--k-acc)}#onb .dots i.done{background:color-mix(in srgb,var(--k-acc) 55%,var(--k-line))}
+#onb .orb{width:86px;height:86px;margin:4px auto 16px;border-radius:50%;position:relative;display:grid;place-items:center;font-size:36px;color:#fff;background:radial-gradient(circle at 34% 28%,#fff 0,color-mix(in srgb,var(--k-acc) 85%,#fff) 22%,var(--k-acc) 45%,#4c35d6 100%);box-shadow:0 0 46px color-mix(in srgb,var(--k-acc) 55%,transparent),inset 0 -10px 22px rgba(0,0,0,.35);animation:ob-float 4.2s ease-in-out infinite}
+#onb .orb::before,#onb .orb::after{content:'';position:absolute;inset:-8px;border-radius:50%;border:2px solid color-mix(in srgb,var(--k-acc) 55%,transparent);animation:ob-ring 2.8s ease-out infinite}#onb .orb::after{animation-delay:1.4s}
+#onb .orb.sm{width:52px;height:52px;font-size:20px;margin:0;flex:none;font-weight:800}
+#onb h1{font-size:27px;line-height:1.2;text-align:center;margin:0 0 8px;background:linear-gradient(90deg,var(--k-fg) 0,var(--k-fg) 30%,var(--k-acc) 45%,#a78bfa 55%,var(--k-fg) 70%,var(--k-fg));background-size:300% 100%;-webkit-background-clip:text;background-clip:text;color:transparent;animation:ob-shine 7s linear infinite}
+#onb .lead{text-align:center;color:var(--k-mut);margin:0 auto 18px;max-width:430px;line-height:1.5}
+#onb .stp>*{animation:ob-up .55s cubic-bezier(.2,.9,.25,1) both}
+#onb .stp>*:nth-child(2){animation-delay:.05s}#onb .stp>*:nth-child(3){animation-delay:.1s}#onb .stp>*:nth-child(4){animation-delay:.15s}#onb .stp>*:nth-child(5){animation-delay:.2s}#onb .stp>*:nth-child(6){animation-delay:.25s}#onb .stp>*:nth-child(7){animation-delay:.3s}#onb .stp>*:nth-child(8){animation-delay:.35s}
+#onb .caps{display:flex;flex-wrap:wrap;gap:8px;justify-content:center;margin:0 0 20px}#onb .caps span{padding:6px 11px;border-radius:20px;background:var(--k-sur);border:1px solid var(--k-line);font-size:12.5px;animation:ob-pop .5s cubic-bezier(.3,1.5,.5,1) both}
+#onb .pc{display:flex;gap:13px;align-items:center;width:100%;text-align:left;padding:14px;margin:10px 0;border-radius:18px;background:color-mix(in srgb,var(--k-sur) 88%,transparent);border:1px solid var(--k-line);position:relative;overflow:hidden;transition:transform .25s cubic-bezier(.3,1.5,.5,1),border-color .2s,box-shadow .25s}
+#onb .pc:hover,#onb .pc:focus-visible{transform:translateY(-3px);border-color:var(--k-acc);box-shadow:0 14px 34px -14px color-mix(in srgb,var(--k-acc) 70%,transparent);outline:none}#onb .pc:active{transform:scale(.98)}
+#onb .pc::after{content:'';position:absolute;inset:0;background:linear-gradient(105deg,transparent 38%,rgba(255,255,255,.09) 50%,transparent 62%);transform:translateX(-110%);animation:ob-sheen 3.6s ease-in-out infinite;pointer-events:none}
+#onb .pc:nth-of-type(2)::after{animation-delay:.5s}#onb .pc:nth-of-type(3)::after{animation-delay:1s}
+#onb .ic{width:46px;height:46px;border-radius:14px;display:grid;place-items:center;font-weight:800;font-size:15px;color:#fff;flex:none;box-shadow:inset 0 -3px 8px rgba(0,0,0,.25)}
+#onb .pc b{font-size:15px}#onb .pc .mut{display:block;margin-top:2px}#onb .tag{font-size:10.5px;padding:2px 8px;border-radius:20px;background:var(--k-acc);color:var(--k-on);font-weight:700;margin-left:6px;vertical-align:2px}
+#onb .go{margin-left:auto;font-size:20px;color:var(--k-mut);transition:transform .25s}#onb .pc:hover .go{transform:translateX(4px);color:var(--k-acc)}
+#onb .hd{display:flex;gap:12px;align-items:center;justify-content:center;margin-bottom:6px}
+#onb ol{counter-reset:s;list-style:none;padding:0;margin:16px 0}#onb ol li{counter-increment:s;display:flex;gap:11px;align-items:flex-start;margin:11px 0;line-height:1.45}#onb ol li::before{content:counter(s);flex:none;width:25px;height:25px;border-radius:50%;display:grid;place-items:center;background:var(--k-hi);border:1.5px solid var(--k-acc);font-size:12px;font-weight:700}
+#onb code{background:var(--k-hi);padding:1px 6px;border-radius:6px;font-size:12.5px}
+#onb .kf{display:flex;gap:8px;margin-top:8px}#onb .kf input{flex:1;font:13px ui-monospace,monospace;padding:13px;border-radius:12px;transition:border-color .2s,box-shadow .2s}#onb .kf input:focus{box-shadow:0 0 0 4px color-mix(in srgb,var(--k-acc) 22%,transparent)}
+#onb .det{min-height:20px;font-size:12.5px;margin-top:8px;color:var(--k-mut)}#onb .det.ok{color:var(--k-acc);animation:ob-pop .4s cubic-bezier(.3,1.5,.5,1)}#onb .det.bad{color:var(--k-bad)}
+#onb .big{width:100%;padding:14px;font-size:15px;border-radius:14px;margin-top:14px;transition:transform .2s cubic-bezier(.3,1.5,.5,1),box-shadow .25s,opacity .2s}#onb .big.p{box-shadow:0 10px 28px -12px color-mix(in srgb,var(--k-acc) 80%,transparent)}#onb .big:hover{transform:translateY(-1px)}#onb .big:active{transform:scale(.97)}#onb .big:disabled{opacity:.45;transform:none;box-shadow:none}
+#onb .open{width:100%;padding:12px;border-radius:12px;border-style:dashed}
+#onb .lnk{display:block;margin:16px auto 0;background:none;border:none;color:var(--k-mut);text-decoration:underline;text-underline-offset:3px}
+#onb .shake{animation:ob-shake .45s}
+#onb .spin{width:74px;height:74px;margin:28px auto 18px;border-radius:50%;border:4px solid var(--k-line);border-top-color:var(--k-acc);border-right-color:#a78bfa;animation:ob-spin .75s linear infinite}
+#onb .chk{display:block;margin:8px auto 12px;width:104px;height:104px}#onb .chk circle{stroke:var(--k-acc);stroke-width:4;fill:color-mix(in srgb,var(--k-acc) 10%,transparent);stroke-dasharray:302;stroke-dashoffset:302;animation:ob-draw .7s ease forwards}#onb .chk path{stroke:var(--k-acc);stroke-width:7;fill:none;stroke-linecap:round;stroke-linejoin:round;stroke-dasharray:80;stroke-dashoffset:80;animation:ob-draw .45s .5s cubic-bezier(.3,1.4,.5,1) forwards}
+#onb .conf i{position:fixed;top:34%;left:50%;width:8px;height:13px;border-radius:2px;pointer-events:none;animation:ob-conf 1.5s cubic-bezier(.15,.7,.3,1) forwards}
+#onb .sug{display:flex;flex-direction:column;gap:8px;margin-top:10px}#onb .sug button{text-align:left;padding:11px 13px;border-radius:12px;transition:transform .2s cubic-bezier(.3,1.5,.5,1),border-color .2s}#onb .sug button:hover{transform:translateX(4px)}
+@keyframes ob-fade{from{opacity:0}}@keyframes ob-out{to{opacity:0;transform:scale(1.03)}}@keyframes ob-up{from{opacity:0;transform:translateY(16px)}}@keyframes ob-pop{from{opacity:0;transform:scale(.8)}}
+@keyframes ob-spin{to{transform:rotate(360deg)}}@keyframes ob-float{50%{transform:translateY(-9px)}}@keyframes ob-ring{from{transform:scale(.92);opacity:.9}to{transform:scale(1.65);opacity:0}}
+@keyframes ob-shine{to{background-position:-300% 0}}@keyframes ob-sheen{0%,55%{transform:translateX(-110%)}100%{transform:translateX(110%)}}@keyframes ob-tw{0%,100%{opacity:0;transform:scale(.5)}50%{opacity:.85;transform:scale(1)}}
+@keyframes ob-shake{20%,60%{transform:translateX(-9px)}40%,80%{transform:translateX(9px)}}@keyframes ob-draw{to{stroke-dashoffset:0}}@keyframes ob-conf{to{transform:translate(var(--x),var(--y)) rotate(var(--r));opacity:0}}
+.setup{margin-top:14px}.setup button{padding:12px 18px;border-radius:14px;font-size:15px}
+[data-pycmd-motion=reduced] #onb *,[data-pycmd-motion=reduced] #onb{animation:none!important;transition:none!important}[data-pycmd-motion=reduced] #onb .chk *{stroke-dashoffset:0}[data-pycmd-motion=reduced] #onb .conf{display:none}
+@media (prefers-reduced-motion:reduce){#onb *,#onb{animation:none!important;transition:none!important}#onb .chk *{stroke-dashoffset:0}#onb .conf{display:none}}
 </style></head>
 <body>
 <div class="top"><b>✦ Agent</b><span class="meter" id="meter">…</span>
@@ -35,6 +78,7 @@ html,body{height:100%;overflow:hidden}body{display:flex;flex-direction:column}
 <div class="foot"><div class="chips" id="chips"></div>
   <div class="in"><textarea id="q" rows="1" placeholder="Ask PyCmd to do something…"></textarea><button class="p" id="send">Send</button><button id="stop" hidden class="bad">Stop</button></div></div>
 <div class="side" id="side"><div class="p" id="panel"></div></div>
+<div id="onb" role="dialog" aria-modal="true" aria-label="Set up a free AI"><div class="aur"></div><div class="stars"></div><div class="box"><div class="dots" id="obdots"><i></i><i></i><i></i><i></i></div><div id="obs"></div></div></div>
 <script>
 PT.boot(function () {
   var $ = function (i) { return document.getElementById(i); };
@@ -142,7 +186,8 @@ PT.boot(function () {
   function draw() {
     var l = $('log'); l.innerHTML = '';
     if (!cur || !cur.items.length) {
-      l.innerHTML = '<div class="empty"><h1>What should PyCmd do?</h1><p>It can use your files, Python, the console and every plugin, Notes, Learn, music, Creator, themes and the screen.</p><p class="mut">Changes ask first unless you pick “Do it”. Up to ' + S.steps + ' steps per message' + (S.rounds ? ', then it keeps going by itself ' + S.rounds + ' more times' : '') + '. It uses the AI provider and model picked at the top, with your own key.</p></div>';
+      l.innerHTML = '<div class="empty"><h1>What should PyCmd do?</h1><p>It can use your files, Python, the console and every plugin, Notes, Learn, music, Creator, themes and the screen.</p><p class="mut">Changes ask first unless you pick “Do it”. Up to ' + S.steps + ' steps per message' + (S.rounds ? ', then it keeps going by itself ' + S.rounds + ' more times' : '') + '. It uses the AI provider and model picked at the top, with your own key.</p>' + (PROV.length && !PROV.some(function (x) { return x.has_key; }) ? '<div class="setup"><button class="p" id="esetup">✦ Set up a free AI - about a minute</button></div>' : '') + '</div>';
+      var es = $('esetup'); if (es) es.onclick = function () { onboard(true); };
       return;
     }
     cur.items.forEach(function (it, i) { l.appendChild(item(it, i)); });
@@ -236,7 +281,7 @@ PT.boot(function () {
       if (stopped) return finish('Stopped.');
       if (r.tokens) run.tokens += r.tokens;
       if (r.ok) meter(r);
-      if (!r.ok && r.need_key) { finish('🔑 ' + r.error, true); return providers(); }
+      if (!r.ok && r.need_key) { finish('🔑 ' + r.error, true); return onboard(true); }
       if (!r.ok && r.retry && S.autoRetry && run.retries < 3) {
         run.retries++; var wait = (r.wait || 2.5 * run.retries) * 1000; thinking(true, (r.wait ? 'The provider is busy - waiting ' + r.wait + ' s' : 'The AI did not answer - trying again') + ' (' + run.retries + ' of 3)…');
         return setTimeout(function () { thinking(false); loop(step); }, wait);
@@ -294,6 +339,8 @@ PT.boot(function () {
       PROV.forEach(function (p) { var o = document.createElement('option'); o.value = p.id; o.textContent = (p.has_key ? '✓ ' : '') + p.name; sel.appendChild(o); });
       if (!S.provider || r.ready.indexOf(S.provider) < 0) S.provider = r.ready[0] || S.provider || 'nvidia';
       sel.value = S.provider; models(false); meter();
+      if (!r.ready.length && !OB.seen) onboard(true);
+      if (!cur || !cur.items.length) draw();
     });
   }
   function models(fresh) {
@@ -317,12 +364,13 @@ PT.boot(function () {
   function providers() {
     call('providers', { op: 'list' }).then(function (r) {
       PROV = r.providers || PROV;
-      panel('<h2>🔑 AI providers</h2><p class="mut">Use your own API key - no PyCmd limits. Free keys: <b>NVIDIA NIM</b>, Google Gemini, Groq, Cerebras, Mistral and OpenRouter (models ending in :free). Keys are kept only on this device and go only to that provider. The model list is read from the provider itself.</p>' +
+      panel('<h2>🔑 AI providers</h2><button class="p" id="obgo" style="margin:4px 0 8px">✦ Guided setup: get a free key</button><p class="mut">Use your own API key - no PyCmd limits. Free keys: <b>NVIDIA NIM</b>, Google Gemini, Groq, Cerebras, Mistral and OpenRouter (models ending in :free). Keys are kept only on this device and go only to that provider. The model list is read from the provider itself.</p>' +
         PROV.map(function (p) {
-          return '<div class="pv" data-id="' + p.id + '"><div class="row"><b class="grow">' + PT.esc(p.name) + (p.has_key ? ' <span style="color:var(--k-acc)">✓</span>' : '') + '</b>' + (p.key_url ? '<a href="' + PT.esc(p.key_url) + '" target="_blank" rel="noopener">Get a key ↗</a>' : '') + '</div>' +
+          return '<div class="pv" data-id="' + p.id + '"><div class="row"><b class="grow">' + PT.esc(p.name) + (p.has_key ? ' <span style="color:var(--k-acc)">✓</span>' : '') + '</b>' + (p.key_url ? '<button class="gk" data-url="' + PT.esc(p.key_url) + '">Get a key ↗</button>' : '') + '</div>' +
             '<div class="mut">' + PT.esc(p.note) + '</div>' + (p.id === 'custom' ? '<input class="pb" placeholder="Server address, e.g. http://192.168.1.5:1234/v1" value="' + PT.esc(p.base) + '">' : '') +
             '<div class="row"><input class="pk grow" type="password" autocomplete="off" placeholder="' + (p.has_key && p.key_end ? 'Saved key …' + PT.esc(p.key_end) + ' - paste to replace' : 'Paste your API key') + '"><button class="p ps">Save</button><button class="pt">Test</button>' + (p.has_key ? '<button class="bad pd" title="Forget this key">✕</button>' : '') + '</div><div class="mut pr"></div></div>';
         }).join(''), function () {
+        $('obgo').onclick = function () { $('side').classList.remove('on'); onboard(true, 1); };
         document.querySelectorAll('.pv').forEach(function (box) {
           var id = box.dataset.id, out = box.querySelector('.pr');
           box.querySelector('.ps').onclick = function () {
@@ -332,9 +380,102 @@ PT.boot(function () {
             call('providers', { op: 'set', body: body }).then(function () { out.textContent = 'Saved - testing…'; test(id, out, true); });
           };
           box.querySelector('.pt').onclick = function () { test(id, out, false); };
+          var gk = box.querySelector('.gk'); if (gk) gk.onclick = function () { PT.open(gk.dataset.url); };
           var del = box.querySelector('.pd'); if (del) del.onclick = function () { call('providers', { op: 'set', body: { id: id, key: '' } }).then(function () { refresh(); providers(); }); };
         });
       });
+    });
+  }
+  /* ---- first-run setup: a free key in about a minute, with something to look at while it happens ---- */
+  var FREE = [
+    { id: 'nvidia', ic: 'NV', bg: 'linear-gradient(135deg,#76b900,#2f5a00)', tag: 'Recommended', blurb: 'Free · 100+ models: Llama, DeepSeek, Qwen, Mistral · no card',
+      steps: ['Tap <b>Open the key page</b> and sign in - or make a free NVIDIA account.', 'Press <b>Generate API Key</b>.', 'Copy the key (it starts with <code>nvapi-</code>) and paste it below.'] },
+    { id: 'gemini', ic: 'G', bg: 'linear-gradient(135deg,#4285f4,#9b72cb 60%,#d96570)', blurb: 'Free with a Google account · fast and smart',
+      steps: ['Tap <b>Open the key page</b> and sign in with Google.', 'Press <b>Create API key</b>.', 'Copy it (it starts with <code>AIza</code>) and paste it below.'] },
+    { id: 'groq', ic: 'gq', bg: 'linear-gradient(135deg,#f55036,#a62a17)', blurb: 'Free tier · the fastest answers',
+      steps: ['Tap <b>Open the key page</b> and sign in.', 'Press <b>Create API Key</b> and give it any name.', 'Copy it (it starts with <code>gsk_</code>) and paste it below.'] }];
+  var PREFIX = [[/^nvapi-/, 'nvidia'], [/^AIza/, 'gemini'], [/^gsk_/, 'groq'], [/^sk-or-/, 'openrouter'], [/^csk-/, 'cerebras'], [/^hf_/, 'huggingface'], [/^xai-/, 'xai'], [/^sk-ant-/, 'anthropic']];
+  var OB = { seen: false, pick: null };
+  function keyGuess(k) { for (var i = 0; i < PREFIX.length; i++) if (PREFIX[i][0].test(k)) return PREFIX[i][1]; return ''; }
+  function prov(id) { return PROV.filter(function (x) { return x.id === id; })[0] || { id: id, name: id, key_url: '' }; }
+  function obStars() { var h = ''; for (var i = 0; i < 26; i++) h += '<i style="left:' + (Math.random() * 100).toFixed(1) + '%;top:' + (Math.random() * 100).toFixed(1) + '%;animation-delay:' + (Math.random() * 4.5).toFixed(2) + 's"></i>'; document.querySelector('#onb .stars').innerHTML = h; }
+  function obStep(n, html, wire) {
+    document.querySelectorAll('#obdots i').forEach(function (d, i) { d.className = i === n ? 'on' : i < n ? 'done' : ''; });
+    var box = $('obs'); box.innerHTML = '<div class="stp">' + html + '</div>'; $('onb').scrollTop = 0; if (wire) wire(box);
+  }
+  function onboard(show, at) {
+    var o = $('onb');
+    if (!show) { o.classList.add('out'); setTimeout(function () { o.classList.remove('on', 'out'); }, 300); return; }
+    OB.seen = true; $('side').classList.remove('on'); if (!o.classList.contains('on')) { obStars(); o.classList.remove('out'); o.classList.add('on'); }
+    if (at === 1) obPick(); else obWelcome();
+  }
+  function obWelcome() {
+    var caps = ['🎮 Builds games in Creator', '📝 Writes docs and slides', '🗒 Sorts your Notes', '🎨 Draws in Paint', '🐍 Runs Python', '🌐 Searches the web'];
+    obStep(0, '<div class="orb">✦</div><h1>Your AI agent is one key away</h1><p class="lead">PyCmd\'s agent runs on an AI service you pick, with your own key - no PyCmd limits. Getting a free one takes about a minute, no card needed.</p>' +
+      '<div class="caps">' + caps.map(function (c, i) { return '<span style="animation-delay:' + (.25 + i * .07).toFixed(2) + 's">' + c + '</span>'; }).join('') + '</div>' +
+      '<button class="p big" id="obn">Get a free key  →</button><button class="lnk" id="obhave">I already have a key</button><button class="lnk" id="obskip">Not now</button>', function () {
+      $('obn').onclick = obPick; $('obhave').onclick = function () { onboard(false); providers(); }; $('obskip').onclick = function () { onboard(false); };
+      setTimeout(function () { var b = $('obn'); if (b) b.focus(); }, 60);
+    });
+  }
+  function obPick() {
+    obStep(1, '<h1>Pick a free AI</h1><p class="lead">All three are free. Not sure? Take NVIDIA - lots of strong models.</p>' +
+      FREE.map(function (f) { var p = prov(f.id); return '<button class="pc" data-id="' + f.id + '"><span class="ic" style="background:' + f.bg + '">' + f.ic + '</span><span><b>' + PT.esc(p.name) + '</b>' + (f.tag ? '<span class="tag">' + f.tag + '</span>' : '') + (p.has_key ? '<span class="tag">✓ set up</span>' : '') + '<span class="mut">' + f.blurb + '</span></span><span class="go">›</span></button>'; }).join('') +
+      '<button class="lnk" id="obmore">Other providers - OpenRouter, OpenAI, Claude, DeepSeek, a server of your own…</button><button class="lnk" id="obback">← Back</button>', function (box) {
+      box.querySelectorAll('.pc').forEach(function (b) { b.onclick = function () { OB.pick = FREE.filter(function (f) { return f.id === b.dataset.id; })[0]; obKey(); }; });
+      $('obmore').onclick = function () { onboard(false); providers(); }; $('obback').onclick = obWelcome;
+    });
+  }
+  function obKey(err, typed) {
+    var f = OB.pick, p = prov(f.id);
+    obStep(2, '<div class="hd"><span class="ic" style="background:' + f.bg + '">' + f.ic + '</span><h1 style="margin:0">' + PT.esc(p.name) + '</h1></div><p class="lead">Three quick steps.</p>' +
+      '<button class="open" id="obopen">Open the key page  ↗</button><ol>' + f.steps.map(function (t) { return '<li><span>' + t + '</span></li>'; }).join('') + '</ol>' +
+      '<div class="kf" id="obkf"><input id="obkey" type="password" autocomplete="off" autocapitalize="off" spellcheck="false" placeholder="Paste your key here"><button id="obpaste">Paste</button><button id="obeye" title="Show or hide the key">👁</button></div>' +
+      '<div class="det" id="obdet"></div><button class="p big" id="obgo2" disabled>Connect</button><p class="mut" style="text-align:center;margin-top:10px">🔒 The key stays on this device and goes only to ' + PT.esc(p.name) + '.</p><button class="lnk" id="obback">← Pick another</button>', function () {
+      var inp = $('obkey'), det = $('obdet'), go = $('obgo2');
+      function look() {
+        var k = inp.value.trim(), g = keyGuess(k); go.disabled = k.length < 16;
+        if (!k) { det.className = 'det'; det.textContent = ''; return; }
+        if (g === f.id) { det.className = 'det ok'; det.textContent = '✓ Looks like your ' + p.name + ' key.'; }
+        else if (g) { det.className = 'det ok'; det.textContent = '✓ That is a key for ' + prov(g).name + ' - it will be set up there.'; }
+        else if (k.length < 16) { det.className = 'det'; det.textContent = 'Keep going - keys are long.'; }
+        else { det.className = 'det'; det.textContent = 'Ready to connect.'; }
+      }
+      inp.oninput = look; inp.onkeydown = function (e) { if (e.key === 'Enter' && !go.disabled) go.click(); };
+      $('obopen').onclick = function () { PT.open(p.key_url); };
+      $('obeye').onclick = function () { inp.type = inp.type === 'password' ? 'text' : 'password'; };
+      $('obpaste').onclick = function () {
+        var done = function (t) { if (t) { inp.value = t.trim(); look(); } else { inp.focus(); PT.toast('Long-press the box and choose Paste'); } };
+        try { navigator.clipboard.readText().then(done, function () { done(''); }); } catch (e) { done(''); }
+      };
+      go.onclick = function () { var k = inp.value.trim(); obTest(keyGuess(k) || f.id, k); };
+      $('obback').onclick = obPick;
+      if (typed) { inp.value = typed; look(); }
+      if (err) { det.className = 'det bad'; det.textContent = err; var kf = $('obkf'); kf.classList.add('shake'); setTimeout(function () { kf.classList.remove('shake'); }, 500); }
+      else setTimeout(function () { inp.focus(); }, 300);
+    });
+  }
+  function obTest(id, key) {
+    var name = prov(id).name;
+    obStep(3, '<div class="spin"></div><h1>Connecting…</h1><p class="lead" id="obmsg">Checking your key with ' + PT.esc(name) + '.</p>');
+    var t0 = Date.now();
+    call('providers', { op: 'set', body: { id: id, key: key } }).then(function () { return job('providers', { op: 'test', body: { id: id } }); }).then(function (r) {
+      setTimeout(function () {   // long enough to see it happen
+        if (!r || !r.ok) { OB.pick = FREE.filter(function (f) { return f.id === id; })[0] || OB.pick; return obKey((r && r.error) || 'That key did not work - copy it again and paste it.', key); }
+        S.provider = id; S.models[id] = ''; saveSet(); obDone(id, r.count || 0); refresh();
+      }, Math.max(0, 900 - (Date.now() - t0)));
+    });
+  }
+  function obDone(id, count) {
+    var sug = ['Make a clicker game in Creator', 'What can you do?', 'Make slides about the solar system', 'Add a to-do list to my Notes'];
+    obStep(3, '<svg class="chk" viewBox="0 0 104 104"><circle cx="52" cy="52" r="48"/><path d="M31 54 l14 14 l28 -30"/></svg><h1>You\'re all set!</h1>' +
+      '<p class="lead">' + PT.esc(prov(id).name) + ' is connected' + (count ? ' - ' + count + ' models ready' : '') + '. Pick a model any time at the top. Try one of these:</p>' +
+      '<div class="sug">' + sug.map(function (t) { return '<button data-q="' + PT.esc(t) + '">' + PT.esc(t) + '  →</button>'; }).join('') + '</div><button class="p big" id="obstart">Start chatting</button>', function (box) {
+      var c = document.createElement('div'); c.className = 'conf'; var cols = ['#5fd38d', '#a78bfa', '#facc15', '#38bdf8', '#fb7185', '#fff'];
+      for (var i = 0; i < 60; i++) { var e = document.createElement('i'), a = Math.random() * Math.PI * 2, d = 120 + Math.random() * 260; e.style.background = cols[i % cols.length]; e.style.setProperty('--x', (Math.cos(a) * d).toFixed(0) + 'px'); e.style.setProperty('--y', (Math.sin(a) * d * .8 + 160).toFixed(0) + 'px'); e.style.setProperty('--r', (Math.random() * 900 - 450).toFixed(0) + 'deg'); e.style.animationDelay = (Math.random() * .15).toFixed(2) + 's'; c.appendChild(e); }
+      box.appendChild(c); setTimeout(function () { c.remove(); }, 1900);
+      box.querySelectorAll('.sug button').forEach(function (b) { b.onclick = function () { onboard(false); setTimeout(function () { send(b.dataset.q); }, 250); }; });
+      $('obstart').onclick = function () { onboard(false); setTimeout(function () { $('q').focus(); }, 300); };
     });
   }
   function test(id, out, use) {
