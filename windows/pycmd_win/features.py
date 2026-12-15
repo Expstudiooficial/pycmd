@@ -356,7 +356,8 @@ WHATS_NEW = {
         ["The AI works inside your apps", "It builds and edits Creator games block by block (and exports them as one web page), writes Office documents, and works on your Notes live: it reads every card and what you selected, and moves, edits, ticks, arranges and selects cards. MCP gets the same tools."],
         ["Paint animates", "Simple mode bones have three handles - stretch, bend, grow a new bone from any joint - and bends animate. Onion skin, motion styles, sprite sheets and video export."],
         ["Office grows up", "A full word processor, a real spreadsheet with Excel files, real PDFs, smart guides and full-screen slide shows."],
-        ["Cleaner switches and new guides", "Switches glide and work from the keyboard; new guides for Creator, Notes and the AI agent."],
+        ["Smoother everywhere", "Screens arrive in a short cascade, the rail and buttons respond as you touch them, dialogs and messages glide in, and switches slide and work from the keyboard. Your system's reduced-motion setting turns it off."],
+        ["New guides", "Creator, Notes and the AI agent."],
         ["Local AI removed", "The agent uses your provider key instead of models on the PC."],
     ],
 }
