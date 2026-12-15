@@ -482,11 +482,9 @@ def _h_agent(host, payload):
     learn._engine()                      # the account lives with PyCmd Learn
     if pycmd_agent._REG["registry"] is None:
         pycmd_agent.set_registry(mcp.build(host), files.root())
-    if "local_ops" not in pycmd_agent._REG:
-        from . import localai, tidy
+    if "tidy" not in pycmd_agent._REG:
+        from . import tidy
 
-        pycmd_agent._REG["local_ops"] = localai.api           # Local AI (AirLLM) page
-        pycmd_agent._REG["local_chat"] = localai.chat         # the agent on the local model
         pycmd_agent._REG["tidy"] = tidy                       # Optimize: old PyCmd copies
     return json.loads(pycmd_agent.api(str(payload.get("call") or ""), json.dumps(payload.get("body") or {}), "Windows"))
 
