@@ -13,6 +13,8 @@ app/build/
 
 # ...except the prebuilt debug APK that ships with the repo.
 !dist/*.apk
+# ...and the Android game player that Creator fills in when it exports a game.
+!app/src/main/assets/web/export/player.apk
 *.aab
 *.ap_
 *.dex

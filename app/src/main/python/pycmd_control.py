@@ -927,7 +927,7 @@ def register(reg, workspace) -> None:
         except Exception as error:  # noqa: BLE001
             raise ValueError(f"The game player ({rel}) could not be read: {error}") from None
 
-    def creator_export(game):
+    def creator_export(game, format="html"):
         import html as _html
         import pycmd_creator
 
@@ -950,7 +950,14 @@ def register(reg, workspace) -> None:
                 + '<script>var GAME=' + data + ';var b=document.getElementById("b");function fit(){var s=Math.min(innerWidth/GAME.width,innerHeight/GAME.height);'
                 'b.style.width=Math.floor(GAME.width*s)+"px";b.style.height=Math.floor(GAME.height*s)+"px"}addEventListener("resize",fit);fit();'
                 'new PyStudio.Game(document.getElementById("c"),GAME,{allowJS:true}).start();document.getElementById("c").focus();</script>\n<!-- made with PyCmd Creator Studio --></body></html>\n')
-        reply = json.loads(pycmd_creator.api("game_export", json.dumps({"html": page, "name": g.get("name")}), workspace()))
+        kind = str(format or "html").lower().lstrip(".")
+        reply = json.loads(pycmd_creator.api("game_export", json.dumps({"html": page, "name": g.get("name"), "format": kind}), workspace()))
+        if reply.get("ok") and kind == "exe":
+            reply["note"] = "A Windows program (Windows 10/11): it opens the game in its own window. Unsigned, so Windows may say 'unknown publisher' (More info > Run anyway)."
+            return reply
+        if reply.get("ok") and kind == "apk":
+            reply["note"] = "An Android app (7.0+) with no permissions, signed with this device's key. On the phone the user installs it from Files > creator (or Creator's File > Export > Android app, which has an Install button)."
+            return reply
         if reply.get("ok"):
             reply["note"] = "One .html file with the player inside: it runs in any browser, offline. preview_file or web_serve can show it."
         return reply
@@ -995,8 +1002,41 @@ def register(reg, workspace) -> None:
                                     "blocks": {"type": "array", "items": {"type": "object"}, "description": "insert: blocks as in creator_script_add"},
                                     "to": "move: destination path", "object": "object name ('' = the scene)", "scene": "scene name",
                                     "event": "set_event: new event", "event_args": {"type": "object"}}, ["game", "action"])
-    add("creator_export", "Exports a Creator game as ONE standalone .html file (player included) into creator/ - it plays in any browser, "
-        "offline, and can be shared or put on a website.", safe(creator_export), {"game": games}, ["game"])
+    add("creator_export", "Exports a Creator game into creator/: format html (default) = ONE standalone .html that plays in any browser, "
+        "offline; exe = a Windows program; apk = an Android app (its own icon on the home screen). Works on the phone and the PC.",
+        safe(creator_export), {"game": games, "format": {"type": "string", "enum": ["html", "exe", "apk"], "description": "html, exe or apk"}}, ["game"])
+
+    # ---------------- Terminal (11.0.1): a real Linux on the phone, WSL/BusyBox on the PC
+    def terminal_status():
+        import pycmd_term
+
+        st = pycmd_term.status()
+        return {"ok": True, "platform": st["platform"], "installing": st["job"],
+                "shells": [{"id": k["id"], "title": k["title"], "ready": k["ready"]} for k in st["kinds"]],
+                "open_tabs": len(st["sessions"])}
+
+    def terminal_run(command, timeout=60):
+        import pycmd_term
+
+        try:
+            seconds = float(timeout or 60)
+        except (TypeError, ValueError):
+            seconds = 60.0
+        return pycmd_term.run(str(command or ""), seconds, "", workspace())
+
+    def terminal_install(distro="alpine"):
+        import pycmd_term
+
+        return pycmd_term.install(str(distro or "alpine"))
+
+    add("terminal_status", "Which shells the Terminal tab can open here (Linux: alpine/ubuntu on the phone; wsl, busybox, powershell, cmd on Windows) "
+        "and whether each is installed.", terminal_status, read_only=True)
+    add("terminal_run", "Runs ONE shell command to the end in PyCmd's Linux (Alpine or Ubuntu in proot on Android; WSL or BusyBox on Windows) "
+        "and returns its output. The user's PyCmd files are at ~/PyCmd there. Install tools with 'apk add X' (Alpine) or "
+        "'apt-get install -y X' (Ubuntu). Not for programs that wait for typing - tell the user to use the Terminal tab for those.",
+        terminal_run, {"command": "the shell command", "timeout": "seconds to wait, default 60, at most 600"}, ["command"])
+    add("terminal_install", "Downloads a Linux for the Terminal: alpine (4 MB, apk) or ubuntu (30 MB, apt). Ask the user first; "
+        "poll terminal_status until it is ready.", terminal_install, {"distro": {"type": "string", "enum": ["alpine", "ubuntu"]}})
 
     # ---------------- Office
     def _docs(data=None):

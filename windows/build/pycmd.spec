@@ -50,7 +50,7 @@ hiddenimports = [
     "pycmd_cloud", "pycmd_cloudflare", "pycmd_doctor", "pycmd_download",
     "pycmd_music", "pycmd_packages", "pycmd_pages", "pycmd_plugins",
     "pycmd_preview", "pycmd_runtime", "pycmd_servers", "pycmd_shell",
-    "pycmd_tools", "pycmd_tunnel",
+    "pycmd_tools", "pycmd_tunnel", "pycmd_term", "pycmd_export", "winpty",
     "pycmd_langs", "pycmd_langs.registry",
     "pycmd_langs.c_interp", "pycmd_langs.c_lexer", "pycmd_langs.c_parser",
     "pycmd_langs.c_stdlib", "pycmd_langs.clike_lexer",
@@ -100,10 +100,19 @@ for _name in sorted(getattr(sys, "stdlib_module_names", ())):
     except Exception:  # noqa: BLE001 - a module this platform lacks
         hiddenimports.append(_name)
 
+# 11.0.1: the Terminal's ConPTY. pywinpty is a compiled module with DLLs next to it;
+# a build without them opens the Terminal tab to "needs pywinpty".
+from PyInstaller.utils.hooks import collect_dynamic_libs
+
+try:
+    _binaries = collect_dynamic_libs("winpty")
+except Exception:  # noqa: BLE001 - pywinpty not installed: the build still works, the Terminal says why
+    _binaries = []
+
 a = Analysis(
     [os.path.join(WINDOWS, "build", "entry.py")],
     pathex=[ROOT, WINDOWS, ENGINE],
-    binaries=[],
+    binaries=_binaries,
     datas=datas,
     hiddenimports=hiddenimports,
     hookspath=[],

@@ -1,0 +1,311 @@
+<!doctype html>
+<html><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,interactive-widget=resizes-content"><title>Terminal</title>
+<script src="kit.js"></script>
+<link rel="stylesheet" href="../lib/xterm/xterm.css">
+<script src="../lib/xterm/xterm.js"></script>
+<script src="../lib/xterm/addon-fit.js"></script>
+<script src="../lib/xterm/addon-web-links.js"></script>
+<style>
+html,body{height:100%;overflow:hidden}
+body{display:flex;flex-direction:column}
+.top{display:flex;align-items:center;gap:6px;padding:6px 8px;border-bottom:1px solid var(--k-line);background:var(--k-sur);flex:none;overflow-x:auto;scrollbar-width:none}
+.top::-webkit-scrollbar{display:none}
+.tab{display:flex;align-items:center;gap:6px;white-space:nowrap;padding:5px 6px 5px 11px;border-radius:99px;font-size:13px;animation:pop .32s cubic-bezier(.2,.9,.3,1.3)}
+.tab .x{border:0;background:none;padding:0 5px;opacity:.65;font-size:15px;line-height:1}.tab .x:hover{opacity:1}
+.tab.on{background:var(--k-acc);color:var(--k-on);border-color:var(--k-acc)}
+.tab.end{opacity:.6}
+.tab .dot{width:7px;height:7px;border-radius:50%;background:currentColor;opacity:.7}
+.top .sp{flex:1}
+.ib{padding:5px 10px;white-space:nowrap}
+#stage{flex:1;position:relative;min-height:0}
+.pane{position:absolute;inset:0;padding:6px 4px 2px 8px;background:var(--tbg)}
+.pane .xterm{height:100%}
+.pane[hidden]{display:block!important;visibility:hidden}
+.keys{display:none;gap:4px;padding:5px 6px;border-top:1px solid var(--k-line);background:var(--k-sur);overflow-x:auto;flex:none;scrollbar-width:none}
+.keys::-webkit-scrollbar{display:none}
+.keys button{padding:7px 11px;min-width:40px;font:600 13px ui-monospace,monospace;border-radius:8px;flex:none}
+.keys button.arm{background:var(--k-acc);color:var(--k-on);border-color:var(--k-acc)}
+body.touch .keys{display:flex}
+#setup{position:absolute;inset:0;overflow:auto;padding:16px;background:var(--k-bg);z-index:3}
+#setup .in{max-width:720px;margin:0 auto}
+.hero{display:flex;gap:14px;align-items:center;margin-bottom:14px}
+.logo{width:54px;height:54px;border-radius:15px;background:var(--k-fg);color:var(--k-bg);display:grid;place-items:center;font:700 22px ui-monospace,monospace;flex:none;animation:float 3.2s ease-in-out infinite}
+.logo i{display:inline-block;width:9px;height:19px;background:var(--k-acc);margin-left:3px;animation:blink 1s steps(1) infinite;vertical-align:-2px}
+.hero h1{margin:0;font-size:21px}.hero p{margin:3px 0 0;color:var(--k-mut)}
+.kinds{display:grid;grid-template-columns:repeat(auto-fit,minmax(210px,1fr));gap:10px}
+.kind{background:var(--k-sur);border:1px solid var(--k-line);border-radius:16px;padding:14px;display:flex;flex-direction:column;gap:6px;animation:rise .45s cubic-bezier(.2,.9,.3,1.15) both;transition:transform .2s,border-color .2s,box-shadow .2s}
+.kind:hover{border-color:var(--k-acc);transform:translateY(-2px);box-shadow:0 10px 26px -14px rgba(0,0,0,.35)}
+.kind b{font-size:15px}.kind .mut{flex:1}
+.kind .row button{flex:1}
+.kind .ico{font-size:24px}
+.badge{font-size:11px;padding:2px 8px;border-radius:99px;background:color-mix(in srgb,var(--k-acc) 18%,transparent);color:var(--k-fg);align-self:flex-start}
+.job{margin-top:14px;background:var(--k-sur);border:1px solid var(--k-line);border-radius:16px;padding:14px;animation:rise .35s both}
+.bar{height:10px;border-radius:10px;background:var(--k-hi);overflow:hidden;margin:9px 0 4px;position:relative}
+.bar i{display:block;height:100%;width:0;background:var(--k-acc);border-radius:10px;transition:width .4s cubic-bezier(.2,.8,.3,1);position:relative;overflow:hidden}
+.bar i:after{content:"";position:absolute;inset:0;background:linear-gradient(90deg,transparent,rgba(255,255,255,.45),transparent);animation:shine 1.2s linear infinite}
+.peng{display:inline-block;animation:waddle .6s ease-in-out infinite alternate}
+.done{font-size:34px;display:inline-block;animation:pop .5s cubic-bezier(.2,.9,.3,1.6)}
+.tips{margin-top:14px;color:var(--k-mut);font-size:13px;line-height:1.65}
+.tips code{background:var(--k-hi);padding:1px 6px;border-radius:6px;font-family:ui-monospace,monospace;color:var(--k-fg)}
+.sheet{position:fixed;inset:0;background:rgba(0,0,0,.35);display:flex;align-items:flex-end;justify-content:center;z-index:9;animation:fade .2s}
+.sheet .card{width:min(560px,100%);margin:0;border-radius:18px 18px 0 0;animation:up .3s cubic-bezier(.2,.9,.3,1.1)}
+.sheet textarea{width:100%;min-height:110px;font-family:ui-monospace,monospace}
+@keyframes pop{from{opacity:0;transform:scale(.7)}}
+@keyframes rise{from{opacity:0;transform:translateY(14px)}}
+@keyframes up{from{transform:translateY(100%)}}
+@keyframes fade{from{opacity:0}}
+@keyframes float{50%{transform:translateY(-4px)}}
+@keyframes blink{50%{opacity:0}}
+@keyframes shine{from{transform:translateX(-100%)}to{transform:translateX(100%)}}
+@keyframes waddle{from{transform:rotate(-9deg)}to{transform:rotate(9deg)}}
+</style></head>
+<body>
+<div class="top" id="top"><span class="sp"></span>
+  <button class="ib" id="new" title="New terminal">＋</button>
+  <button class="ib" id="paste" title="Paste">Paste</button>
+  <button class="ib" id="copy" title="Copy the selection">Copy</button>
+  <button class="ib" id="smaller" title="Smaller text">A−</button>
+  <button class="ib" id="bigger" title="Bigger text">A+</button>
+</div>
+<div id="stage"><div id="setup"></div></div>
+<div class="keys" id="keys"></div>
+<script>
+PT.boot(function () {
+  var $ = function (i) { return document.getElementById(i); };
+  var SYNC = !!window.PyToolNative;              // the phone's bridge answers at once; the PC's can wait for output
+  var touch = matchMedia('(pointer:coarse)').matches; if (touch) document.body.classList.add('touch');
+  var S = { list: [], active: null, kinds: [], job: null, platform: '', fs: PT.get('term.fs', touch ? 12 : 14) };
+  function call(op, body) {
+    body = body || {};
+    try {
+      if (window.PyToolNative) return Promise.resolve(JSON.parse(window.PyToolNative.agent('term', JSON.stringify({ op: op, body: body }))));
+      if (window.PyTool) return window.PyTool.agent('term', { op: op, body: body });
+    } catch (e) { return Promise.resolve({ ok: false, error: String(e) }); }
+    return Promise.resolve({ ok: false, error: 'Open the Terminal in the PyCmd app.' });
+  }
+  function el(tag, attrs, kids) {
+    var e = document.createElement(tag); attrs = attrs || {};
+    Object.keys(attrs).forEach(function (k) { if (k === 'text') e.textContent = attrs[k]; else if (k === 'html') e.innerHTML = attrs[k]; else if (k.slice(0, 2) === 'on') e.addEventListener(k.slice(2), attrs[k]); else e.setAttribute(k, attrs[k]); });
+    (kids || []).forEach(function (c) { if (c) e.appendChild(c); }); return e;
+  }
+  function css(name, d) { var v = getComputedStyle(document.documentElement).getPropertyValue(name).trim(); return v || d; }
+  function lum(hex) { var m = /^#?([0-9a-f]{6})$/i.exec(hex); if (!m) return 0; var n = parseInt(m[1], 16); return ((n >> 16) * 299 + ((n >> 8) & 255) * 587 + (n & 255) * 114) / 255000; }
+  function theme() {
+    var bg = css('--k-bg', '#0b0f0c'), fg = css('--k-fg', '#e6ede7'), acc = css('--k-acc', '#5fd38d'), light = lum(bg) > 0.6;
+    document.documentElement.style.setProperty('--tbg', bg);
+    var t = { background: bg, foreground: fg, cursor: acc, cursorAccent: bg, selectionBackground: light ? 'rgba(40,90,200,.25)' : 'rgba(120,200,255,.3)' };
+    if (light) Object.assign(t, { black: '#1f2328', red: '#c4302b', green: '#1a7f37', yellow: '#9a6700', blue: '#0969da', magenta: '#8250df', cyan: '#0e7c86', white: '#6e7781',
+      brightBlack: '#57606a', brightRed: '#d1242f', brightGreen: '#1f883d', brightYellow: '#b08800', brightBlue: '#218bff', brightMagenta: '#a475f9', brightCyan: '#1b9aaa', brightWhite: '#8c959f' });
+    return t;
+  }
+
+  /* ---------------------------------------------------------------- one terminal per shell */
+  function makeTerm(info, history) {
+    var pane = el('div', { class: 'pane' }); $('stage').appendChild(pane);
+    var term = new Terminal({ fontFamily: 'ui-monospace,"Cascadia Mono",Consolas,"DejaVu Sans Mono","Roboto Mono",monospace', fontSize: S.fs, cursorBlink: true,
+      scrollback: 5000, theme: theme(), allowProposedApi: true, convertEol: false, macOptionIsMeta: true });
+    var fit = new FitAddon.FitAddon(); term.loadAddon(fit);
+    term.loadAddon(new WebLinksAddon.WebLinksAddon(function (e, uri) { if (window.PyToolNative && window.PyToolNative.open) window.PyToolNative.open(uri); else window.open(uri, '_blank'); }));
+    term.open(pane);
+    var s = { id: info.id, info: info, term: term, fit: fit, pane: pane, ended: info.done, delay: 16, out: '', sendT: 0, cols: 0, rows: 0 };
+    term.onData(function (d) { input(s, d); });
+    term.onBinary(function (d) { input(s, d); });
+    if (history) term.write(history);
+    S.list.push(s); return s;
+  }
+  var mod = { ctrl: false, alt: false };
+  function input(s, d) {
+    if (s.ended) { if (d === '\r') restart(s); return; }
+    if (mod.ctrl && d.length === 1) { var c = d.toUpperCase().charCodeAt(0); if (c >= 64 && c <= 95) d = String.fromCharCode(c - 64); else if (d === ' ') d = '\x00'; mod.ctrl = false; keysDraw(); }
+    if (mod.alt && d.length) { d = '\x1b' + d; mod.alt = false; keysDraw(); }
+    s.out += d; clearTimeout(s.sendT); s.sendT = setTimeout(function () { flushOut(s); }, SYNC ? 0 : 4);
+  }
+  function flushOut(s) { var d = s.out; s.out = ''; if (d) call('write', { id: s.id, data: d }).then(function () { s.delay = 8; kick(); }); }
+  function resize(s) {
+    if (!s || s.pane.hidden) return;
+    try { s.fit.fit(); } catch (e) {}
+    if (s.term.cols !== s.cols || s.term.rows !== s.rows) { s.cols = s.term.cols; s.rows = s.term.rows; if (!s.ended) call('resize', { id: s.id, cols: s.cols, rows: s.rows }); }
+  }
+  function show(s) {
+    S.active = s; $('setup').hidden = !!s;
+    S.list.forEach(function (x) { x.pane.hidden = x !== s; });
+    if (s) { requestAnimationFrame(function () { resize(s); s.term.focus(); }); PT.set('term.last', s.info.kind); }
+    tabs(); kick();
+  }
+  function tabs() {
+    var top = $('top'); Array.prototype.slice.call(top.querySelectorAll('.tab')).forEach(function (t) { t.remove(); });
+    var anchor = top.querySelector('.sp');
+    S.list.forEach(function (s) {
+      var t = el('button', { class: 'tab' + (s === S.active ? ' on' : '') + (s.ended ? ' end' : ''), title: s.info.title, onclick: function () { show(s); } },
+        [el('span', { class: 'dot' }), el('span', { text: s.info.title }), el('span', { class: 'x', text: '×', title: 'Close', onclick: function (e) { e.stopPropagation(); closeTab(s); } })]);
+      top.insertBefore(t, anchor);
+    });
+  }
+  function closeTab(s) {
+    call('close', { id: s.id }); s.term.dispose(); s.pane.remove();
+    var i = S.list.indexOf(s); S.list.splice(i, 1);
+    show(S.list[Math.min(i, S.list.length - 1)] || null); if (!S.list.length) setup();
+  }
+  function open(kind) {
+    var probe = S.active || { term: { cols: 80, rows: 24 } };
+    return call('open', { kind: kind, cols: probe.term.cols || 80, rows: probe.term.rows || 24 }).then(function (r) {
+      if (!r || !r.ok) { PT.toast((r && r.error) || 'Could not open that shell.'); return null; }
+      var s = makeTerm(r.session, ''); welcome(s); show(s); return s;
+    });
+  }
+  function welcome(s) {
+    var k = s.info.kind, dim = function (t) { return '\x1b[2m' + t + '\x1b[0m\r\n'; };
+    if (k.indexOf('linux:') === 0) {
+      s.term.write(dim('PyCmd Terminal · ' + s.info.title + ' · you are root here (only inside this Linux)'));
+      s.term.write(dim('Your PyCmd files are in ~/PyCmd' + (S.platform === 'Android' ? ' · phone storage in /sdcard' : '') + ' · install anything: ' + (k === 'linux:ubuntu' ? 'apt update && apt install <name>' : 'apk add <name>')));
+    } else if (k === 'busybox') s.term.write(dim('PyCmd Terminal · BusyBox: ls, grep, sed, awk, vi, wget, tar and 200 more · type busybox --list'));
+  }
+  function restart(s) {
+    var kind = s.info.kind; closeTab(s); open(kind);
+  }
+
+  /* ---------------------------------------------------------------- reading output: fast while busy, gentle while idle */
+  var pumpT = 0, pumping = false;
+  function kick() { if (!pumping) { clearTimeout(pumpT); pumpT = setTimeout(pump, 0); } }
+  function pump() {
+    var s = S.active; if (!s || s.ended || document.hidden) { pumpT = setTimeout(pump, 400); return; }
+    pumping = true;
+    call('read', { id: s.id, wait: SYNC ? 0 : 0.8 }).then(function (r) {
+      pumping = false;
+      if (!r || !r.ok) { if (r && r.gone) { s.ended = true; tabs(); } pumpT = setTimeout(pump, 500); return; }
+      if (r.data) { s.term.write(r.data); s.delay = 8; } else s.delay = Math.min(120, Math.round(s.delay * 1.4) + 4);
+      if (r.done && !s.ended) { s.ended = true; s.term.write('\r\n\x1b[2m[ended' + (r.code != null ? ' with code ' + r.code : '') + ' - press Enter to start it again]\x1b[0m\r\n'); tabs(); }
+      pumpT = setTimeout(pump, SYNC ? s.delay : 0);
+    }, function () { pumping = false; pumpT = setTimeout(pump, 500); });
+  }
+
+  /* ---------------------------------------------------------------- the choose / get-Linux screen */
+  var ICON = { 'linux:alpine': '🏔️', 'linux:ubuntu': '🟠', wsl: '🐧', busybox: '📦', powershell: '⚡', cmd: '⌨️', android: '🤖', sh: '🐚' };
+  function setup(fromNew) {
+    var box = $('setup'); box.hidden = false; box.innerHTML = '';
+    var inner = el('div', { class: 'in' }); box.appendChild(inner);
+    inner.appendChild(el('div', { class: 'hero' }, [el('div', { class: 'logo', html: '&gt;_<i></i>' }), el('div', {}, [el('h1', { text: 'Terminal' }),
+      el('p', { text: S.platform === 'Windows' ? 'Real shells: Linux through WSL, Linux commands through BusyBox, PowerShell and Command Prompt.' : 'A real Linux on your phone - install packages, run CLIs, code like on a PC.' })])]));
+    var grid = el('div', { class: 'kinds' }); inner.appendChild(grid);
+    S.kinds.forEach(function (k, i) {
+      var buttons = [];
+      if (k.ready) buttons.push(el('button', { class: 'p', text: 'Open', onclick: function () { open(k.id); } }));
+      else if (k.id.indexOf('linux:') === 0 && k.installable) buttons.push(el('button', { class: 'p', text: 'Get it · ' + k.size, onclick: function () { install(k.id.split(':')[1]); } }));
+      else if (k.id === 'busybox') buttons.push(el('button', { class: 'p', text: 'Download · 700 KB', onclick: function () { install('busybox'); } }));
+      else if (k.id === 'wsl') buttons.push(el('button', { class: 'p', text: 'Install WSL', onclick: function () { installWsl(); } }));
+      else buttons.push(el('button', { text: 'Not on this device', disabled: '' }));
+      if (k.ready && k.id.indexOf('linux:') === 0) buttons.push(el('button', { class: 'bad', text: 'Remove', title: 'Delete this Linux and everything in it', onclick: function () { removeLinux(k); } }));
+      var card = el('div', { class: 'kind', style: 'animation-delay:' + (i * 60) + 'ms' }, [
+        el('div', { class: 'row' }, [el('span', { class: 'ico', text: ICON[k.id] || '›' }), el('b', { class: 'grow', text: k.title }), i === 0 && !k.ready && k.id === 'linux:alpine' ? el('span', { class: 'badge', text: 'start here' }) : null]),
+        el('div', { class: 'mut', text: k.about || k.note || (k.ready ? 'Ready.' : '') }),
+        k.about && k.note ? el('div', { class: 'mut', text: k.note }) : null,
+        el('div', { class: 'row' }, buttons)]);
+      grid.appendChild(card);
+    });
+    var job = el('div', { class: 'job', id: 'job', hidden: '' }); inner.appendChild(job);
+    inner.appendChild(el('div', { class: 'tips', html: S.platform === 'Windows'
+      ? '<b>Tips</b><br>WSL is Microsoft\'s real Linux - after installing, restart the PC once. · BusyBox works at once with no install. · Ctrl+C stops a program, Ctrl+D ends the shell. · Shells keep running when you leave this tab.'
+      : '<b>Tips</b><br>Try <code>apk add python3 git nodejs npm</code> or on Ubuntu <code>apt install build-essential</code>. · Your PyCmd files are in <code>~/PyCmd</code>. · The key row gives Ctrl, Esc, Tab and arrows. · Shells keep running when you leave this tab. · Linux runs in proot: no root on your phone is needed or used.' }));
+    if (fromNew && S.list.length) inner.appendChild(el('div', { class: 'row', style: 'margin-top:12px' }, [el('button', { text: '← Back to your terminal', onclick: function () { show(S.active || S.list[0]); } })]));
+    if (S.job && !S.job.done) watch();
+  }
+  function install(distro) {
+    call('install', { distro: distro }).then(function (r) { if (!r || !r.ok) return PT.toast((r && r.error) || 'Could not start the download.'); S.job = { distro: distro, pct: 0, msg: 'Starting…' }; watch(); });
+  }
+  function installWsl() {
+    call('install', { distro: 'wsl' }).then(function (r) {
+      PT.toast(r && r.ok ? 'Windows will ask for permission, install WSL with Ubuntu, then ask you to restart. Open the Terminal again after that.' : ((r && r.error) || 'Could not start the WSL install.'));
+    });
+  }
+  function removeLinux(k) {
+    if (!confirm('Delete ' + k.title + ' and everything installed in it? Your PyCmd files (~/PyCmd) are not touched.')) return;
+    call('remove', { distro: k.id.split(':')[1] }).then(function () { refresh().then(function () { setup(); }); });
+  }
+  var watchT = 0;
+  function watch() {
+    clearTimeout(watchT);
+    call('status').then(function (r) {
+      if (!r || !r.ok) return;
+      S.kinds = r.kinds; var j = r.job || {}, box = $('job'); if (!box) return;
+      box.hidden = false; box.innerHTML = '';
+      var name = j.distro === 'busybox' ? 'BusyBox' : (j.distro === 'ubuntu' ? 'Ubuntu' : 'Alpine Linux');
+      if (j.error) {
+        box.appendChild(el('b', { text: 'That did not work' })); box.appendChild(el('p', { class: 'mut', text: j.error }));
+        box.appendChild(el('button', { class: 'p', text: 'Try again', onclick: function () { install(j.distro); } }));
+        return;
+      }
+      if (j.done) {
+        box.appendChild(el('div', { class: 'row' }, [el('span', { class: 'done', text: '✅' }), el('b', { class: 'grow', text: name + ' is ready' })]));
+        setTimeout(function () { open(j.distro === 'busybox' ? 'busybox' : 'linux:' + j.distro); }, 700);
+        return;
+      }
+      box.appendChild(el('div', { class: 'row' }, [el('span', { class: 'peng', text: '🐧' }), el('b', { class: 'grow', text: 'Getting ' + name + '…' }), el('span', { class: 'mut', text: Math.round(j.pct || 0) + '%' })]));
+      var bar = el('div', { class: 'bar' }, [el('i', { style: 'width:' + Math.max(3, j.pct || 0) + '%' })]); box.appendChild(bar);
+      box.appendChild(el('div', { class: 'mut', text: j.msg || '' }));
+      watchT = setTimeout(watch, 350);
+    });
+  }
+  function refresh() { return call('status').then(function (r) { if (r && r.ok) { S.kinds = r.kinds; S.platform = r.platform; S.job = r.job; } return r; }); }
+
+  /* ---------------------------------------------------------------- the phone's key row and the top buttons */
+  var KEYS = [['Esc', '\x1b'], ['Tab', '\t'], ['Ctrl', 'ctrl'], ['Alt', 'alt'], ['←', '\x1b[D'], ['↑', '\x1b[A'], ['↓', '\x1b[B'], ['→', '\x1b[C'],
+    ['Home', '\x1b[H'], ['End', '\x1b[F'], ['PgUp', '\x1b[5~'], ['PgDn', '\x1b[6~'], ['|', '|'], ['/', '/'], ['-', '-'], ['~', '~'], [':', ':'], ['^C', '\x03']];
+  function keysDraw() {
+    var k = $('keys'); k.innerHTML = '';
+    KEYS.forEach(function (p) {
+      var b = el('button', { text: p[0], class: (p[1] === 'ctrl' && mod.ctrl) || (p[1] === 'alt' && mod.alt) ? 'arm' : '' });
+      b.addEventListener('mousedown', function (e) { e.preventDefault(); });          // keep the keyboard open
+      b.addEventListener('click', function () {
+        var s = S.active; if (!s) return;
+        if (p[1] === 'ctrl') { mod.ctrl = !mod.ctrl; keysDraw(); }
+        else if (p[1] === 'alt') { mod.alt = !mod.alt; keysDraw(); }
+        else input(s, p[1]);
+        s.term.focus();
+      });
+      k.appendChild(b);
+    });
+  }
+  keysDraw();
+  $('new').onclick = function () { refresh().then(function () { S.active && (S.active.pane.hidden = true); S.active = S.active || null; setup(true); }); };
+  $('copy').onclick = function () {
+    var s = S.active, t = s && s.term.getSelection(); if (!t) return PT.toast('Select some text first (drag over it).');
+    (navigator.clipboard ? navigator.clipboard.writeText(t) : Promise.reject()).then(function () { PT.toast('Copied'); }, function () { pasteSheet(t); });
+  };
+  $('paste').onclick = function () {
+    var s = S.active; if (!s) return;
+    var fallback = function () { pasteSheet(''); };
+    try { navigator.clipboard.readText().then(function (t) { if (t) { s.term.paste(t); s.term.focus(); } else fallback(); }, fallback); } catch (e) { fallback(); }
+  };
+  function pasteSheet(text) {
+    var ta = el('textarea', { placeholder: 'Long-press here and Paste, then Send' }); ta.value = text;
+    var sh = el('div', { class: 'sheet', onclick: function (e) { if (e.target === sh) sh.remove(); } }, [el('div', { class: 'card' }, [
+      el('h2', { text: text ? 'Copy from here' : 'Paste into the terminal' }), ta,
+      el('div', { class: 'row', style: 'margin-top:8px;justify-content:flex-end' }, [el('button', { text: 'Close', onclick: function () { sh.remove(); } }),
+        text ? null : el('button', { class: 'p', text: 'Send', onclick: function () { if (S.active && ta.value) S.active.term.paste(ta.value); sh.remove(); S.active && S.active.term.focus(); } })])])]);
+    document.body.appendChild(sh); ta.focus(); if (text) ta.select();
+  }
+  function zoom(d) { S.fs = Math.max(9, Math.min(26, S.fs + d)); PT.set('term.fs', S.fs); S.list.forEach(function (s) { s.term.options.fontSize = S.fs; s.cols = 0; }); resize(S.active); }
+  $('smaller').onclick = function () { zoom(-1); }; $('bigger').onclick = function () { zoom(1); };
+  var rt = 0; addEventListener('resize', function () { clearTimeout(rt); rt = setTimeout(function () { resize(S.active); }, 60); });
+  if (window.ResizeObserver) new ResizeObserver(function () { clearTimeout(rt); rt = setTimeout(function () { resize(S.active); }, 60); }).observe($('stage'));
+  new MutationObserver(function () { var t = theme(); S.list.forEach(function (s) { s.term.options.theme = t; }); }).observe(document.documentElement, { attributes: true, attributeFilter: ['style', 'class', 'data-theme'] });
+  document.addEventListener('visibilitychange', function () { if (!document.hidden) kick(); });
+
+  /* ---------------------------------------------------------------- start: pick up shells that are still running */
+  refresh().then(function (r) {
+    if (!r || !r.ok) { setup(); return; }
+    var live = (r.sessions || []);
+    if (!live.length) {
+      var last = PT.get('term.last', ''), k = S.kinds.filter(function (x) { return x.id === last && x.ready; })[0];
+      setup(); if (k && !(r.job && !r.job.done)) open(k.id);
+      pump(); return;
+    }
+    Promise.all(live.map(function (info) { return call('attach', { id: info.id }); })).then(function (rs) {
+      rs.forEach(function (a, i) { if (a && a.ok) makeTerm(a.session, a.history); });
+      show(S.list[S.list.length - 1] || null); if (!S.list.length) setup();
+      pump();
+    });
+  });
+});
+</script>
+</body></html>

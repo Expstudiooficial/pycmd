@@ -616,7 +616,7 @@ CORE = ("web_search", "web_fetch", "files_list", "file_read", "file_write", "fil
         "creator_blocks", "creator_game_new", "creator_game_open", "creator_object_add", "creator_object_set", "creator_script_add",
         "creator_variables_set", "creator_script_edit", "creator_object_remove", "creator_export", "office_new", "office_read",
         "office_update", "office_list", "notes_board", "notes_read", "notes_add", "notes_update", "notes_delete", "notes_select", "notes_arrange",
-        "notes_link", "paint_new")
+        "notes_link", "paint_new", "terminal_status", "terminal_run", "terminal_install")
 
 
 def tool_list(read_only_only: bool = False, core_only: bool = False) -> list:
@@ -1001,6 +1001,10 @@ def api(name: str, payload: str = "{}", platform: str = "Android", workspace: st
             import pycmd_optimize
 
             out = pycmd_optimize.api(str(body.get("op") or ""), body.get("body") or {}, _workspace(), _progress)
+        elif name == "term":
+            import pycmd_term
+
+            out = pycmd_term.api(str(body.get("op") or ""), body.get("body") or {}, platform, _workspace())
         elif name == "providers":
             import pycmd_providers
 

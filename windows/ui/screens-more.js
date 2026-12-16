@@ -675,7 +675,7 @@ const CREATOR_CALLS = {
   settings: (p) => PyCmd.call('creator.settings', p), games: (p) => PyCmd.call('creator.games', p),
   game_load: (p) => PyCmd.call('creator.game_load', p), game_save: (p) => PyCmd.call('creator.game_save', p),
   game_delete: (p) => PyCmd.call('creator.game_delete', p), game_rename: (p) => PyCmd.call('creator.game_rename', p),
-  game_export: (p) => PyCmd.call('creator.game_export', p), cloud_usage: (p) => PyCmd.call('creator.cloud_usage', p),
+  game_export: (p) => PyCmd.call('creator.game_export', p), game_reveal: (p) => PyCmd.call('creator.game_reveal', p), cloud_usage: (p) => PyCmd.call('creator.cloud_usage', p),
 };
 
 async function Creator(screen) {
@@ -722,7 +722,8 @@ function toolScreen(page, title) {
     const wire = () => {
       const view = frame.contentWindow; if (!view) return;
       const ok = (call) => page === 'agent' || ['store_get', 'store_put'].includes(call) ||
-        (page === 'optimize' && ['optimize', 'job_start', 'job_poll'].includes(call));
+        (page === 'optimize' && ['optimize', 'job_start', 'job_poll'].includes(call)) ||
+        (page === 'terminal' && call === 'term');
       if (!view.PyTool) view.PyTool = { save: (name, data, base64) => PyCmd.call('tool.save', { name, data, base64 }), open: (url) => PyCmd.call('url.open', { url }),
         agent: (call, body) => ok(call) ? PyCmd.call('agent.step', { call, body }) : Promise.resolve({ ok: false, error: 'not allowed from this page' }) };
       if (window.lookFrame) window.lookFrame(frame);
@@ -732,7 +733,7 @@ function toolScreen(page, title) {
 }
 
 Object.assign(window.Screens, {
-  agent: toolScreen('agent', 'AI agent'), optimize: toolScreen('optimize', 'Optimize'), office: toolScreen('office', 'Office'), calc: toolScreen('calc', 'Calculator'), timer: toolScreen('timer', 'Timers'),
+  agent: toolScreen('agent', 'AI agent'), terminal: toolScreen('terminal', 'Terminal'), optimize: toolScreen('optimize', 'Optimize'), office: toolScreen('office', 'Office'), calc: toolScreen('calc', 'Calculator'), timer: toolScreen('timer', 'Timers'),
   paint: toolScreen('paint', 'Paint'), journal: toolScreen('journal', 'Journal'),
   creator: Creator,
   learn: Learn, search: Search, git: Git, tasks: Tasks, tools: Tools, ports: Ports,

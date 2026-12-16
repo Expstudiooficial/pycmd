@@ -470,7 +470,7 @@ def _creator(call):
 CREATOR_CALLS = ("languages", "catalogue", "build", "projects", "open_project", "save_project",
                  "delete_project", "save_file", "starter", "run", "from_code", "workspace_files",
                  "settings", "games", "game_load", "game_save", "game_delete", "game_rename",
-                 "game_export", "cloud_usage")
+                 "game_export", "game_reveal", "cloud_usage")
 
 
 def _h_agent(host, payload):

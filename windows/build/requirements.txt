@@ -1,4 +1,6 @@
 # What building PyCmd.exe needs. Nothing here ships inside the exe except
 # pywebview - PyInstaller is the oven, not the cake.
 pywebview>=5.0,<6
+# 11.0.1: the Terminal tab runs shells in a ConPTY through this
+pywinpty>=2.0,<4
 pyinstaller>=6.6,<7

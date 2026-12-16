@@ -402,11 +402,30 @@ def _game_call(name: str, body: dict, workspace: str) -> dict:
             return {"ok": False, "error": "nothing to export"}
         if len(html) > MAX_EXPORT:
             return {"ok": False, "error": "This game is too big to export as one file."}
-        file_name = _clean_name(body.get("name"), "game") + ".html"
         folder = _games_dir(workspace)
+        kind = str(body.get("format") or "html")
+        if kind in ("exe", "apk"):
+            # 11.0.1: the same page inside a Windows program or an Android app (pycmd_export)
+            import pycmd_export
+
+            out = pycmd_export.export(html, str(body.get("name") or "game"), kind, folder)
+            if out.get("ok"):
+                out["path"] = "creator/" + out.pop("name")
+                out.pop("file", None)
+            return out
+        file_name = _clean_name(body.get("name"), "game") + ".html"
         os.makedirs(folder, exist_ok=True)
         _write_text(os.path.join(folder, file_name), html)
         return {"ok": True, "path": f"creator/{file_name}", "bytes": len(html.encode("utf-8"))}
+    if name == "game_reveal":
+        # the PC: Explorer with the exported file selected
+        target = os.path.join(_games_dir(workspace), os.path.basename(str(body.get("path") or "")))
+        if os.name != "nt" or not os.path.isfile(target):
+            return {"ok": False, "error": "Find it in Files › creator."}
+        import subprocess
+
+        subprocess.Popen(["explorer", "/select,", target])
+        return {"ok": True}
     if name == "cloud_usage":
         info = _cloud_games()
         return {"ok": True, **info, "limit": CLOUD_LIMIT}
@@ -521,7 +540,7 @@ def _run(body: dict, workspace: str) -> dict:
 
 
 def _call(name: str, body: dict, workspace: str) -> dict:
-    if name in ("games", "game_load", "game_save", "game_delete", "game_rename", "game_export", "cloud_usage"):
+    if name in ("games", "game_load", "game_save", "game_delete", "game_rename", "game_export", "game_reveal", "cloud_usage"):
         return _game_call(name, body, workspace)
     if name == "retire":
         return retire_plugin(workspace)
