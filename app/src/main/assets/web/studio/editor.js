@@ -53,6 +53,16 @@
   ST.typeName = function (t) { return S.TYPES2D[t] || S.TYPES3D[t] || t; };
 
   // ================================================================ sheets and menus
+  /* Until a game is open (at start the app can take a few seconds to answer), the toolbar's buttons and shortcuts wait
+     instead of failing on a game that is not there yet. Dialogs (the open/new game sheet) keep working. */
+  document.addEventListener('click', function (e) {
+    if (ST.game) return; var b = e.target.closest && e.target.closest('button,[data-act]'); if (!b || b.closest('.shade')) return;
+    e.stopPropagation(); e.preventDefault(); ST.toast('Opening your game - one moment…');
+  }, true);
+  document.addEventListener('keydown', function (e) {
+    if (ST.game || !(e.ctrlKey || e.metaKey || /^F\d+$/.test(e.key))) return; if (e.target.closest && e.target.closest('.shade')) return;
+    e.stopPropagation(); e.preventDefault();
+  }, true);
   ST.sheet = function (title, body, buttons, opts) {
     var shade = el('div', { class: 'shade' }), closed = false;
     var close = function () { if (closed) return; closed = true; shade.remove(); if (opts && opts.onClose) opts.onClose(); };
@@ -149,6 +159,7 @@
   ST.clipById = function (id) { return (ST.game.clips || []).filter(function (c) { return c.id === id; })[0] || null; };
   /* parts: 'all' or a list of 'view', 'outliner', 'inspector', 'events', 'anim', 'top' */
   ST.refresh = function (parts) {
+    if (!ST.game) return;   // nothing to draw until a game is open
     var all = parts === 'all', want = function (p) { return all || (parts && parts.indexOf(p) >= 0); };
     var u = $('bUndo'), r = $('bRedo'); if (u) u.disabled = !ST.past.length; if (r) r.disabled = !ST.future.length;
     if (want('top')) ST.drawTop();

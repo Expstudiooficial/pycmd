@@ -347,11 +347,14 @@ def _h_look_set(host, payload):
 
 
 WHATS_NEW = {
-    "version": "10.1.0",
-    "title": "PyCmd 10.1",
+    "version": "11.0.0",
+    "title": "PyCmd 11",
     "items": [
-        ["The AI agent works with Google Gemini", "With Gemini, the agent stopped after its first step (a web search, a file list...) with \"AttributeError: 'list' object has no attribute 'get'\". Gemini's error replies are read properly now, and when a provider refuses the earlier steps the agent asks again with them written out - it carries on."],
-        ["Everything from PyCmd 10", "Your own AI key with a one-minute free setup, light by default, the AI live in Notes, Creator and Paint, and smoother animations everywhere."],
+        ["A much stronger spreadsheet", "Cells has several sheets per workbook (Sheet2!A1 references), ribbon tabs, a fill handle that continues series, merge, borders, notes, dropdown lists, and about 30 more formulas. Insert or delete rows and formulas follow. .xlsx files keep every sheet."],
+        ["Spreadsheet templates", "Monthly budget, invoice, grade book, habit tracker, loan calculator and weekly schedule. Right-click a cell for its menu."],
+        ["The AI agent knows how to use PyCmd", "It reads built-in how-to guides before it builds: the right Creator blocks for clickers, platformers and dodge games, plus Notes, Office, Paint and Files."],
+        ["Python waits for your answer", "input() in the Python console waits until you type a reply - no more time-outs. Stop still cancels it."],
+        ["Fixes", "Creator no longer errors when a button is pressed while a game is opening. Office CV Studio export works again."],
     ],
 }
 

@@ -36,8 +36,8 @@ import traceback
 
 from . import (android, builtins, bundle, disk, files, install, known,
                langs, portable, runner, setup_all, store, toolchains, updates)
-VERSION = "10.1.0"
-BUILD = 33
+VERSION = "11.0.0"
+BUILD = 34
 
 _engine_ready = False
 

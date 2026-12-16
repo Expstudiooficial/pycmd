@@ -211,6 +211,11 @@
   function hue(name) { var h = 0; for (var i = 0; i < name.length; i++) h = (h * 31 + name.charCodeAt(i)) % 360; return h; }
   function el(tag, cls, html) { var e = document.createElement(tag); if (cls) e.className = cls; if (html != null) e.innerHTML = html; return e; }
   var toastTimer = 0;
+  /* Until the project is open, Run / Save / the blocks wait instead of failing on nothing (the app can be slow to answer at start). */
+  document.addEventListener('click', function (e) {
+    if (S.project) return; var b = e.target.closest && e.target.closest('button'); if (!b || b.closest('#sheet')) return;
+    e.stopPropagation(); e.preventDefault(); toast('Opening - one moment…');
+  }, true);
   function toast(text) {
     var t = document.querySelector('.toast'); if (!t) { t = el('div', 'toast'); document.body.appendChild(t); }
     t.textContent = text; t.hidden = false; clearTimeout(toastTimer); toastTimer = setTimeout(function () { t.hidden = true; }, 2600);
