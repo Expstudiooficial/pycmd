@@ -17,7 +17,7 @@ let ok=0,bad=0;const t=(n,c,x)=>{if(c)ok++;else{bad++;console.log('FAIL',n,x===u
  const pg=await ctx.newPage();const errs=[];pg.on('pageerror',e=>errs.push(e.message));
  await pg.goto('http://localhost:'+PORT+'/tools/office.html');await pg.waitForSelector('.tc[data-t="cells"]',{timeout:8000});await pg.click('.tc[data-t="cells"]');await pg.waitForSelector('table.g');
  const cell=(r,c)=>pg.locator(`td[data-r="${r}"][data-c="${c}"]`);const set=async(r,c,v)=>{await cell(r,c).click();await pg.fill('#fx',v);await pg.keyboard.press('Enter');await pg.waitForTimeout(30)};
- const txt=async(r,c)=>(await cell(r,c).innerText()).trim();const B=n=>pg.locator('.tb button',{hasText:n}).first();
+ const txt=async(r,c)=>(await cell(r,c).innerText()).trim();const B=n=>{const loc=pg.locator('.tb button',{hasText:n}).first();return{click:async o=>{if(!(await loc.isVisible())){const tab=await loc.evaluate(e=>{const tb=e.closest('.tb');return tb&&tb.dataset.tab});if(tab)await pg.click(`.rtabs button[data-tab="${tab}"]`)}return loc.click(o)}}};
  // a small table: names in A, numbers in B (rows 1-4 hold the starter data; use rows 10+)
  const data=[['Name','Score','Team'],['Ann','90','Red'],['Bob','72','Blue'],['Cid','85','Red'],['Dee','60','Blue']];
  for(let i=0;i<data.length;i++)for(let j=0;j<3;j++)await set(10+i,j,data[i][j]);

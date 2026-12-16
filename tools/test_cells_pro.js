@@ -57,6 +57,75 @@ let ok = 0, bad = 0; const t = (n, c, x) => { if (c) { ok++; console.log('PASS',
     t('reopened: the cross-sheet formula still works', await txt(0, 0) === '20', await txt(0, 0));
   } else t('xlsx export', false);
 
+  /* ---------- a fresh sheet for the editing features */
+  await pg.click('.sht .sh.add'); await pg.waitForTimeout(80);
+  // name box
+  await pg.fill('#ca', 'C12'); await pg.press('#ca', 'Enter'); await pg.waitForTimeout(60);
+  t('name box jumps to C12', await pg.evaluate(() => !!document.querySelector('td.sel[data-r="11"][data-c="2"]')));
+  await pg.fill('#ca', 'A1:B3'); await pg.press('#ca', 'Enter'); await pg.waitForTimeout(60);
+  t('name box selects a range', await pg.$$eval('td.inr,td.sel', x => x.length) === 6, await pg.$$eval('td.inr,td.sel', x => x.length));
+  // fill handle: series
+  const drag = async (from, to) => { await cell(...from).click(); await cell(...from).click({ modifiers: ['Shift'] }); };
+  const fillTo = async (r1, c1, r2, c2, tr, tc) => { await cell(r1, c1).click(); if (r2 !== r1 || c2 !== c1) await cell(r2, c2).click({ modifiers: ['Shift'] });
+    const h = await pg.locator('.fh').boundingBox(), dst = await cell(tr, tc).boundingBox();
+    await pg.mouse.move(h.x + h.width / 2, h.y + h.height / 2); await pg.mouse.down(); await pg.mouse.move(dst.x + dst.width / 2, dst.y + dst.height / 2, { steps: 6 }); await pg.mouse.up(); await pg.waitForTimeout(80) };
+  await set(0, 0, '2'); await set(1, 0, '4'); await fillTo(0, 0, 1, 0, 4, 0);
+  t('drag 2,4 -> 6,8,10', [await txt(2, 0), await txt(3, 0), await txt(4, 0)].join() === '6,8,10', [await txt(2, 0), await txt(3, 0), await txt(4, 0)]);
+  await set(0, 1, 'Mon'); await fillTo(0, 1, 0, 1, 3, 1);
+  t('drag Mon -> Tue, Wed, Thu', [await txt(1, 1), await txt(2, 1), await txt(3, 1)].join() === 'Tue,Wed,Thu', [await txt(1, 1), await txt(2, 1), await txt(3, 1)]);
+  await set(0, 2, 'Item 1'); await fillTo(0, 2, 0, 2, 2, 2);
+  t('drag Item 1 -> Item 2, Item 3', await txt(2, 2) === 'Item 3', await txt(2, 2));
+  await set(0, 3, '=A1*10'); await fillTo(0, 3, 0, 3, 2, 3);
+  t('drag a formula: references follow', await txt(2, 3) === '60', await txt(2, 3));
+  await set(0, 4, 'January'); await fillTo(0, 4, 0, 4, 0, 6);
+  t('drag right: January -> February, March', await txt(0, 5) === 'February' && await txt(0, 6) === 'March', [await txt(0, 5), await txt(0, 6)]);
+  // insert a row: formulas that point below it follow (here and on another sheet)
+  await set(6, 0, '=SUM(A1:A5)'); t('sum before', await txt(6, 0) === '30', await txt(6, 0));
+  await cell(2, 0).click(); await (await B('＋Row ↑')).click(); await pg.waitForTimeout(60);
+  t('insert row above: the SUM moved down and grew', await txt(7, 0) === '30', await txt(7, 0));
+  await cell(7, 0).click(); t('...its formula is now A1:A6', await pg.inputValue('#fx') === '=SUM(A1:A6)', await pg.inputValue('#fx'));
+  await cell(2, 0).click(); await (await B('－Row')).click(); await pg.waitForTimeout(60);
+  await cell(6, 0).click(); t('delete the row again: back to A1:A5', await pg.inputValue('#fx') === '=SUM(A1:A5)', await pg.inputValue('#fx'));
+  await set(10, 0, '=A1'); await cell(0, 0).click(); await (await B('－Row')).click(); await pg.waitForTimeout(60);
+  t('deleting the cell a formula needs gives #REF!', await txt(9, 0) === '#REF!', await txt(9, 0));
+  await pg.locator('.tb button[title^="Undo"]').first().click(); await pg.waitForTimeout(60);
+  // merge, borders, size
+  await set(12, 0, 'Title'); await cell(12, 0).click(); await cell(12, 3).click({ modifiers: ['Shift'] }); await (await B('⊞ Merge')).click(); await pg.waitForTimeout(60);
+  t('merged across four columns', await cell(12, 0).getAttribute('colspan') === '4' && await cell(12, 1).count() === 0);
+  await cell(13, 0).click(); await pg.keyboard.press('ArrowUp'); await pg.keyboard.press('ArrowRight'); await pg.waitForTimeout(40);
+  t('arrow keys step over a merged cell', await pg.evaluate(() => !!document.querySelector('td.sel[data-r="12"][data-c="4"]')));
+  await cell(12, 0).click(); await (await B('▦ Borders')).click(); await pg.locator('.cmenu button', { hasText: 'Thick outside' }).click(); await pg.waitForTimeout(40);
+  t('thick border', (await cell(12, 0).evaluate(e => e.style.borderBottom)).startsWith('3px'));
+  await pg.selectOption('select[title="Text size"]', '24'); await pg.waitForTimeout(40);
+  t('text size 24', await cell(12, 0).evaluate(e => e.style.fontSize) === '24px');
+  // notes and dropdowns
+  await cell(14, 0).click({ button: 'right' }); await pg.locator('.cmenu button', { hasText: 'Add note' }).click(); await pg.fill('.dl textarea', 'Check this'); await pg.locator('.dl .bt .p').click(); await pg.waitForTimeout(60);
+  t('note: red corner and tooltip', await cell(14, 0).evaluate(e => e.classList.contains('nt') && e.title === 'Check this'));
+  await cell(15, 0).click(); await (await B('▾ Dropdown')).click(); await pg.fill('.dl textarea', 'Red, Green, Blue'); await pg.locator('.dl .bt .p').click(); await pg.waitForTimeout(80);
+  await cell(15, 0).click(); await pg.locator('.dvb').click(); await pg.locator('.cmenu button', { hasText: 'Green' }).click(); await pg.waitForTimeout(60);
+  t('dropdown sets a value', await txt(15, 0) === 'Green', await txt(15, 0));
+  await set(15, 0, 'purple'); t('only the choices are taken', await txt(15, 0) === 'Green', await txt(15, 0));
+  await set(15, 0, 'red'); t('...in any case (stored as written in the list)', await txt(15, 0) === 'Red', await txt(15, 0));
+  // new functions
+  const F2 = [['=EOMONTH(DATE(2026,2,10),0)-DATE(2026,2,1)', '27'], ['=NETWORKDAYS(DATE(2026,12,14),DATE(2026,12,25))', '10'], ['=DATEDIF(DATE(2020,5,1),DATE(2026,12,16),"Y")', '6'],
+    ['=ROUND(CORREL(A1:A3,A1:A3),3)', '1'], ['=PERCENTILE(A1:A5,0.5)', '6'], ['=COMBIN(5,2)', '10'], ['=TEXTAFTER("name@site.com","@")', 'site.com'], ['=MROUND(17,5)', '15'], ['=COUNTUNIQUE(B1:B4)', '4'], ['=ROUND(NPER(0.01,-100,1000),1)', '10.6']];
+  for (let i = 0; i < F2.length; i++) { await set(20 + i, 5, F2[i][0]); const got = await txt(20 + i, 5); t('function ' + F2[i][0], got === F2[i][1], got) }
+  // context menu and ribbon tabs
+  await cell(1, 1).click({ button: 'right' }); t('right-click menu', await pg.locator('.cmenu button', { hasText: 'Insert row below' }).count() === 1); await pg.keyboard.press('Escape'); await pg.mouse.click(5, 5);
+  await pg.click('.rtabs button[data-tab="data"]'); t('ribbon: Data tab shows Sort', await pg.locator('.tb[data-tab="data"] button', { hasText: 'A→Z' }).isVisible() && !(await pg.locator('.tb[data-tab="home"]').isVisible()));
+  // templates
+  await pg.click('.sht .sh.add'); await pg.waitForTimeout(60); await (await B('📋 Templates')).click(); await pg.locator('.tpl', { hasText: 'Monthly budget' }).click(); await pg.waitForTimeout(120);
+  t('budget template: left over computed', await txt(17, 2) === '$888.00', await txt(17, 2));
+  await (await B('📋 Templates')).click(); await pg.locator('.tpl', { hasText: 'Loan calculator' }).click(); await pg.waitForTimeout(120);
+  t('loan template: monthly payment', await txt(6, 1) === '$391.32', await txt(6, 1));
+  await (await B('📋 Templates')).click(); await pg.locator('.tpl', { hasText: 'Habit tracker' }).click(); await pg.waitForTimeout(120);
+  t('habit template: percent done', await txt(3, 8) === '57.1%', await txt(3, 8));
+  // merged cells survive xlsx
+  await pg.click('.sht .sh[data-i="2"]'); await pg.waitForTimeout(60); saves.length = 0; await (await B('⬇ .xlsx')).click(); await pg.waitForTimeout(300);
+  const x2 = saves.find(s => /\.xlsx$/.test(s.n)); t('xlsx writes merged cells', !!x2 && /<mergeCell ref="A13:D13"\/>/.test(Buffer.from(x2.p, 'base64').toString('latin1')));
+  await pg.setViewportSize({ width: 390, height: 800 }); await pg.waitForTimeout(200); await pg.screenshot({ path: (process.env.SHOTS || '/tmp') + '/cells-phone.png' });
+  await pg.setViewportSize({ width: 1300, height: 900 }); await pg.waitForTimeout(200); await pg.screenshot({ path: (process.env.SHOTS || '/tmp') + '/cells-wide.png' });
+
   t('no page errors', errs.length === 0, errs);
   await b.close(); srv.kill(); console.log(ok + ' passed, ' + bad + ' failed'); process.exit(bad ? 1 : 0);
 })();

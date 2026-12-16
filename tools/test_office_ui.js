@@ -71,11 +71,12 @@ function ok(c, m) { if (c) { pass++; console.log('PASS ' + m); } else { fail++; 
   await setCell(6, 1, '=COUNT(B2:B3)&" x"'); ok(await txt(6, 1) === '2 x', 'Cells: COUNT & concat');
   await setCell(7, 0, '=1/0'); ok(await txt(7, 0) === '#DIV/0!', 'Cells: #DIV/0!');
   await cell(2, 1).click(); await page.selectOption('select:has(option[value=pct])', 'pct'); ok((await txt(2, 1)).includes('%'), 'Cells: percent format');
-  await btn('＋Row').click(); await btn('A→Z').click(); await wait(100);
-  await btn('📈 Chart').click(); await page.fill('#cr', 'A1:B3'); await page.click('#cd'); await wait(100);
+  const rtab = async t => { await page.click('.rtabs button[data-tab="' + t + '"]'); await wait(40) };   // Cells 11: Home / Insert / Formulas / Data / View
+  await rtab('insert'); await page.click('.tb[data-tab="insert"] button[title="Insert row below"]'); await rtab('data'); await btn('A→Z').click(); await wait(100);
+  await rtab('insert'); await btn('📈 Chart').click(); await page.fill('#cr', 'A1:B3'); await page.click('#cd'); await wait(100);
   const nonblank = await page.evaluate(() => { const c = document.querySelector('.card canvas'); const d = c.getContext('2d').getImageData(0, 0, c.width, c.height).data; let n = 0; for (let i = 0; i < d.length; i += 40) if (d[i] < 250) n++; return n; }); ok(nonblank > 50, 'Cells: bar chart drawn (' + nonblank + ')');
   for (const t of ['line', 'pie']) { await page.selectOption('#ct', t); await wait(50); }
-  await btn('⬇ CSV').click(); await wait(100); ok(saves.some(s => /\.csv$/.test(s.n)), 'Cells: CSV export');
+  await rtab('data'); await btn('⬇ CSV').click(); await wait(100); ok(saves.some(s => /\.csv$/.test(s.n)), 'Cells: CSV export');
   await btn('⬆ CSV').click(); await setFile(Buffer.from('a,b\n1,2\n3,4\n').toString('base64'), 'x.csv', 'text/csv'); await wait(200); ok(await txt(1, 1) === '2', 'Cells: CSV import');
   await page.screenshot({ path: SHOTS + '/office-cells.png' });
 
