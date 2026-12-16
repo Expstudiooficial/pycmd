@@ -1482,3 +1482,13 @@ def register(reg, workspace) -> None:
                           "width": {"type": "integer"}, "height": {"type": "integer"}, "background": "colour", "background2": "optional second colour for a gradient"},
         ["name", "shapes"])
     add("paint_list", "Lists the Paint designs.", safe(paint_list), read_only=True)
+
+    # ---------------- how-to guides for the AI (not the user's Guides tab)
+    import pycmd_ai_guides
+
+    add("guide_list", "Lists the how-to guides for using PyCmd's apps through these tools (Creator, Notes, Office, Paint, files, the app).",
+        lambda: pycmd_ai_guides.listing(), read_only=True)
+    add("guide_read", "Reads a how-to guide: exact steps, tool arguments, block names and recipes. Read the app's guide BEFORE building "
+        "in it (games: 'creator', boards: 'notes', documents: 'office', designs: 'paint').", safe(pycmd_ai_guides.read),
+        {"name": "creator, notes, office, paint, files or app", "section": "optional: only the part whose heading starts with this, e.g. 'Recipes'"},
+        ["name"], read_only=True)
