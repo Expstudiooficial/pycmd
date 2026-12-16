@@ -537,6 +537,26 @@ def _setsid_has_c(path: str) -> bool:
 
 # ---------------------------------------------------------------------------------------------- shells
 
+_LOCK_STD = threading.Lock()
+
+
+def _std_handles(values):
+    """Windows: sets this process's stdin/stdout/stderr handles (None clears them) and returns the old ones."""
+    try:
+        import ctypes
+
+        k32 = ctypes.windll.kernel32
+        k32.GetStdHandle.restype = ctypes.c_void_p
+        k32.SetStdHandle.argtypes = (ctypes.c_uint32, ctypes.c_void_p)
+        ids = (0xFFFFFFF6, 0xFFFFFFF5, 0xFFFFFFF4)          # STD_INPUT, STD_OUTPUT, STD_ERROR
+        old = [k32.GetStdHandle(i) for i in ids]
+        for i, value in zip(ids, values or (None, None, None)):
+            k32.SetStdHandle(i, value)
+        return old
+    except Exception:  # noqa: BLE001
+        return values
+
+
 def _ctrl_c_works():
     """A program started with Ctrl+C ignored passes that on to every shell it starts, and then Ctrl+C
     stops nothing. If this process ignores it, it stops ignoring it (nothing here relies on that)."""
@@ -620,7 +640,15 @@ class Session:
             from winpty import PtyProcess
         except ImportError:
             raise ValueError("The terminal needs pywinpty, which this copy of PyCmd does not have.") from None
-        self.proc = PtyProcess.spawn(subprocess.list2cmdline(argv), cwd=cwd, env=env, dimensions=(self.rows, self.cols))
+        # A shell takes this process's standard handles over the pseudo-console when there are any (PyCmd
+        # started with its output redirected): it then reads an empty input and quits at once. So for the
+        # moment of starting it, there are none.
+        with _LOCK_STD:
+            saved = _std_handles(None)
+            try:
+                self.proc = PtyProcess.spawn(subprocess.list2cmdline(argv), cwd=cwd, env=env, dimensions=(self.rows, self.cols))
+            finally:
+                _std_handles(saved)
         threading.Thread(target=self._pump_windows, daemon=True).start()
 
     def _pump_windows(self):
