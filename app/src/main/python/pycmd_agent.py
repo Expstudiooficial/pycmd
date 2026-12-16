@@ -610,6 +610,7 @@ def _short(value):
 CORE = ("web_search", "web_fetch", "files_list", "file_read", "file_write", "file_delete", "file_move", "make_folder", "files_search",
         "run_python", "console_run", "system_info", "plugins", "music_library", "music_free_search",
         "music_free_download", "music_play", "music_pause", "music_stop", "music_next", "theme",
+        "guide_list", "guide_read",
         "creator_games", "creator_projects", "board_note", "board_list", "ui_navigate", "ui_state",
         "ui_open_file", "cloud_files", "find_tools",
         "creator_blocks", "creator_game_new", "creator_game_open", "creator_object_add", "creator_object_set", "creator_script_add",
@@ -640,6 +641,17 @@ def _cloud():
     return cloud
 
 
+def _guides() -> str:
+    """The short how-to cheat sheet and the list of full guides (guide_read) - appended, not formatted:
+    it has {braces} in it."""
+    try:
+        import pycmd_ai_guides
+
+        return "\n" + pycmd_ai_guides.CHEAT
+    except Exception:  # noqa: BLE001 - never let the prompt fail
+        return ""
+
+
 def _system(settings: dict, platform: str) -> str:
     mode = settings.get("mode") if settings.get("mode") in MODES else "ask"
     others = len(_registry().tools) - len(CORE)
@@ -649,7 +661,7 @@ def _system(settings: dict, platform: str) -> str:
     import datetime
 
     return SYSTEM.format(platform=platform, mode=MODES[mode], more=more, today=datetime.date.today().strftime("%A %d %B %Y"),
-                         custom=("The user's own instructions (follow them):\n" + custom) if custom else "") + _budget(settings)
+                         custom=("The user's own instructions (follow them):\n" + custom) if custom else "") + _guides() + _budget(settings)
 
 
 NAME_IN = re.compile(r"\b([a-z][a-z0-9_]{2,63})\(")
