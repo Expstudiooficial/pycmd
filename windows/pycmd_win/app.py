@@ -506,6 +506,33 @@ def selftest() -> int:
                 if not reply.get("ok") or out.getvalue().strip() != "42":
                     problems.append(f"the PyCmd engine did not run: {reply} {out.getvalue()!r}")
 
+        # 11.0.1: the Terminal (pywinpty's ConPTY and its DLLs) and game export (the players)
+        # are imported lazily, so open a real shell and build a game here.
+        if os.name == "nt":
+            import time as _time
+
+            import pycmd_export
+            import pycmd_term
+
+            opened = pycmd_term.open_shell("cmd", 80, 24, tempfile.gettempdir())
+            if not opened.get("ok"):
+                problems.append(f"the Terminal could not open a shell: {opened.get('error')}")
+            else:
+                sid, seen, until = opened["session"]["id"], "", _time.time() + 20
+                _time.sleep(1)
+                pycmd_term.api("write", {"id": sid, "data": "echo term-%NUMBER_OF_PROCESSORS:~0,0%ok\r"}, "Windows")
+                while _time.time() < until and "term-ok" not in seen:
+                    seen += pycmd_term.api("read", {"id": sid, "wait": 0.5}, "Windows").get("data", "")
+                pycmd_term.close(sid)
+                if "term-ok" not in seen:
+                    problems.append("the Terminal's shell did not answer: " + repr(seen[-200:]))
+            try:
+                if pycmd_export.exe_page(pycmd_export.exe("<!doctype html><html></html>", "t"))[1] != "t":
+                    problems.append("a game exported as .exe does not give its page back")
+                pycmd_export._asset("web/export/player.apk")
+            except Exception as error:  # noqa: BLE001
+                problems.append(f"game export is not in the bundle: {error}")
+
         roots = build_roots()
         for key in ("_ui", "web", "docs"):
             if not os.path.isdir(str(roots.get(key, ""))):

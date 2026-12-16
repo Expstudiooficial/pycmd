@@ -26,10 +26,11 @@ body{display:flex;flex-direction:column}
 .keys button{padding:7px 11px;min-width:40px;font:600 13px ui-monospace,monospace;border-radius:8px;flex:none}
 .keys button.arm{background:var(--k-acc);color:var(--k-on);border-color:var(--k-acc)}
 body.touch .keys{display:flex}
+body.touch.idle .keys{display:none}
 #setup{position:absolute;inset:0;overflow:auto;padding:16px;background:var(--k-bg);z-index:3}
 #setup .in{max-width:720px;margin:0 auto}
 .hero{display:flex;gap:14px;align-items:center;margin-bottom:14px}
-.logo{width:54px;height:54px;border-radius:15px;background:var(--k-fg);color:var(--k-bg);display:grid;place-items:center;font:700 22px ui-monospace,monospace;flex:none;animation:float 3.2s ease-in-out infinite}
+.logo{width:54px;height:54px;border-radius:15px;background:var(--k-fg);color:var(--k-bg);display:flex;align-items:center;justify-content:center;white-space:nowrap;font:700 22px ui-monospace,monospace;flex:none;animation:float 3.2s ease-in-out infinite}
 .logo i{display:inline-block;width:9px;height:19px;background:var(--k-acc);margin-left:3px;animation:blink 1s steps(1) infinite;vertical-align:-2px}
 .hero h1{margin:0;font-size:21px}.hero p{margin:3px 0 0;color:var(--k-mut)}
 .kinds{display:grid;grid-template-columns:repeat(auto-fit,minmax(210px,1fr));gap:10px}
@@ -39,7 +40,7 @@ body.touch .keys{display:flex}
 .kind .row button{flex:1}
 .kind .ico{font-size:24px}
 .badge{font-size:11px;padding:2px 8px;border-radius:99px;background:color-mix(in srgb,var(--k-acc) 18%,transparent);color:var(--k-fg);align-self:flex-start}
-.job{margin-top:14px;background:var(--k-sur);border:1px solid var(--k-line);border-radius:16px;padding:14px;animation:rise .35s both}
+.job{margin:0 0 14px;background:var(--k-sur);border:1px solid var(--k-line);border-radius:16px;padding:14px;animation:rise .35s both}
 .bar{height:10px;border-radius:10px;background:var(--k-hi);overflow:hidden;margin:9px 0 4px;position:relative}
 .bar i{display:block;height:100%;width:0;background:var(--k-acc);border-radius:10px;transition:width .4s cubic-bezier(.2,.8,.3,1);position:relative;overflow:hidden}
 .bar i:after{content:"";position:absolute;inset:0;background:linear-gradient(90deg,transparent,rgba(255,255,255,.45),transparent);animation:shine 1.2s linear infinite}
@@ -127,7 +128,7 @@ PT.boot(function () {
     if (s.term.cols !== s.cols || s.term.rows !== s.rows) { s.cols = s.term.cols; s.rows = s.term.rows; if (!s.ended) call('resize', { id: s.id, cols: s.cols, rows: s.rows }); }
   }
   function show(s) {
-    S.active = s; $('setup').hidden = !!s;
+    S.active = s; $('setup').hidden = !!s; document.body.classList.toggle('idle', !s);
     S.list.forEach(function (x) { x.pane.hidden = x !== s; });
     if (s) { requestAnimationFrame(function () { resize(s); s.term.focus(); }); PT.set('term.last', s.info.kind); }
     tabs(); kick();
@@ -182,10 +183,11 @@ PT.boot(function () {
   /* ---------------------------------------------------------------- the choose / get-Linux screen */
   var ICON = { 'linux:alpine': '🏔️', 'linux:ubuntu': '🟠', wsl: '🐧', busybox: '📦', powershell: '⚡', cmd: '⌨️', android: '🤖', sh: '🐚' };
   function setup(fromNew) {
-    var box = $('setup'); box.hidden = false; box.innerHTML = '';
+    var box = $('setup'); box.hidden = false; box.innerHTML = ''; document.body.classList.add('idle');
     var inner = el('div', { class: 'in' }); box.appendChild(inner);
     inner.appendChild(el('div', { class: 'hero' }, [el('div', { class: 'logo', html: '&gt;_<i></i>' }), el('div', {}, [el('h1', { text: 'Terminal' }),
       el('p', { text: S.platform === 'Windows' ? 'Real shells: Linux through WSL, Linux commands through BusyBox, PowerShell and Command Prompt.' : 'A real Linux on your phone - install packages, run CLIs, code like on a PC.' })])]));
+    var job = el('div', { class: 'job', id: 'job', hidden: '' }); inner.appendChild(job);
     var grid = el('div', { class: 'kinds' }); inner.appendChild(grid);
     S.kinds.forEach(function (k, i) {
       var buttons = [];
@@ -202,7 +204,6 @@ PT.boot(function () {
         el('div', { class: 'row' }, buttons)]);
       grid.appendChild(card);
     });
-    var job = el('div', { class: 'job', id: 'job', hidden: '' }); inner.appendChild(job);
     inner.appendChild(el('div', { class: 'tips', html: S.platform === 'Windows'
       ? '<b>Tips</b><br>WSL is Microsoft\'s real Linux - after installing, restart the PC once. · BusyBox works at once with no install. · Ctrl+C stops a program, Ctrl+D ends the shell. · Shells keep running when you leave this tab.'
       : '<b>Tips</b><br>Try <code>apk add python3 git nodejs npm</code> or on Ubuntu <code>apt install build-essential</code>. · Your PyCmd files are in <code>~/PyCmd</code>. · The key row gives Ctrl, Esc, Tab and arrows. · Shells keep running when you leave this tab. · Linux runs in proot: no root on your phone is needed or used.' }));
@@ -227,7 +228,8 @@ PT.boot(function () {
     call('status').then(function (r) {
       if (!r || !r.ok) return;
       S.kinds = r.kinds; var j = r.job || {}, box = $('job'); if (!box) return;
-      box.hidden = false; box.innerHTML = '';
+      if (box.hidden) { box.hidden = false; box.scrollIntoView({ block: 'nearest', behavior: 'smooth' }); }
+      box.innerHTML = '';
       var name = j.distro === 'busybox' ? 'BusyBox' : (j.distro === 'ubuntu' ? 'Ubuntu' : 'Alpine Linux');
       if (j.error) {
         box.appendChild(el('b', { text: 'That did not work' })); box.appendChild(el('p', { class: 'mut', text: j.error }));
