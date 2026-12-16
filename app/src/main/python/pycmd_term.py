@@ -416,19 +416,11 @@ def _windows_busybox() -> dict:
     _JOB.clear()
     _JOB.update(distro="busybox", pct=5, msg="Downloading BusyBox…", done=False)
     try:
-        sources = ["https://frippery.org/files/busybox/" + name]
-        try:   # the same files on the project's GitHub releases, for when frippery.org says no
-            with _get("https://api.github.com/repos/rmyorston/busybox-w32/releases/latest", timeout=20) as response:
-                sources += [a["browser_download_url"] for a in json.loads(response.read().decode("utf-8")).get("assets", []) if a.get("name") == name]
-        except Exception:  # noqa: BLE001
-            pass
-        for i, url in enumerate(sources):
-            try:
-                _download({"url": url}, tmp, lambda p, m: _JOB.update(pct=min(95, p * 1.4), msg=m))
-                break
-            except Exception:  # noqa: BLE001 - the next source, or the error below
-                if i == len(sources) - 1:
-                    raise
+        try:
+            _download({"url": "https://frippery.org/files/busybox/" + name}, tmp, lambda p, m: _JOB.update(pct=min(95, p * 1.4), msg=m))
+        except Exception as error:  # noqa: BLE001
+            raise ValueError(f"frippery.org (BusyBox's home) did not send it ({error}). Try again later - "
+                             "PowerShell, Command Prompt and WSL work meanwhile.") from None
         with open(tmp, "rb") as handle:
             if handle.read(2) != b"MZ" or os.path.getsize(tmp) < 200_000:
                 raise ValueError("The BusyBox download was not a Windows program.")
