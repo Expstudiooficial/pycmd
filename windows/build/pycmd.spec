@@ -111,6 +111,17 @@ try:
     _binaries = collect_dynamic_libs("winpty")
 except Exception:  # noqa: BLE001 - pywinpty not installed: the build still works, the Terminal says why
     _binaries = []
+# ...and the programs next to them: conpty.dll starts OpenConsole.exe beside itself, and a shell
+# in a build without it prints its banner and then nothing. collect_dynamic_libs takes only DLLs.
+try:
+    import importlib.util as _ilu
+
+    _wp = os.path.dirname(_ilu.find_spec("winpty").origin)
+    for _name in ("OpenConsole.exe", "winpty-agent.exe", "conpty.dll", "winpty.dll"):
+        if os.path.isfile(os.path.join(_wp, _name)):
+            _binaries.append((os.path.join(_wp, _name), "winpty"))
+except Exception:  # noqa: BLE001
+    pass
 
 a = Analysis(
     [os.path.join(WINDOWS, "build", "entry.py")],
