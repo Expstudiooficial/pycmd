@@ -8,4 +8,6 @@
 -->
 <paths>
     <files-path name="updates" path="updates/" />
+    <!-- 11.0.1: a game Creator exported as an Android app, copied here for the installer -->
+    <files-path name="games" path="exports/" />
 </paths>

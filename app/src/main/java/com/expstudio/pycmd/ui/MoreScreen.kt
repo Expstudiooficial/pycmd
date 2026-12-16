@@ -94,6 +94,9 @@ fun MoreScreen(
             DestinationRow(icon = PyIcons.Terminal, title = "AI agent", subtitle = "Ask PyCmd to do things for you - with your own AI key (NVIDIA NIM, Gemini, Groq…)", badge = "new", onClick = { onWebTool("agent") })
         }
         item {
+            DestinationRow(icon = PyIcons.Terminal, title = "Terminal", subtitle = "A real Linux on your phone: Alpine or Ubuntu, apt/apk install anything", badge = "new", onClick = { onWebTool("terminal") })
+        }
+        item {
             DestinationRow(icon = PyIcons.Tune, title = "Optimize", subtitle = "Find big, old, duplicate and junk files and free up space", badge = "new", onClick = { onWebTool("optimize") })
         }
         item {

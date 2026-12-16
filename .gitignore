@@ -6,6 +6,8 @@ build/
 
 # ...except the prebuilt debug APK that ships with the repo.
 !dist/*.apk
+# ...and the Android game player that Creator fills in when it exports a game (tools/player).
+!app/src/main/assets/web/export/player.apk
 *.aab
 *.ap_
 *.dex
@@ -34,3 +36,7 @@ __pycache__/
 # PyCmd 2 engine build output (lang/) and the Windows bundle the CI makes from it
 lang/build/
 /pcmd-engine/
+
+# tools/player/build.sh output (the copy that ships is in app/src/main/assets/web/export)
+tools/player/player.exe
+tools/player/player.pdb

@@ -112,6 +112,7 @@ private class ToolBridge(private val holder: ToolHolder, private val page: Strin
     private fun allowed(name: String): Boolean = when (page) {
         "agent" -> true
         "optimize" -> name in setOf("store_get", "store_put", "optimize", "job_start", "job_poll")
+        "terminal" -> name in setOf("store_get", "store_put", "term")
         else -> name == "store_get" || name == "store_put"
     }
 

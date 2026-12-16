@@ -523,10 +523,13 @@
     };
     input.click();
   };
-  /* A standalone .html: the player and this game in one file that runs anywhere. */
-  ST.exportHtml = function () {
+  /* A standalone .html: the player and this game in one file that runs anywhere -
+     and (11.0.1) that page inside a Windows program (.exe) or an Android app (.apk). */
+  ST.exportHtml = function () { ST.exportGame('html'); };
+  ST.exportGame = function (kind) {
     var g = ST.cleanGame();
-    ST.toast('Building the web page…');
+    if (kind !== 'html' && PC.host() === 'browser') return ST.toast('Exporting as an app needs the PyCmd app - a plain browser can only make the web page.', 5000);
+    ST.toast(kind === 'apk' ? 'Building the Android app… (the first time also makes this device\'s signing key)' : kind === 'exe' ? 'Building the Windows app…' : 'Building the web page…', 4000);
     Promise.all([PC.asset('studio/runtime.js'), g.mode === '3d' ? PC.asset('lib/three.min.js') : Promise.resolve('')]).then(function (texts) {
       if (!texts[0] || (g.mode === '3d' && !texts[1])) throw new Error('the player files could not be read');
       // nothing inside a <script> may look like its end (or like "<!--")
@@ -540,11 +543,27 @@
         '<script>var GAME=' + json + ';var b=document.getElementById("b");function fit(){var s=Math.min(innerWidth/GAME.width,innerHeight/GAME.height);' +
         'b.style.width=Math.floor(GAME.width*s)+"px";b.style.height=Math.floor(GAME.height*s)+"px"}addEventListener("resize",fit);fit();' +
         'new PyStudio.Game(document.getElementById("c"),GAME,{allowJS:true}).start();document.getElementById("c").focus();<\/script>\n<!-- made with PyCmd Creator Studio --></body></html>\n';
-      return PC.call('game_export', { html: html, name: g.name });
+      return PC.call('game_export', { html: html, name: g.name, format: kind });
     }).then(function (r) {
-      if (r && r.ok) ST.toast('Exported ' + r.path + ' (' + Math.ceil(r.bytes / 1024) + ' KB) - open it in any browser.', 5000);
-      else ST.toast((r && r.error) || 'Export did not work.', 5000);
+      if (!r || !r.ok) return ST.toast((r && r.error) || 'Export did not work.', 5000);
+      if (kind === 'html') return ST.toast('Exported ' + r.path + ' (' + Math.ceil(r.bytes / 1024) + ' KB) - open it in any browser.', 5000);
+      ST.exported(kind, r);
     }, function (e) { ST.toast('Export did not work: ' + e.message, 5000); });
+  };
+  ST.exported = function (kind, r) {
+    var size = r.bytes > 1048576 ? (r.bytes / 1048576).toFixed(1) + ' MB' : Math.ceil(r.bytes / 1024) + ' KB', where = PC.host();
+    var body = el('div', { class: 'exported' },
+      el('div', { class: 'big', text: kind === 'apk' ? '🤖' : '🪟' }),
+      el('p', {}, el('b', { text: r.path.split('/').pop() }), el('span', { class: 'note', text: '  ' + size + ' · Files › creator' })),
+      el('p', { class: 'note', text: kind === 'apk'
+        ? 'Install it here or send the file to any Android phone (7.0 or newer). It is its own app (' + r.package + ') with no permissions - it cannot go online or read anything. Export it again later and it updates over the old one, keeping saves.'
+        : 'Send it to any Windows 10 or 11 PC: it opens the game in its own window. The first time, Windows may say "unknown publisher" - press More info, then Run anyway.' }));
+    var buttons = [{ text: 'OK', cls: kind === 'apk' && where === 'android' ? '' : 'primary' }];
+    if (kind === 'apk' && where === 'android') buttons.push({ text: 'Install now', cls: 'primary', run: function () {
+      PC.call('install_apk', { path: r.path }).then(function (x) { if (!x || !x.ok) ST.toast((x && x.error) || 'The installer did not open.', 5000); });
+    } });
+    if (where === 'pc') buttons.unshift({ text: 'Show in folder', run: function () { PC.call('game_reveal', { path: r.path }); } });
+    ST.sheet(kind === 'apk' ? 'Android app ready' : 'Windows app ready', body, buttons);
   };
   ST.downloadGame = function () {
     var a = el('a', { download: ST.cleanName(ST.game.name || 'game') + '.pcgame' });
@@ -661,6 +680,8 @@
       { icon: '💾', text: 'Save as… / save to cloud', run: ST.saveAs },
       '-',
       { icon: '🌐', text: 'Export as a web page (.html)', run: ST.exportHtml },
+      { icon: '🪟', text: 'Export as a Windows app (.exe)', run: function () { ST.exportGame('exe'); } },
+      { icon: '🤖', text: 'Export as an Android app (.apk)', run: function () { ST.exportGame('apk'); } },
       { icon: '⬇', text: 'Download the .pcgame file', hidden: PC.host() === 'android', run: ST.downloadGame },
       { icon: '⬆', text: 'Import a .pcgame file', run: ST.importFile },
       '-',

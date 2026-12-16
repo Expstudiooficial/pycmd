@@ -22,7 +22,10 @@ _g("creator", "Creator Studio: making games", "Make a playable 2D/3D game: objec
 3. creator_script_add for each behaviour: WHEN <event> DO <blocks>, on an object or on the scene.
 4. creator_game_open(game, details=true) - read it back and check every script makes sense.
 5. Fix with creator_script_edit (set_args / insert / delete / move) or creator_object_set.
-6. Tell the user to open Creator > Advanced and press Play. creator_export makes one .html that plays anywhere.
+6. Tell the user to open Creator > Advanced and press Play.
+7. Share it: creator_export(game, format) - "html" (one page, any browser), "exe" (a Windows program) or
+   "apk" (an Android app with its own icon). All three work from the phone and from the PC; the user can also
+   use File > Export in Creator (on the phone the .apk dialog has Install now).
 Unsure of a block? creator_blocks(query="jump") searches all 393 blocks with their arguments.
 
 ## The screen (2D)
@@ -190,7 +193,33 @@ _g("app", "PyCmd itself", "Tabs, navigation, themes, music, the web, plugins, MC
 - The user's guides (Guides tab): Creator, Notes, the AI agent, Tutorial, Plugins.
 """)
 
-ORDER = ["creator", "notes", "office", "paint", "files", "app"]
+_g("terminal", "Terminal: Linux on the phone, shells on the PC", "Run Linux commands, install packages, use CLIs (terminal_run / terminal_status / terminal_install).", r"""
+# Terminal - a real Linux
+
+## What it is
+- Android: Alpine Linux (4 MB, `apk add`) or Ubuntu 24.04 (30 MB, `apt-get install -y`), downloaded once and run
+  in proot inside PyCmd's own folder. No root on the phone is needed or used. You are "root" only inside it.
+- Windows: WSL (real Linux, when the user installed it), BusyBox (200+ Linux commands in one .exe), PowerShell, cmd.
+- The user's PyCmd files are at ~/PyCmd inside Linux (on the phone, shared storage is /sdcard when allowed).
+
+## Tools
+- terminal_status() - which shells exist and which are installed. Always check first.
+- terminal_install(distro="alpine"|"ubuntu") - ask the user before downloading; poll terminal_status until ready.
+- terminal_run(command, timeout=60) - runs one command to the end and returns its output and exit code.
+  Use non-interactive flags: `apk add --no-cache X`, `apt-get install -y X`, `pip install --break-system-packages X`.
+  Chain with && and keep each call under the timeout (max 600 s). Long installs: one call per package group.
+- Interactive programs (vim, htop, a REPL, a TUI like opencode) need the Terminal tab: tell the user to open
+  More > Terminal (phone) or Tools > Terminal (PC) and what to type.
+
+## Recipes
+- Python with packages (Alpine): `apk add --no-cache python3 py3-pip` then `pip install --break-system-packages requests`.
+- Node.js: `apk add --no-cache nodejs npm` / Ubuntu: `apt-get update && apt-get install -y nodejs npm`.
+- C/C++: `apk add --no-cache build-base` / `apt-get install -y build-essential`, then gcc ~/PyCmd/main.c -o ~/PyCmd/main.
+- git: `apk add --no-cache git`, clone into ~/PyCmd/<name> so the Files tab sees it.
+- Results the user should see go in ~/PyCmd (that is their Files tab).
+""")
+
+ORDER = ["creator", "notes", "office", "paint", "files", "terminal", "app"]
 
 # What every chat starts with (the system prompt): one line per area, and where the full guide is.
 CHEAT = "\n".join([

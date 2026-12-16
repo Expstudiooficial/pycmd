@@ -3849,12 +3849,37 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
 
     /** Creator's pages (Basic and Studio) call this from their bridge thread. */
     fun creatorCall(name: String, json: String): String {
+        if (name == "install_apk") return installExportedApk(json)
         val reply = engine.creatorCallBlocking(name, json, workspaceRootPath())
         if (name == "game_save" || name == "game_export" || name == "save_file" || name == "game_delete" || name == "game_rename") {
             viewModelScope.launch { refreshFiles(_files.value.directory ?: workspace.root) }
         }
         return reply
     }
+
+    /**
+     * 11.0.1: a game Creator exported as an Android app, handed to the system installer (which asks the
+     * user). Only a .apk inside the workspace's creator folder; it is copied to files/exports/, the one
+     * folder the file provider shares for this.
+     */
+    private fun installExportedApk(json: String): String = runCatching {
+        val rel = org.json.JSONObject(json).optString("path")
+        val root = File(workspaceRootPath(), "creator").canonicalFile
+        val source = File(root, File(rel).name).canonicalFile
+        require(source.parentFile == root && source.name.endsWith(".apk") && source.isFile) { "That app is not in Files › creator." }
+        val context = getApplication<Application>()
+        val folder = File(context.filesDir, "exports").apply { mkdirs() }
+        folder.listFiles()?.forEach { it.delete() }
+        val copy = File(folder, source.name.replace(Regex("[^A-Za-z0-9._-]"), "_"))
+        source.copyTo(copy, overwrite = true)
+        val uri = androidx.core.content.FileProvider.getUriForFile(context, "${context.packageName}.updates", copy)
+        context.startActivity(
+            android.content.Intent(android.content.Intent.ACTION_VIEW)
+                .setDataAndType(uri, "application/vnd.android.package-archive")
+                .addFlags(android.content.Intent.FLAG_GRANT_READ_URI_PERMISSION or android.content.Intent.FLAG_ACTIVITY_NEW_TASK),
+        )
+        "{\"ok\":true}"
+    }.getOrElse { "{\"ok\":false,\"error\":" + org.json.JSONObject.quote(it.message ?: "The installer did not open.") + "}" }
 
     /** "Open the file after saving it": a path inside the workspace, in the editor. */
     fun creatorOpen(path: String) {
