@@ -1356,7 +1356,7 @@ reg({id:'cv',name:'CV Studio',icon:'🧑‍💼',desc:'Resume builder with live 
    fm.querySelectorAll('[data-k]').forEach(function(i){i.oninput=function(){d[i.dataset.k]=i.value;up()}});
    fm.querySelectorAll('.q').forEach(function(b){var l=d[b.dataset.l],e=l[+b.dataset.i];b.querySelectorAll('[data-f]').forEach(function(i){i.oninput=function(){e[i.dataset.f]=i.value;up()}});q(b,'.rm').onclick=function(){l.splice(+b.dataset.i,1);draw();up()}});
    fm.querySelectorAll('[data-add]').forEach(function(b){b.onclick=function(){d[b.dataset.add].push({r:'',o:'',p:'',t:''});draw();up()}})}
-  var ex=mk('<div class="row" style="margin-bottom:8px"><button id="eh">⬇ Export .html</button><span class="mut">Use the PDF button above for a PDF.</span></div>');q(ex,'#eh').onclick=function(){dl(safe(api.m.name)+'.html','<!doctype html><meta charset="utf-8"><title>'+xe(d.name)+'</title><style>'+document.querySelector('style').textContent.match(/\.cv[^{]*\{[^}]*\}/g).join('')+'body{margin:20px}</style>'+cvHtml(d))};
+  var ex=mk('<div class="row" style="margin-bottom:8px"><button id="eh">⬇ Export .html</button><span class="mut">Use the PDF button above for a PDF.</span></div>');q(ex,'#eh').onclick=function(){dl(safe(api.m.name)+'.html','<!doctype html><meta charset="utf-8"><title>'+xe(d.name)+'</title><style>'+(Array.prototype.map.call(document.querySelectorAll('style'),function(x){return x.textContent}).join('\n').match(/\.cv[^{]*\{[^}]*\}/g)||[]).join('')+'body{margin:20px}</style>'+cvHtml(d))};
   el.appendChild(ex);lay.appendChild(fm);lay.appendChild(pv);el.appendChild(lay);draw();pv.innerHTML=cvHtml(d)}});
 /* ================= Reel: video editor ================= */
 var REEL_RT={},reelStop=function(){};

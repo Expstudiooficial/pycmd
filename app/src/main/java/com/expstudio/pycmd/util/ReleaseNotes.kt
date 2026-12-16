@@ -41,6 +41,23 @@ object ReleaseNotes {
 
     val ALL: List<ReleaseNote> = listOf(
         ReleaseNote(
+            versionCode = 56,
+            versionName = "11.0.0",
+            headline = "PyCmd 11: a much stronger spreadsheet, and an AI agent that knows how to use Notes, Creator, Office and Paint.",
+            added = listOf(
+                "Cells works like a real spreadsheet: several sheets in one workbook (tabs at the bottom, Sheet2!A1 references), and .xlsx files open and save every sheet.",
+                "Cells has ribbon tabs (Home, Insert, Formulas, Data, View), a name box, a fill handle that continues series (1 2 3, dates, Mon Tue, Q1 Q2, Item 1 Item 2), merge cells, borders, cell notes and dropdown lists.",
+                "Insert and delete rows and columns: formulas follow, and a deleted cell shows #REF! like Excel.",
+                "Cells templates: monthly budget, invoice, grade book, habit tracker, loan calculator, weekly schedule. Right-click (or long-press) a cell for its menu.",
+                "About 30 more formulas, including EOMONTH, DATEDIF, NETWORKDAYS, WORKDAY, TEXTBEFORE, PERCENTILE, QUARTILE, CORREL, FORECAST, IRR and NPER.",
+                "The AI agent reads built-in how-to guides before it builds: the right Creator blocks for clickers, platformers and dodge games, plus Notes, Office, Paint and Files.",
+            ),
+            fixed = listOf(
+                "Creator: pressing a button while a game was still opening caused an error. It waits now.",
+                "Office CV Studio: export works again.",
+            ),
+        ),
+        ReleaseNote(
             versionCode = 55,
             versionName = "10.1.0",
             headline = "The AI agent works with Google Gemini after a web search or any other step.",

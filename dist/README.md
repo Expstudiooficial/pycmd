@@ -1,17 +1,27 @@
 # Prebuilt APK
 
-`PyCmd-10.1.0.apk` — ready to install, nothing else needed.
+`PyCmd-11.0.0.apk` — ready to install, nothing else needed.
 
 | | |
 |---|---|
 | Package | `com.expstudio.pycmd.debug` |
-| Version | 10.1.0 |
+| Version | 11.0.0 |
 | Size | 27 MB |
 | Signed with | the key in [`keystore/`](../keystore/), committed so updates can install over it |
 | Works on | Android 7.0 (API 24) and newer, **arm64-v8a and x86_64** — every phone since about 2016, and emulators |
 | SHA-256 | see [SHA256SUMS.txt](SHA256SUMS.txt) |
 
 The universal APK, as in 2.7.0: one file for a phone and for an emulator.
+
+## What is new in 11.0.0
+
+- **A much stronger spreadsheet:** Cells holds several sheets per workbook (tabs at the bottom, `Sheet2!A1` references), and .xlsx files open and save every sheet.
+- **Ribbon and editing:** Home, Insert, Formulas, Data and View tabs; a name box; a fill handle that continues series (numbers, dates, weekdays, months, quarters, "Item 1"); merge cells, borders, cell notes and dropdown lists. Right-click or long-press a cell for its menu.
+- **Rows and columns:** insert and delete them and formulas follow; a deleted cell shows #REF! like Excel.
+- **Templates:** monthly budget, invoice, grade book, habit tracker, loan calculator, weekly schedule.
+- **About 30 more formulas**, including EOMONTH, DATEDIF, NETWORKDAYS, WORKDAY, TEXTBEFORE, PERCENTILE, QUARTILE, CORREL, FORECAST, IRR and NPER.
+- **The AI agent knows how to use PyCmd:** it reads built-in how-to guides before it builds - the right Creator blocks for clickers, platformers and dodge games, plus Notes, Office, Paint and Files.
+- **Fixed:** Creator no longer errors when a button is pressed while a game is still opening; Office CV Studio export works again.
 
 ## What is new in 10.1.0
 
