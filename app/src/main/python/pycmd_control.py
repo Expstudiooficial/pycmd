@@ -611,13 +611,22 @@ def office_text(kind: str, data: dict) -> dict:
     if kind == "md":
         return {"text": str(data.get("t", ""))[:60000]}
     if kind == "cells":
-        v = data.get("v") or {}
-        rows = min(int(data.get("rows") or 0), 200)
-        cols = min(int(data.get("cols") or 0), 26)
-        grid = [[str(v.get(_col(c) + str(r + 1), "")) for c in range(cols)] for r in range(rows)]
-        while grid and not any(grid[-1]):
-            grid.pop()
-        return {"rows": grid, "note": "Cells are A1, B1... Formulas are shown as written (=...)."}
+        def grid_of(sd):
+            v = sd.get("v") or {}
+            rows = min(int(sd.get("rows") or 0), 200)
+            cols = min(int(sd.get("cols") or 0), 26)
+            grid = [[str(v.get(_col(c) + str(r + 1), "")) for c in range(cols)] for r in range(rows)]
+            while grid and not any(grid[-1]):
+                grid.pop()
+            return grid
+        out = {"rows": grid_of(data), "note": "Cells are A1, B1... Formulas are shown as written (=...). Other sheets: Sheet2!A1."}
+        sheets = data.get("sheets") if isinstance(data.get("sheets"), list) else []
+        if len(sheets) > 1:            # a workbook: the open sheet is in data itself, the others in sheets[i]
+            cur = int(data.get("cur") or 0)
+            out["sheets"] = [{"name": str(sh.get("name") or f"Sheet{i + 1}"), "open": i == cur,
+                              "rows": grid_of(data) if i == cur else grid_of(sh)} for i, sh in enumerate(sheets)]
+            out["note"] += f" This workbook has {len(sheets)} sheets; 'rows' is the open one."
+        return out
     if kind == "deck":
         return {"slides": [[e.get("text") for e in s.get("els", []) if e.get("t") == "text"] for s in data.get("slides", [])],
                 "theme": THEMES[_theme(data.get("theme", 0))][0]}

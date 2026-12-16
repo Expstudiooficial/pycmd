@@ -83,6 +83,7 @@ class Host:
         self.engine = {}
         self.started_at = time.time()
         self._stdin = queue.Queue()
+        self._stdin_cancel = threading.Event()   # Stop while a script waits in input()
         self._log = []
         self._log_lock = threading.Lock()
 
@@ -130,12 +131,19 @@ class Host:
         self.emit("output", stream=stream, text=text, channel=channel)
 
     def onReadLine(self, channel="console"):  # noqa: N802
-        """input() from somebody's script. Blocks the interpreter thread only."""
+        """input() from somebody's script. Blocks the interpreter thread only - for as long as the
+        person takes to answer. Only Stop ends the wait (the script then stops, as with any Stop);
+        it used to give up after 10 minutes and hand the script an empty line."""
+        self._stdin_cancel.clear()
         self.emit("input-wanted", channel=channel)
-        try:
-            return self._stdin.get(timeout=600)
-        except queue.Empty:
-            return ""
+        while True:
+            if self._stdin_cancel.is_set():
+                self._stdin_cancel.clear()
+                return None
+            try:
+                return self._stdin.get(timeout=0.25)
+            except queue.Empty:
+                continue
 
     def answers(self, channel="console"):
         """What a running program reads its input() from: the console box."""
@@ -470,6 +478,7 @@ def _h_console_stdin(host, payload):
 
 
 def _h_console_stop(host, payload):
+    host._stdin_cancel.set()                 # a script waiting in input() stops too
     host.engine["runtime"].request_stop()
     runner.stop_all()
     return {}

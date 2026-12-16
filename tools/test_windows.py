@@ -1766,6 +1766,21 @@ host_module.call(instance, "creator.game_delete", {"name": "T71"})
 for _f71 in ("studio.html", "creator.html", "studio/runtime.js", "studio/editor.js", "studio/player.html", "lib/three.min.js"):
     check(f"web/{_f71} ships", os.path.isfile(os.path.join(ROOT, "app", "src", "main", "assets", "web", _f71)))
 
+say("\n== input() in the console waits for the person ==")
+# 10.x gave up after 10 minutes and handed the script an empty line. Now it waits until an answer
+# comes, and only Stop ends the wait (the script is told it was stopped).
+import threading as _th110, time as _t110  # noqa: E402
+_got110 = {}
+_w110 = _th110.Thread(target=lambda: _got110.update(v=instance.onReadLine("console")), daemon=True)
+_w110.start(); _t110.sleep(1.2)
+check("still waiting after a while", _w110.is_alive() and "v" not in _got110)
+instance._stdin.put("Ann"); _w110.join(3)
+check("the typed answer is what input() returns", _got110.get("v") == "Ann", _got110)
+_got110.clear()
+_w110 = _th110.Thread(target=lambda: _got110.update(v=instance.onReadLine("console")), daemon=True)
+_w110.start(); _t110.sleep(0.5); instance._stdin_cancel.set(); _w110.join(3)
+check("Stop ends the wait (None = stopped)", not _w110.is_alive() and _got110.get("v", "x") is None, _got110)
+
 say()
 if FAILURES:
     say(f"{len(FAILURES)} of {CHECKS[0]} checks failed: {FAILURES[:6]}")
