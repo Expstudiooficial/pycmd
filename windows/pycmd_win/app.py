@@ -518,11 +518,14 @@ def selftest() -> int:
             if not opened.get("ok"):
                 problems.append(f"the Terminal could not open a shell: {opened.get('error')}")
             else:
-                sid, seen, until = opened["session"]["id"], "", _time.time() + 20
-                _time.sleep(1)
-                pycmd_term.api("write", {"id": sid, "data": "echo term-%NUMBER_OF_PROCESSORS:~0,0%ok\r"}, "Windows")
+                # like a person: wait for the prompt, then type (typing into a console that is still
+                # starting can be lost), and type again if nothing came back
+                sid, seen, until, typed = opened["session"]["id"], "", _time.time() + 40, 0.0
                 while _time.time() < until and "term-ok" not in seen:
                     seen += pycmd_term.api("read", {"id": sid, "wait": 0.5}, "Windows").get("data", "")
+                    if (">" in seen and not typed) or (typed and _time.time() - typed > 8):
+                        pycmd_term.api("write", {"id": sid, "data": "echo term-%NUMBER_OF_PROCESSORS:~0,0%ok\r"}, "Windows")
+                        typed = _time.time()
                 pycmd_term.close(sid)
                 if "term-ok" not in seen:
                     problems.append("the Terminal's shell did not answer: " + repr(seen[-200:]))
