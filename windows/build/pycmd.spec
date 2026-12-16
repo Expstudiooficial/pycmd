@@ -40,6 +40,9 @@ datas = [
     # 7.0: PyCmd 2's fast engine - pcmd.jar and the small Java runtime that
     # runs it, made by the CI from lang/ (see windows.yml).
     (os.path.join(ROOT, "pcmd-engine"), "pcmd-engine"),
+    # 11.0.1: BusyBox for Windows (busybox-w32, GPL-2.0, source at github.com/rmyorston/busybox-w32):
+    # the Terminal's "Linux commands" shell, fetched by the CI (windows.yml) so it works offline at once.
+    (os.path.join(WINDOWS, "build", "busybox.exe"), "busybox"),
 ]
 datas = [(source, target) for source, target in datas if os.path.exists(source)]
 

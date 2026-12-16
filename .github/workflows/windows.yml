@@ -97,6 +97,29 @@ jobs:
           if ("$env:RELEASE_TAG" -notmatch '^windows-(v)?\d') { throw "a Windows release tag must be windows-<version> or windows-v<version>, not '$env:RELEASE_TAG'" }
           python tools/make_latest_windows.py --agrees-with-tag "$env:RELEASE_TAG"
 
+      # 11.0.1: BusyBox ships inside PyCmd for the Terminal. frippery.org first, the project's GitHub
+      # releases if it says no. Missing both is a warning: the Terminal can still download it later.
+      - name: Get BusyBox for the Terminal
+        shell: pwsh
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          $out = "windows/build/busybox.exe"
+          $urls = @("https://frippery.org/files/busybox/busybox64.exe")
+          try {
+            $rel = Invoke-RestMethod "https://api.github.com/repos/rmyorston/busybox-w32/releases/latest" -Headers @{ Authorization = "Bearer $env:GH_TOKEN" }
+            $urls += @($rel.assets | Where-Object { $_.name -eq "busybox64.exe" } | ForEach-Object { $_.browser_download_url })
+          } catch { Write-Host "GitHub releases: $($_.Exception.Message)" }
+          foreach ($u in $urls) {
+            try {
+              Invoke-WebRequest $u -OutFile $out -UserAgent "PyCmd-build"
+              $head = [System.IO.File]::ReadAllBytes($out)[0..1]
+              if ((Get-Item $out).Length -gt 200000 -and $head[0] -eq 0x4D -and $head[1] -eq 0x5A) { Write-Host "BusyBox from $u"; break }
+              Remove-Item $out
+            } catch { Write-Host "could not get ${u}: $($_.Exception.Message)" }
+          }
+          if (-not (Test-Path $out)) { Write-Warning "BusyBox is not in this build: the Terminal will download it on first use" }
+
       - name: Check
         run: python tools/test_windows.py
 

@@ -60,8 +60,11 @@ check(ok, "Command Prompt runs in a ConPTY: " + repr(out[-160:]))
 ok, out = session("powershell", "Write-Output ('ps-' + (6*7))", "ps-42")
 check(ok, "PowerShell runs: " + repr(out[-160:]))
 
-T._windows_busybox()
-check(bool(T._busybox()), "BusyBox downloads: " + str(T._JOB))
+bundled = T._busybox()
+print("note", "BusyBox in the build:", bundled or "no - downloading it")
+if not bundled:
+    T._windows_busybox()
+check(bool(T._busybox()), "BusyBox is there (in the build, or downloaded): " + str(T._JOB))
 if T._busybox():
     ok, out = session("busybox", "echo bb-$((6*7)); uname -s", "bb-42")
     check(ok, "BusyBox's shell runs Linux commands: " + repr(out[-160:]))

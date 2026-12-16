@@ -133,8 +133,14 @@ def _wsl_distros() -> list:
 
 
 def _busybox() -> str:
-    path = os.path.join(_home(), "busybox.exe")
-    return path if os.path.isfile(path) else ""
+    """BusyBox for Windows: the copy inside the PyCmd build, else one downloaded into the terminal folder."""
+    here = os.path.dirname(os.path.abspath(__file__))
+    for path in (os.path.join(getattr(sys, "_MEIPASS", "") or "-", "busybox", "busybox.exe"),
+                 os.path.join(here, "..", "..", "..", "..", "windows", "build", "busybox.exe"),
+                 os.path.join(_home(), "busybox.exe")):
+        if os.path.isfile(path):
+            return os.path.abspath(path)
+    return ""
 
 
 def kinds() -> list:
@@ -410,7 +416,19 @@ def _windows_busybox() -> dict:
     _JOB.clear()
     _JOB.update(distro="busybox", pct=5, msg="Downloading BusyBox…", done=False)
     try:
-        _download({"url": "https://frippery.org/files/busybox/" + name}, tmp, lambda p, m: _JOB.update(pct=min(95, p * 1.4), msg=m))
+        sources = ["https://frippery.org/files/busybox/" + name]
+        try:   # the same files on the project's GitHub releases, for when frippery.org says no
+            with _get("https://api.github.com/repos/rmyorston/busybox-w32/releases/latest", timeout=20) as response:
+                sources += [a["browser_download_url"] for a in json.loads(response.read().decode("utf-8")).get("assets", []) if a.get("name") == name]
+        except Exception:  # noqa: BLE001
+            pass
+        for i, url in enumerate(sources):
+            try:
+                _download({"url": url}, tmp, lambda p, m: _JOB.update(pct=min(95, p * 1.4), msg=m))
+                break
+            except Exception:  # noqa: BLE001 - the next source, or the error below
+                if i == len(sources) - 1:
+                    raise
         with open(tmp, "rb") as handle:
             if handle.read(2) != b"MZ" or os.path.getsize(tmp) < 200_000:
                 raise ValueError("The BusyBox download was not a Windows program.")

@@ -53,3 +53,6 @@ __pycache__/
 # PyCmd 2 engine build output (lang/) and the Windows bundle the CI makes from it
 lang/build/
 /pcmd-engine/
+
+# fetched by the CI into the Windows build (windows.yml)
+windows/build/busybox.exe
