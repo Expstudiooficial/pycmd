@@ -180,7 +180,7 @@ function drawLabProgress(job, keepLog) {
   toggle.textContent = log.hidden ? 'Show the log' : 'Hide the log';
   node.appendChild(PyCmd.el('div', { class: 'row' }, toggle,
     PyCmd.el('button', { class: 'small', text: 'Copy the log', onclick: () => {
-      navigator.clipboard.writeText(log.textContent).then(() => PyCmd.toast('Copied.'));
+      PyCmd.copy(log.textContent);
     } })));
   node.appendChild(log);
 }
@@ -241,7 +241,7 @@ async function labDiagnose() {
   PyCmd.sheet('Android Lab diagnostics', PyCmd.el('div', {},
     PyCmd.el('p', { class: 'muted', text: 'Everything the lab knows about this machine. Paste it into a bug report.' }),
     PyCmd.el('button', { class: 'small', text: 'Copy', onclick: () =>
-      navigator.clipboard.writeText(text).then(() => PyCmd.toast('Copied.')) }),
+      PyCmd.copy(text) }),
     PyCmd.el('pre', { class: 'out mono', text })));
 }
 

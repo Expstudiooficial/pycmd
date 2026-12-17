@@ -685,7 +685,7 @@
       { icon: '⬇', text: 'Download the .pcgame file', hidden: PC.host() === 'android', run: ST.downloadGame },
       { icon: '⬆', text: 'Import a .pcgame file', run: ST.importFile },
       '-',
-      { icon: '⚙', text: 'Game settings', run: function () { ST.select([]); ST.showPanel('pRight'); } },
+      { icon: '⚙', text: 'Game settings', run: function () { ST.gameSettings(); } },
       { icon: ST.settings.autosave === false ? '○' : '●', text: 'Autosave on this device', run: function () { ST.settings.autosave = ST.settings.autosave === false; ST.toast(ST.settings.autosave === false ? 'Autosave is off' : 'Autosave is on'); ST.saveSettings(); } },
       { icon: '▶', text: 'Play from this scene', run: function () { ST.play(true); } }
     ]);
@@ -1017,6 +1017,20 @@
     }
     input.addEventListener('keydown', function (e) { e.stopPropagation(); if (e.key === 'Enter' && input.tagName === 'INPUT') input.blur(); });
     return input;
+  };
+  /* File > Game settings: the Game part of the properties, opened, scrolled to and lit up -
+     on a PC that panel is always there, so only showing it changed nothing you could see. */
+  ST.gameSettings = function () {
+    ST.select([]); ST.folded['i.game'] = false; ST.showPanel('pRight'); ST.drawInspector();
+    var head = Array.prototype.filter.call(document.querySelectorAll('#insp h4'), function (h) { return h.textContent.replace(/[▾▸]/g, '').trim() === 'Game'; })[0];
+    if (!head) return;
+    head.scrollIntoView({ block: 'start', behavior: 'smooth' });
+    var lit = [head], n = head.nextElementSibling;
+    while (n && n.tagName !== 'H4') { lit.push(n); n = n.nextElementSibling; }
+    lit.forEach(function (x) { x.classList.remove('flash'); void x.offsetWidth; x.classList.add('flash'); });
+    setTimeout(function () { lit.forEach(function (x) { x.classList.remove('flash'); }); }, 1800);
+    var first = lit[1] && lit[1].querySelector('select,input');
+    if (first) setTimeout(function () { first.focus({ preventScroll: true }); }, 350);
   };
   function section(box, title, key) {
     var h = el('h4', { onclick: function () { ST.folded['i.' + key] = !ST.folded['i.' + key]; ST.drawInspector(); } }, el('span', { text: ST.folded['i.' + key] ? '▸' : '▾' }), title);

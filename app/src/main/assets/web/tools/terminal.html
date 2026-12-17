@@ -196,7 +196,7 @@ PT.boot(function () {
       else if (k.id === 'busybox') buttons.push(el('button', { class: 'p', text: 'Download · 700 KB', onclick: function () { install('busybox'); } }));
       else if (k.id === 'wsl') buttons.push(el('button', { class: 'p', text: 'Install WSL', onclick: function () { installWsl(); } }));
       else buttons.push(el('button', { text: 'Not on this device', disabled: '' }));
-      if (k.ready && k.id.indexOf('linux:') === 0) buttons.push(el('button', { class: 'bad', text: 'Remove', title: 'Delete this Linux and everything in it', onclick: function () { removeLinux(k); } }));
+      if (k.ready && k.id.indexOf('linux:') === 0) buttons.push(el('button', { class: 'bad', text: 'Remove', title: 'Delete this Linux and everything in it', onclick: function (e) { removeLinux(k, e.currentTarget); } }));
       var card = el('div', { class: 'kind', style: 'animation-delay:' + (i * 60) + 'ms' }, [
         el('div', { class: 'row' }, [el('span', { class: 'ico', text: ICON[k.id] || '›' }), el('b', { class: 'grow', text: k.title }), i === 0 && !k.ready && k.id === 'linux:alpine' ? el('span', { class: 'badge', text: 'start here' }) : null]),
         el('div', { class: 'mut', text: k.about || k.note || (k.ready ? 'Ready.' : '') }),
@@ -218,8 +218,14 @@ PT.boot(function () {
       PT.toast(r && r.ok ? 'Windows will ask for permission, install WSL with Ubuntu, then ask you to restart. Open the Terminal again after that.' : ((r && r.error) || 'Could not start the WSL install.'));
     });
   }
-  function removeLinux(k) {
-    if (!confirm('Delete ' + k.title + ' and everything installed in it? Your PyCmd files (~/PyCmd) are not touched.')) return;
+  /* confirm() is not shown by every WebView, so the button asks itself: press twice */
+  function removeLinux(k, b) {
+    if (!b.dataset.sure) {
+      b.dataset.sure = '1'; b.textContent = 'Press again to delete';
+      PT.toast('This deletes ' + k.title + ' and everything installed in it. Your PyCmd files (~/PyCmd) stay.');
+      setTimeout(function () { delete b.dataset.sure; b.textContent = 'Remove'; }, 4000); return;
+    }
+    b.textContent = 'Deleting…'; b.disabled = true;
     call('remove', { distro: k.id.split(':')[1] }).then(function () { refresh().then(function () { setup(); }); });
   }
   var watchT = 0;

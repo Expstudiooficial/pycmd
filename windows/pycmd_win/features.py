@@ -347,14 +347,13 @@ def _h_look_set(host, payload):
 
 
 WHATS_NEW = {
-    "version": "11.0.0",
-    "title": "PyCmd 11",
+    "version": "11.0.1",
+    "title": "PyCmd 11.0.1",
     "items": [
-        ["A much stronger spreadsheet", "Cells has several sheets per workbook (Sheet2!A1 references), ribbon tabs, a fill handle that continues series, merge, borders, notes, dropdown lists, and about 30 more formulas. Insert or delete rows and formulas follow. .xlsx files keep every sheet."],
-        ["Spreadsheet templates", "Monthly budget, invoice, grade book, habit tracker, loan calculator and weekly schedule. Right-click a cell for its menu."],
-        ["The AI agent knows how to use PyCmd", "It reads built-in how-to guides before it builds: the right Creator blocks for clickers, platformers and dodge games, plus Notes, Office, Paint and Files."],
-        ["Python waits for your answer", "input() in the Python console waits until you type a reply - no more time-outs. Stop still cancels it."],
-        ["Fixes", "Creator no longer errors when a button is pressed while a game is opening. Office CV Studio export works again."],
+        ["Terminal", "A new tab with real shells: Linux through WSL (with an Install WSL button), BusyBox's 200+ Linux commands, PowerShell and Command Prompt. Tabs, copy and paste, and shells keep running when you switch tabs."],
+        ["Export games as apps", "Creator › Advanced › File › Export as a Windows app (.exe) or an Android app (.apk). The .exe opens the game in its own window on any Windows 10 or 11 PC; the .apk installs on any Android phone."],
+        ["The AI agent uses the Terminal", "It can run commands in your shells and export games as apps."],
+        ["Fixes", "Creator's File › Game settings now opens and highlights the game's settings. Paint's drag-to-select no longer crashes. Copy buttons (Snippets, MCP, Android Lab) work when the clipboard is busy."],
     ],
 }
 

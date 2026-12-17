@@ -176,7 +176,34 @@ const PyCmd = (function () {
     document.getElementById('sheet').hidden = true;
   }
 
-  return { state, call, on, fire, pump, el, clear, bytes, toast, sheet, closeSheet };
+  /**
+   * Copies text. The clipboard API can be refused (no permission, no focus): then the old copy
+   * command, and if that fails too, a box with the text selected so Ctrl+C still works.
+   */
+  function copy(text, done) {
+    const fallback = () => {
+      const box = el('textarea', { class: 'plain', readonly: 'readonly', rows: '12', style: 'position:fixed;left:-9999px;top:0' });
+      box.value = text;
+      document.body.appendChild(box);
+      box.select();
+      let ok = false;
+      try { ok = document.execCommand('copy'); } catch (error) { ok = false; }
+      box.remove();
+      if (ok) { toast(done || 'Copied.'); return; }
+      const shown = el('textarea', { class: 'plain', readonly: 'readonly', rows: '14' });
+      shown.value = text;
+      sheet('Copy this (Ctrl+C)', shown);
+      setTimeout(() => { shown.focus(); shown.select(); }, 30);
+    };
+    try {
+      return navigator.clipboard.writeText(text).then(() => toast(done || 'Copied.'), fallback);
+    } catch (error) {
+      fallback();
+      return Promise.resolve();
+    }
+  }
+
+  return { state, call, on, fire, pump, el, clear, bytes, toast, sheet, closeSheet, copy };
 }());
 
 // ---------------------------------------------------------------------------

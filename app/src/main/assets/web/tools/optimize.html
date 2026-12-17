@@ -58,7 +58,7 @@ PT.boot(function () {
       $('roots').appendChild(d);
     });
   }
-  $('add').onclick = function () { var p = $('addp').value.trim(); if (!p) return; roots.push({ label: p.split(/[\\/]/).filter(Boolean).pop() || p, path: p }); PT.set('opt.roots', roots); $('addp').value = ''; drawRoots(); };
+  $('add').onclick = function () { var p = $('addp').value.trim(); if (!p) { PT.toast('Type the full path of a folder first, then press Add.'); $('addp').focus(); return; } roots.push({ label: p.split(/[\\/]/).filter(Boolean).pop() || p, path: p }); PT.set('opt.roots', roots); $('addp').value = ''; drawRoots(); };
   function disk() {
     app('optimize', { op: 'disk' }).then(function (r) {
       $('disk').innerHTML = (r.disks || []).map(function (d) { var p = d.used / d.total * 100; return '<div class="row mut"><span class="grow">' + PT.esc(d.path) + '</span><span>' + size(d.free) + ' free of ' + size(d.total) + '</span></div><div class="bar"><i style="width:' + p.toFixed(1) + '%' + (p > 90 ? ';background:var(--k-bad)' : '') + '"></i></div>'; }).join('');

@@ -217,7 +217,7 @@ PT.boot(function () {
     if (it.role === 'assistant') {
       var a = PT.el('<div class="msg ai">' + md(it.content) + '<div class="meta"><span>' + time(it.at) + (it.tokens ? ' · ' + it.tokens + ' tokens' : '') + '</span><button>Copy</button>' + (i === cur.items.length - 1 ? '<button>Retry</button>' : '') + '</div></div>');
       var bs = a.querySelectorAll('button');
-      bs[0].onclick = function () { try { navigator.clipboard.writeText(it.content); PT.toast('Copied'); } catch (e) {} };
+      bs[0].onclick = function () { PT.copy(it.content); };
       if (bs[1]) bs[1].onclick = retry;
       return a;
     }

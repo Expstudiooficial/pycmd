@@ -66,6 +66,16 @@
         cb(d);
       });
     },
+    /* Copies text and says so only when it worked: the clipboard can be refused in a WebView, then the old copy command. */
+    copy: function (text) {
+      var legacy = function () {
+        var ta = document.createElement('textarea'); ta.value = text; ta.setAttribute('readonly', ''); ta.style.cssText = 'position:fixed;left:-9999px;top:0';
+        document.body.appendChild(ta); ta.select(); var ok = false; try { ok = document.execCommand('copy'); } catch (e) {} ta.remove();
+        PT.toast(ok ? 'Copied' : 'Copying is blocked here - select the text and copy it yourself');
+      };
+      try { if (navigator.clipboard && navigator.clipboard.writeText) return navigator.clipboard.writeText(text).then(function () { PT.toast('Copied'); }, legacy); } catch (e) {}
+      legacy();
+    },
     toast: function (m) { var e = document.querySelector('.toast'); if (!e) { e = document.createElement('div'); e.className = 'toast'; document.body.appendChild(e); } e.textContent = m; e.hidden = false; clearTimeout(t); t = setTimeout(function () { e.hidden = true; }, 2400); },
     /* Saves into the workspace (tools/<name>) in the app; downloads in a browser. data: text, or a data: URL */
     save: function (name, data) {

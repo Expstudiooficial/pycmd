@@ -207,6 +207,8 @@
   .sheet header { display: flex; align-items: center; gap: 8px; padding: 10px 12px; border-bottom: 1px solid var(--s-line); }
   .sheet header b { flex: 1; font-size: 15px; }
   .sheet .body { padding: 12px; overflow: auto; }
+  #insp .flash { animation: gs-flash 1.6s ease-out; border-radius: 8px; }
+  @keyframes gs-flash { 0%, 30% { background: color-mix(in srgb, var(--s-accent, #5fd38d) 26%, transparent); box-shadow: 0 0 0 3px color-mix(in srgb, var(--s-accent, #5fd38d) 40%, transparent); } }
   .exported { text-align: center; max-width: 420px; }
   .exported .big { font-size: 44px; animation: exp-pop .55s cubic-bezier(.2,.9,.3,1.6); }
   .exported p { margin: 8px 0; }

@@ -81,7 +81,7 @@ PT.boot(function () {
     $('keys').appendChild(b);
   });
   $('expr').oninput = live; $('expr').onkeydown = function (e) { if (e.key === 'Enter') equals(); };
-  $('copy').onclick = function () { try { navigator.clipboard.writeText($('out').textContent); PT.toast('Copied'); } catch (e) {} };
+  $('copy').onclick = function () { PT.copy($('out').textContent); };
   $('mode').textContent = deg ? 'DEG' : 'RAD'; $('mem').textContent = mem ? 'M = ' + fmt(mem) : ''; drawHist(); live();
   // converter
   var U = {

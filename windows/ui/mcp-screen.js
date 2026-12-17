@@ -59,7 +59,7 @@ async function Mcp(screen) {
 }
 
 function copyText(text) {
-  navigator.clipboard.writeText(text).then(() => PyCmd.toast('Copied.'), () => PyCmd.toast('Copy did not work - select it instead.'));
+  PyCmd.copy(text);
 }
 
 // ---------------------------------------------------------------------------

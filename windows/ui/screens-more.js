@@ -445,7 +445,7 @@ async function Snippets(screen) {
       el('div', { class: 'row spread' }, el('b', { text: s.name }), el('span', { class: 'tag', text: s.language || 'text' })),
       el('pre', { class: 'out mono snippet', text: s.code }),
       el('div', { class: 'row' },
-        el('button', { class: 'small', text: 'Copy', onclick: () => navigator.clipboard.writeText(s.code).then(() => PyCmd.toast('Copied.')) }),
+        el('button', { class: 'small', text: 'Copy', onclick: () => PyCmd.copy(s.code) }),
         el('button', { class: 'small', text: 'Open in editor', onclick: async () => {
           const ext = { python: '.py', javascript: '.js', go: '.go', csharp: '.cs', powershell: '.ps1', rust: '.rs', c: '.c' }[s.language] || '.txt';
           const path = 'snippets/' + s.name.replace(/[^A-Za-z0-9]+/g, '_') + ext;
