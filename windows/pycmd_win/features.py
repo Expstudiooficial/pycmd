@@ -347,13 +347,11 @@ def _h_look_set(host, payload):
 
 
 WHATS_NEW = {
-    "version": "11.0.1",
-    "title": "PyCmd 11.0.1",
+    "version": "11.0.2",
+    "title": "PyCmd 11.0.2",
     "items": [
-        ["Terminal", "A new tab with real shells: Linux through WSL (with an Install WSL button), BusyBox's 200+ Linux commands, PowerShell and Command Prompt. Tabs, copy and paste, and shells keep running when you switch tabs."],
-        ["Export games as apps", "Creator › Advanced › File › Export as a Windows app (.exe) or an Android app (.apk). The .exe opens the game in its own window on any Windows 10 or 11 PC; the .apk installs on any Android phone."],
-        ["The AI agent uses the Terminal", "It can run commands in your shells and export games as apps."],
-        ["Fixes", "Creator's File › Game settings now opens and highlights the game's settings. Paint's drag-to-select no longer crashes. Copy buttons (Snippets, MCP, Android Lab) work when the clipboard is busy."],
+        ["Terminal inside the Console", "The Console has Python console | Terminal switches at the top."],
+        ["Fixes", "Closed terminal tabs stay closed; an installed Linux shows as installed."],
     ],
 }
 
