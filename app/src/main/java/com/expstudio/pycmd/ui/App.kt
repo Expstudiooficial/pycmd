@@ -84,6 +84,7 @@ fun PyCmdRoot(viewModel: MainViewModel = viewModel()) {
     val packagesState by viewModel.packages.collectAsState()
     val serversState by viewModel.servers.collectAsState()
     val webToolPage by viewModel.webTool.collectAsState()
+    val consoleMode by viewModel.consoleMode.collectAsState()
     val history by viewModel.history.collectAsState()
     val toast by viewModel.toast.collectAsState()
     val serverCount by viewModel.serverCount.collectAsState()
@@ -491,17 +492,26 @@ fun PyCmdRoot(viewModel: MainViewModel = viewModel()) {
                 },
           ) {
             when (tab) {
-                Tab.CONSOLE -> ConsoleScreen(
-                    host = consoleHost,
-                    status = status,
-                    history = history,
-                    onRun = viewModel::runConsole,
-                    onStdin = viewModel::submitStdin,
-                    onStop = viewModel::stopExecution,
-                    onClear = { consoleHost.eval("PyConsole.clear();") },
-                    onWrapChanged = { wrap -> consoleHost.eval("PyConsole.setWrap($wrap);") },
-                    onCompletions = viewModel::completionsFor,
-                )
+                Tab.CONSOLE -> Column(Modifier.fillMaxSize()) {
+                    ConsoleTerminalBar(terminal = consoleMode == "terminal", onPick = viewModel::setConsoleMode)
+                    Box(Modifier.weight(1f).fillMaxWidth()) {
+                        if (consoleMode == "terminal") {
+                            WebToolScreen(page = "terminal", onSave = viewModel::toolSave, onAgent = viewModel::agentCall)
+                        } else {
+                            ConsoleScreen(
+                                host = consoleHost,
+                                status = status,
+                                history = history,
+                                onRun = viewModel::runConsole,
+                                onStdin = viewModel::submitStdin,
+                                onStop = viewModel::stopExecution,
+                                onClear = { consoleHost.eval("PyConsole.clear();") },
+                                onWrapChanged = { wrap -> consoleHost.eval("PyConsole.setWrap($wrap);") },
+                                onCompletions = viewModel::completionsFor,
+                            )
+                        }
+                    }
+                }
 
                 Tab.EDITOR -> EditorScreen(
                     host = editorHost,
@@ -1273,6 +1283,18 @@ private fun mcpAction(
             ok()
         }
         else -> org.json.JSONObject().put("ok", false).put("error", "unknown action $action")
+    }
+}
+
+/** 11.0.1: the Terminal lives inside the Console tab - Python console and Linux shells, two switches at the top. */
+@Composable
+private fun ConsoleTerminalBar(terminal: Boolean, onPick: (String) -> Unit) {
+    Row(Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 4.dp)) {
+        androidx.compose.material3.FilterChip(selected = !terminal, onClick = { onPick("python") },
+            label = { Text("Python console") })
+        Spacer(Modifier.size(8.dp))
+        androidx.compose.material3.FilterChip(selected = terminal, onClick = { onPick("terminal") },
+            label = { Text("Terminal (Linux)") })
     }
 }
 

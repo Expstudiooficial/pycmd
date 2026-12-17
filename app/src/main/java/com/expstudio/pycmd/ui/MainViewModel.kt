@@ -3825,7 +3825,16 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
     /** 4.2: which tool page (calc, timer, paint, journal) the Tool tab shows. */
     private val _webTool = MutableStateFlow("calc")
     val webTool: StateFlow<String> = _webTool.asStateFlow()
-    fun openWebTool(page: String) { _webTool.value = page; selectTab(Tab.WEBTOOL) }
+
+    /** 11.0.1: the Console tab has two sides - "python" (the console) and "terminal" (Linux shells). */
+    private val _consoleMode = MutableStateFlow("python")
+    val consoleMode: StateFlow<String> = _consoleMode.asStateFlow()
+    fun setConsoleMode(mode: String) { _consoleMode.value = if (mode == "terminal") "terminal" else "python" }
+    fun openWebTool(page: String) {
+        // the Terminal lives in the Console tab, next to the Python console
+        if (page == "terminal") { _consoleMode.value = "terminal"; selectTab(Tab.CONSOLE); return }
+        _webTool.value = page; selectTab(Tab.WEBTOOL)
+    }
 
     /** A file from a tool page into <workspace>/tools. */
     fun agentCall(name: String, json: String): String {

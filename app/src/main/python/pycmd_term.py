@@ -69,7 +69,15 @@ def _home() -> str:
         base = os.environ.get("LOCALAPPDATA") or os.path.expanduser("~")
         return os.path.join(base, "PyCmd", "terminal")
     if ANDROID:
-        return os.path.join(os.environ.get("HOME") or os.path.expanduser("~"), "terminal")
+        base = os.environ.get("HOME") or ""
+        if not base or not os.access(base, os.W_OK):
+            try:   # the app's own files folder, from Android itself
+                from java import jclass
+
+                base = str(jclass("com.chaquo.python.Python").getPlatform().getApplication().getFilesDir().getAbsolutePath())
+            except Exception:  # noqa: BLE001
+                base = base or os.path.expanduser("~")
+        return os.path.join(base, "terminal")
     return os.path.join(os.path.expanduser("~"), ".pycmd", "terminal")
 
 
@@ -111,6 +119,35 @@ def _proot() -> str:
 
 def installed(distro: str) -> bool:
     return os.path.isfile(os.path.join(_root(distro), ".pycmd-ready"))
+
+
+def _check_file(distro: str) -> str:
+    return os.path.join(_root(distro), ".pycmd-check")
+
+
+def start_problem(distro: str) -> str:
+    """What went wrong the last time this Linux was test-started ("" = it started)."""
+    try:
+        with open(_check_file(distro), encoding="utf-8") as handle:
+            return handle.read().strip()
+    except OSError:
+        return ""
+
+
+def check(distro: str) -> str:
+    """Starts the Linux once and runs echo: "" when it works, else what it said."""
+    try:
+        out = run("echo pycmd-linux-ok", 40, "linux:" + distro)
+    except Exception as error:  # noqa: BLE001
+        out = {"ok": False, "error": str(error)}
+    text = "" if "pycmd-linux-ok" in str(out.get("output", "")) else (
+        (out.get("error") or "") + " " + str(out.get("output", ""))).strip()[-600:] or "it gave no answer"
+    try:
+        with open(_check_file(distro), "w", encoding="utf-8") as handle:
+            handle.write(text)
+    except OSError:
+        pass
+    return text
 
 
 # ---------------------------------------------------------------------------------------------- what can be opened
@@ -157,9 +194,12 @@ def kinds() -> list:
         return out
     can_linux = bool(_proot())
     for distro, info in DISTROS.items():
-        out.append({"id": "linux:" + distro, "title": info["title"], "ready": can_linux and installed(distro),
-                    "installable": can_linux, "about": info["about"], "size": info["size"],
-                    "note": "" if installed(distro) else f"Download {info['size']} once - then it works offline."})
+        have = installed(distro)
+        problem = start_problem(distro) if have else ""
+        out.append({"id": "linux:" + distro, "title": info["title"], "ready": can_linux and have, "installed": have,
+                    "installable": can_linux, "about": info["about"], "size": info["size"], "problem": problem,
+                    "note": ("Installed, but it did not start on this device: " + problem) if problem else
+                            ("Installed - ready offline." if have else f"Download {info['size']} once - then it works offline.")})
     out.append({"id": "android" if ANDROID else "sh", "title": "Android shell" if ANDROID else "System shell", "ready": True, "note": ""})
     return out
 
@@ -362,10 +402,17 @@ def _install(distro: str, archive: str | None) -> None:
         unpack(archive, root, report)
         report(97, "Setting up…")
         _settle(distro, root)
-        _JOB.update(pct=100, msg="Ready", done=True)
+        report(98, "Starting it once to check…")
+        problem = check(distro)
+        if problem:
+            _JOB.update(pct=100, done=True, installed=True,
+                        error="Linux is downloaded, but it did not start on this device. What it said: " + problem)
+        else:
+            _JOB.update(pct=100, msg="Ready", done=True)
     except Exception as error:  # noqa: BLE001
         _JOB.update(error=str(error) or error.__class__.__name__, done=True)
-        shutil.rmtree(root, ignore_errors=True)
+        if not installed(distro):
+            shutil.rmtree(root, ignore_errors=True)
     finally:
         if os.path.exists(tmp):
             os.remove(tmp)
@@ -795,6 +842,8 @@ def run(command: str, timeout: float = 60, kind: str = "", workspace: str = "") 
 
 
 def status() -> dict:
+    for sid in [sid for sid, s in _SESS.items() if s.done]:   # a shell that ended is not brought back
+        _SESS.pop(sid, None)
     return {"ok": True, "kinds": kinds(), "job": dict(_JOB) if _JOB else None,
             "sessions": [s.info() for s in _SESS.values()], "platform": "Windows" if IS_WIN else ("Android" if ANDROID else sys.platform)}
 
@@ -819,6 +868,13 @@ def api(op: str, body: dict, platform: str = "", workspace: str = "") -> dict:
         return open_shell(str(body.get("kind") or ""), body.get("cols") or 80, body.get("rows") or 24, workspace)
     if op == "list":
         return {"ok": True, "sessions": [s.info() for s in _SESS.values()]}
+    if op == "dismiss":   # the page read the finished download's message
+        if _JOB.get("done"):
+            _JOB.clear()
+        return {"ok": True}
+    if op == "check":
+        distro = str(body.get("distro") or "alpine")
+        return {"ok": True, "problem": check(distro) if installed(distro) else "not installed"}
     s = _SESS.get(str(body.get("id") or ""))
     if s is None:
         return {"ok": False, "error": "That terminal is closed.", "gone": True}

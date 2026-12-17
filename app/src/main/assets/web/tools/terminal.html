@@ -145,12 +145,14 @@ PT.boot(function () {
   function closeTab(s) {
     call('close', { id: s.id }); s.term.dispose(); s.pane.remove();
     var i = S.list.indexOf(s); S.list.splice(i, 1);
-    show(S.list[Math.min(i, S.list.length - 1)] || null); if (!S.list.length) setup();
+    show(S.list[Math.min(i, S.list.length - 1)] || null);
+    if (!S.list.length) { PT.set('term.last', ''); refresh().then(function () { setup(); }); }   // closed means closed: nothing reopens by itself
   }
   function open(kind) {
     var probe = S.active || { term: { cols: 80, rows: 24 } };
     return call('open', { kind: kind, cols: probe.term.cols || 80, rows: probe.term.rows || 24 }).then(function (r) {
-      if (!r || !r.ok) { PT.toast((r && r.error) || 'Could not open that shell.'); return null; }
+      if (!r || !r.ok) { S.problem = (r && r.error) || 'Could not open that shell.'; PT.toast(S.problem); if (!S.list.length) setup(); else problemBox(); return null; }
+      S.problem = '';
       var s = makeTerm(r.session, ''); welcome(s); show(s); return s;
     });
   }
@@ -191,7 +193,10 @@ PT.boot(function () {
     var grid = el('div', { class: 'kinds' }); inner.appendChild(grid);
     S.kinds.forEach(function (k, i) {
       var buttons = [];
-      if (k.ready) buttons.push(el('button', { class: 'p', text: 'Open', onclick: function () { open(k.id); } }));
+      if (k.ready && k.problem) {
+        buttons.push(el('button', { class: 'p', text: 'Check again', onclick: function (e) { recheck(k, e.currentTarget); } }));
+        buttons.push(el('button', { text: 'Open anyway', onclick: function () { open(k.id); } }));
+      } else if (k.ready) buttons.push(el('button', { class: 'p', text: 'Open', onclick: function () { open(k.id); } }));
       else if (k.id.indexOf('linux:') === 0 && k.installable) buttons.push(el('button', { class: 'p', text: 'Get it · ' + k.size, onclick: function () { install(k.id.split(':')[1]); } }));
       else if (k.id === 'busybox') buttons.push(el('button', { class: 'p', text: 'Download · 700 KB', onclick: function () { install('busybox'); } }));
       else if (k.id === 'wsl') buttons.push(el('button', { class: 'p', text: 'Install WSL', onclick: function () { installWsl(); } }));
@@ -209,6 +214,29 @@ PT.boot(function () {
       : '<b>Tips</b><br>Try <code>apk add python3 git nodejs npm</code> or on Ubuntu <code>apt install build-essential</code>. · Your PyCmd files are in <code>~/PyCmd</code>. · The key row gives Ctrl, Esc, Tab and arrows. · Shells keep running when you leave this tab. · Linux runs in proot: no root on your phone is needed or used.' }));
     if (fromNew && S.list.length) inner.appendChild(el('div', { class: 'row', style: 'margin-top:12px' }, [el('button', { text: '← Back to your terminal', onclick: function () { show(S.active || S.list[0]); } })]));
     if (S.job && !S.job.done) watch();
+    else if (S.job && S.job.error) drawJob(S.job);
+    else if (S.problem) problemBox();
+  }
+  function problemBox() {
+    var box = $('job'); if (!box) return;
+    box.hidden = false; box.innerHTML = '';
+    box.appendChild(el('b', { text: 'That did not open' })); box.appendChild(el('p', { class: 'mut', text: S.problem }));
+    box.appendChild(el('button', { text: 'OK', onclick: function () { S.problem = ''; box.hidden = true; } }));
+  }
+  function recheck(k, b) {
+    b.textContent = 'Checking…'; b.disabled = true;
+    call('check', { distro: k.id.split(':')[1] }).then(function (r) {
+      refresh().then(function () { setup(); PT.toast(r && r.problem ? 'Still does not start - the message is on the card.' : 'It starts now.'); });
+    });
+  }
+  function drawJob(j) {
+    var box = $('job'); if (!box) return;
+    box.hidden = false; box.innerHTML = '';
+    box.appendChild(el('b', { text: j.installed ? 'Downloaded, but it did not start' : 'That did not work' }));
+    box.appendChild(el('p', { class: 'mut', text: j.error }));
+    box.appendChild(el('div', { class: 'row' }, [
+      j.installed ? null : el('button', { class: 'p', text: 'Try again', onclick: function () { install(j.distro); } }),
+      el('button', { text: 'OK', onclick: function () { S.job = null; box.hidden = true; call('dismiss'); } })]));
   }
   function install(distro) {
     call('install', { distro: distro }).then(function (r) { if (!r || !r.ok) return PT.toast((r && r.error) || 'Could not start the download.'); S.job = { distro: distro, pct: 0, msg: 'Starting…' }; watch(); });
@@ -237,14 +265,12 @@ PT.boot(function () {
       if (box.hidden) { box.hidden = false; box.scrollIntoView({ block: 'nearest', behavior: 'smooth' }); }
       box.innerHTML = '';
       var name = j.distro === 'busybox' ? 'BusyBox' : (j.distro === 'ubuntu' ? 'Ubuntu' : 'Alpine Linux');
-      if (j.error) {
-        box.appendChild(el('b', { text: 'That did not work' })); box.appendChild(el('p', { class: 'mut', text: j.error }));
-        box.appendChild(el('button', { class: 'p', text: 'Try again', onclick: function () { install(j.distro); } }));
-        return;
-      }
+      if (j.error) { S.job = j; refresh().then(function () { setup(); }); return; }   // cards redrawn (it may be installed), message kept
       if (j.done) {
         box.appendChild(el('div', { class: 'row' }, [el('span', { class: 'done', text: '✅' }), el('b', { class: 'grow', text: name + ' is ready' })]));
-        setTimeout(function () { open(j.distro === 'busybox' ? 'busybox' : 'linux:' + j.distro); }, 700);
+        S.job = null;
+        // the cards were drawn before the download finished: draw them again, then open it
+        setTimeout(function () { refresh().then(function () { S.job = null; setup(); open(j.distro === 'busybox' ? 'busybox' : 'linux:' + j.distro); }); }, 700);
         return;
       }
       box.appendChild(el('div', { class: 'row' }, [el('span', { class: 'peng', text: '🐧' }), el('b', { class: 'grow', text: 'Getting ' + name + '…' }), el('span', { class: 'mut', text: Math.round(j.pct || 0) + '%' })]));
