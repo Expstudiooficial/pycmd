@@ -208,8 +208,8 @@ _g("terminal", "Terminal: Linux on the phone, shells on the PC", "Run Linux comm
 - terminal_run(command, timeout=60) - runs one command to the end and returns its output and exit code.
   Use non-interactive flags: `apk add --no-cache X`, `apt-get install -y X`, `pip install --break-system-packages X`.
   Chain with && and keep each call under the timeout (max 600 s). Long installs: one call per package group.
-- Interactive programs (vim, htop, a REPL, a TUI like opencode) need the Terminal tab: tell the user to open
-  More > Terminal (phone) or Tools > Terminal (PC) and what to type.
+- Interactive programs (vim, htop, a REPL, a TUI like opencode) need the Terminal: tell the user to open the
+  Console tab and switch it to Terminal at the top (both phone and PC), and what to type.
 
 ## Recipes
 - Python with packages (Alpine): `apk add --no-cache python3 py3-pip` then `pip install --break-system-packages requests`.

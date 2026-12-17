@@ -739,3 +739,21 @@ Object.assign(window.Screens, {
   learn: Learn, search: Search, git: Git, tasks: Tasks, tools: Tools, ports: Ports,
   snippets: Snippets, notes: Notes, settings: Settings,
 });
+
+/* 11.0.1: the Terminal lives inside the Console - the Python console and the shells (WSL, BusyBox,
+   PowerShell, cmd), two switches at the top. The old Terminal entry opens this side of it. */
+(function () {
+  const python = window.Screens.console, shells = window.Screens.terminal;
+  window.Screens.console = function (screen) {
+    const mode = PyCmd.state.consoleMode === 'terminal' ? 'terminal' : 'python';
+    screen.classList.add('flush', 'panel-screen');
+    const pick = (m) => () => { if (m === mode) return; PyCmd.state.consoleMode = m; go('console'); };
+    screen.appendChild(PyCmd.el('div', { class: 'console-switch' },
+      PyCmd.el('button', { class: 'small' + (mode === 'python' ? ' primary' : ''), text: 'Python console', onclick: pick('python') }),
+      PyCmd.el('button', { class: 'small' + (mode === 'terminal' ? ' primary' : ''), text: 'Terminal', title: 'Linux (WSL), BusyBox, PowerShell and Command Prompt', onclick: pick('terminal') })));
+    const side = PyCmd.el('div', { class: 'console-side' });
+    screen.appendChild(side);
+    (mode === 'terminal' ? shells : python)(side);
+  };
+  window.Screens.terminal = function () { PyCmd.state.consoleMode = 'terminal'; setTimeout(() => go('console'), 0); };
+})();

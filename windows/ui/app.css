@@ -914,3 +914,8 @@ button.small.primary:hover, .btn.primary:hover { box-shadow: 0 6px 18px -8px col
   .screen.enter > *, .tab.on::before, .sheet, .sheet-card, .toast { animation: none !important; }
   .tab .k, button.small, .btn, .card, .course-card, .theme-card { transition: none !important; }
 }
+
+/* 11.0.1: Python console | Terminal, at the top of the Console */
+.console-switch { display: flex; gap: 6px; padding: 6px 10px; border-bottom: 1px solid var(--line); flex: none; }
+.console-side { flex: 1 1 auto; min-height: 0; display: flex; flex-direction: column; overflow: hidden; }
+.console-side > .console-shell { flex: 1 1 auto; height: auto; }
