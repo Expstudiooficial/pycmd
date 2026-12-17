@@ -41,6 +41,16 @@ object ReleaseNotes {
 
     val ALL: List<ReleaseNote> = listOf(
         ReleaseNote(
+            versionCode = 58,
+            versionName = "11.0.2",
+            headline = "The Terminal is now inside the Console, and an installed Linux shows as installed.",
+            added = listOf("Console tab: Python console | Terminal switches at the top."),
+            fixed = listOf(
+                "Closed terminal tabs no longer reopen by themselves.",
+                "After installing Linux the Terminal kept offering the download. It now shows Open, or the exact reason Linux did not start.",
+            ),
+        ),
+        ReleaseNote(
             versionCode = 57,
             versionName = "11.0.1",
             headline = "A real Linux terminal on your phone, and Creator games exported as Android and Windows apps.",
