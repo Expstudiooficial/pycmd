@@ -41,6 +41,22 @@ object ReleaseNotes {
 
     val ALL: List<ReleaseNote> = listOf(
         ReleaseNote(
+            versionCode = 57,
+            versionName = "11.0.1",
+            headline = "A real Linux terminal on your phone, and Creator games exported as Android and Windows apps.",
+            added = listOf(
+                "Terminal (More › Terminal): Alpine Linux (4 MB) or Ubuntu (30 MB), downloaded once, then offline. apk add / apt install anything - Python, Node.js, git, compilers. No root needed. Tabs, a key row with Ctrl, Esc, Tab and arrows, copy and paste. Your PyCmd files are in ~/PyCmd.",
+                "Creator › Advanced › File › Export as an Android app (.apk): your game becomes its own app with its own icon - Install now puts it on this phone. Export as a Windows app (.exe) makes a program for any Windows 10 or 11 PC.",
+                "The AI agent can run Linux commands in the Terminal and export games as apps.",
+            ),
+            fixed = listOf(
+                "Creator: File › Game settings did nothing you could see. It now opens the game's settings and lights them up.",
+                "Paint: dragging a box to select several objects crashed. It selects them now.",
+                "Copy buttons (Calculator, AI agent) said Copied even when the phone refused - now they copy another way or say so.",
+                "Optimize: Add with an empty box now says what to type.",
+            ),
+        ),
+        ReleaseNote(
             versionCode = 56,
             versionName = "11.0.0",
             headline = "PyCmd 11: a much stronger spreadsheet, and an AI agent that knows how to use Notes, Creator, Office and Paint.",

@@ -1,17 +1,24 @@
 # Prebuilt APK
 
-`PyCmd-11.0.0.apk` — ready to install, nothing else needed.
+`PyCmd-11.0.1.apk` — ready to install, nothing else needed.
 
 | | |
 |---|---|
 | Package | `com.expstudio.pycmd.debug` |
-| Version | 11.0.0 |
+| Version | 11.0.1 |
 | Size | 27 MB |
 | Signed with | the key in [`keystore/`](../keystore/), committed so updates can install over it |
 | Works on | Android 7.0 (API 24) and newer, **arm64-v8a and x86_64** — every phone since about 2016, and emulators |
 | SHA-256 | see [SHA256SUMS.txt](SHA256SUMS.txt) |
 
 The universal APK, as in 2.7.0: one file for a phone and for an emulator.
+
+## What is new in 11.0.1
+
+- **Terminal (More › Terminal):** a real Linux on your phone - Alpine (4 MB) or Ubuntu (30 MB), downloaded once, then offline. `apk add` / `apt install` anything (Python, Node.js, git, compilers). No root needed. Tabs, a key row (Ctrl, Esc, Tab, arrows), copy and paste. Your PyCmd files are in `~/PyCmd`.
+- **Games as apps:** Creator › Advanced › File › Export as an Android app (.apk) - its own app with its own icon, and Install now puts it on this phone - or as a Windows app (.exe) for any Windows 10/11 PC.
+- **The AI agent** can run Linux commands and export games as apps.
+- **Fixed:** File › Game settings did nothing visible (now opens and highlights them); Paint's drag-to-select crashed; copy buttons said Copied even when the phone refused; Optimize's Add with an empty box now says what to type.
 
 ## What is new in 11.0.0
 

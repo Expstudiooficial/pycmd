@@ -599,7 +599,7 @@ function downNew(p) {
   const o = newObj(kind, p.x, p.y, 10); o.x = p.x; o.y = p.y; o.w = 1; o.h = 1; addObj(o); g = { t: 'new', o, p0: p, kind, mut: true };
 }
 function moveNew(p, e) { const o = g.o, p0 = g.p0; let w = Math.abs(p.x - p0.x), h = Math.abs(p.y - p0.y); const line = g.kind === 'line' || g.kind === 'arrow'; if (e.shiftKey && !line) w = h = Math.max(w, h); o.w = Math.max(1, w); o.h = line ? Math.max(1, h) : Math.max(1, h); o.x = p.x < p0.x ? p0.x - o.w : p0.x; o.y = p.y < p0.y ? p0.y - o.h : p0.y; if (line) o.flip = (p.x - p0.x) * (p.y - p0.y) < 0; rq(); }
-function marquee() { const a = g.p0, b = g.p1, r = { x: Math.min(a.x, b.x), y: Math.min(a.y, b.y), w: Math.abs(a.x - b.x), h: Math.abs(a.y - b.y) }, ids = []; D.layers.forEach(l => { if (l.vis && !l.lock) l.objs.forEach(o => { const q = aabb(o); if (q.x < r.x + r.w && q.x + q.w > r.x && q.y < r.y + r.h && q.y + q.h > r.y) ids.push(o.id); }); }); select(ids); }
+function marquee(m) { const a = m.p0, b = m.p1 || m.p0, r = { x: Math.min(a.x, b.x), y: Math.min(a.y, b.y), w: Math.abs(a.x - b.x), h: Math.abs(a.y - b.y) }, ids = []; D.layers.forEach(l => { if (l.vis && !l.lock) l.objs.forEach(o => { const q = aabb(o); if (q.x < r.x + r.w && q.x + q.w > r.x && q.y < r.y + r.h && q.y + q.h > r.y) ids.push(o.id); }); }); select(ids); }
 /* paint tools */
 const isShape = t => t === 'line' || t === 'rect' || t === 'ellipse' || t === 'arrow';
 function pstyle(c, t) { c.strokeStyle = c.fillStyle = $('col').value; c.lineWidth = +$('size').value; c.lineCap = c.lineJoin = 'round'; c.globalAlpha = t === 'marker' ? .35 : 1; c.globalCompositeOperation = t === 'erase' ? 'destination-out' : 'source-over'; }
@@ -658,7 +658,7 @@ function endG(e) {
   else if (t === 'move') { if (gg.moved) { commit(); renderPanel(); } else rq(); }
   else if (t === 'xf') { commit(); renderPanel(); }
   else if (t === 'new') { const o = gg.o; if (o.w < 8 && o.h < 8) { const d = newObj(gg.kind, gg.p0.x, gg.p0.y); o.x = d.x; o.y = d.y; o.w = d.w; o.h = d.h; } setTool('select'); commit(); renderPanel(); }
-  else if (t === 'marq') { marquee(); }
+  else if (t === 'marq') { marquee(gg); }   // g is already cleared here: the drag that ended is gg
   else if (t === 'guide') { const q = D.guides[gg.gi]; if (q && (q.p < 0 || q.p > (q.v ? D.w : D.h))) D.guides.splice(gg.gi, 1); commit(); }
   else if (t.charAt(0) === 's') upSimple(gg);
   rq();
