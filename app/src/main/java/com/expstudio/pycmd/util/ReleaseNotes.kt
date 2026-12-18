@@ -41,6 +41,19 @@ object ReleaseNotes {
 
     val ALL: List<ReleaseNote> = listOf(
         ReleaseNote(
+            versionCode = 59,
+            versionName = "11.1.0",
+            headline = "Meet your voice pet: talk to PyCmd, it talks back, sees the app and changes things live.",
+            added = listOf(
+                "Voice pet: in the AI agent pick a voice model (🎙 Gemini Live or OpenAI Realtime). A little pet appears and floats over every tab - talk to it, interrupt it, ask it to look at the screen (only PyCmd's) and to do things: notes, Creator, Office, files, the terminal. Tap it to mute, hold it to end. Pick a normal model to send it away.",
+                "AI agent: attach up to 3 files or pictures to a message (100 KB together) - or paste a screenshot.",
+                "Cloud storage is now 2.5 MB per account (500 KB a file).",
+            ),
+            fixed = listOf(
+                "Terminal no longer opens a shell by itself, and switching sides no longer garbles it.",
+            ),
+        ),
+        ReleaseNote(
             versionCode = 58,
             versionName = "11.0.2",
             headline = "The Terminal is now inside the Console, and an installed Linux shows as installed.",

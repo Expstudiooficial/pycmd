@@ -13,6 +13,12 @@ import android.webkit.WebView
 import android.webkit.WebViewClient
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.widthIn
+import androidx.compose.runtime.collectAsState
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
@@ -113,6 +119,7 @@ private class ToolBridge(private val holder: ToolHolder, private val page: Strin
         "agent" -> true
         "optimize" -> name in setOf("store_get", "store_put", "optimize", "job_start", "job_poll")
         "terminal" -> name in setOf("store_get", "store_put", "term")
+        "pet" -> name in setOf("store_get", "store_put", "pet_setup", "tool", "pet", "pet_screen", "pet_caption")
         else -> name == "store_get" || name == "store_put"
     }
 
@@ -186,3 +193,96 @@ private tailrec fun Context.findActivity(): Activity? = when (this) {
     is ContextWrapper -> baseContext.findActivity()
     else -> null
 }
+
+
+/**
+ * 11.1: the voice pet. A small WebView (web/tools/pet.html) floating over every tab while a voice model is
+ * picked in the AI agent. It holds the live session (Gemini Live or OpenAI Realtime), the microphone and the
+ * speaker; what it says shows in a bubble next to it (drawn here, so touches pass through it).
+ * Tap the pet: mute or unmute. Hold it: end.
+ */
+@SuppressLint("SetJavaScriptEnabled")
+@Composable
+fun PetOverlay(cfg: MainViewModel.PetConfig, viewModel: MainViewModel, modifier: Modifier = Modifier) {
+    val context = LocalContext.current
+    val activity = remember(context) { generateSequence(context) { (it as? ContextWrapper)?.baseContext }.filterIsInstance<Activity>().firstOrNull() }
+    val holder = remember { ToolHolder() }
+    holder.onAgent = { name, json ->
+        if (name == "pet_screen") petScreenshot(activity) else viewModel.agentCall(name, json)
+    }
+    val caption by viewModel.petCaption.collectAsState()
+    var reloadAfterGrant by remember { mutableStateOf(0) }
+    val askMic = androidx.activity.compose.rememberLauncherForActivityResult(
+        androidx.activity.result.contract.ActivityResultContracts.RequestPermission(),
+    ) { granted -> if (granted) reloadAfterGrant++ }
+    val webView = remember(cfg) {
+        WebView(context).apply {
+            setBackgroundColor(Color.TRANSPARENT)
+            settings.javaScriptEnabled = true
+            settings.domStorageEnabled = true
+            settings.mediaPlaybackRequiresUserGesture = false
+            addJavascriptInterface(ToolBridge(holder, "pet", context.applicationContext), "PyToolNative")
+            webChromeClient = object : WebChromeClient() {
+                override fun onPermissionRequest(request: android.webkit.PermissionRequest) {
+                    val mic = android.webkit.PermissionRequest.RESOURCE_AUDIO_CAPTURE
+                    if (mic !in request.resources) { request.deny(); return }
+                    if (androidx.core.content.ContextCompat.checkSelfPermission(context, android.Manifest.permission.RECORD_AUDIO)
+                        == android.content.pm.PackageManager.PERMISSION_GRANTED) {
+                        request.grant(arrayOf(mic))
+                    } else {
+                        request.deny()
+                        post { runCatching { askMic.launch(android.Manifest.permission.RECORD_AUDIO) } }
+                    }
+                }
+            }
+            loadUrl("file:///android_asset/web/tools/pet.html#compact=1&provider=" + android.net.Uri.encode(cfg.provider) +
+                "&model=" + android.net.Uri.encode(cfg.model))
+        }
+    }
+    LaunchedEffect(reloadAfterGrant) { if (reloadAfterGrant > 0) webView.evaluateJavascript("window.PET&&PET.restart()", null) }
+    LaunchedEffect(webView) {
+        viewModel.petSay.collect { text -> webView.evaluateJavascript("window.PET&&PET.say(" + org.json.JSONObject.quote(text) + ")", null) }
+    }
+    DisposableEffect(webView) { onDispose { webView.evaluateJavascript("window.PET&&PET.stop&&PET.stop()", null); webView.destroy() } }
+    androidx.compose.foundation.layout.Row(
+        modifier.padding(end = 6.dp, bottom = 84.dp),
+        verticalAlignment = androidx.compose.ui.Alignment.Bottom,
+    ) {
+        if (caption.isNotBlank()) {
+            androidx.compose.material3.Surface(
+                shape = androidx.compose.foundation.shape.RoundedCornerShape(14.dp, 14.dp, 4.dp, 14.dp),
+                color = androidx.compose.ui.graphics.Color(0xEE141A16),
+                modifier = Modifier.padding(end = 4.dp, bottom = 46.dp).widthIn(max = 230.dp),
+            ) {
+                androidx.compose.material3.Text(caption, color = androidx.compose.ui.graphics.Color(0xFFEEF5F0), maxLines = 4,
+                    fontSize = 12.5.sp, modifier = Modifier.padding(horizontal = 10.dp, vertical = 7.dp))
+            }
+        }
+        AndroidView(factory = { webView }, modifier = Modifier.size(96.dp))
+    }
+}
+
+/** The PyCmd window as a small JPEG - what the voice pet sees. Only this app's window: PixelCopy cannot read others. */
+private fun petScreenshot(activity: Activity?): String = runCatching {
+    val act = activity ?: error("no window")
+    val view = act.window.decorView
+    val w = view.width
+    val h = view.height
+    require(w > 0 && h > 0) { "the window is not shown" }
+    val full = android.graphics.Bitmap.createBitmap(w, h, android.graphics.Bitmap.Config.ARGB_8888)
+    val latch = java.util.concurrent.CountDownLatch(1)
+    var ok = false
+    val main = android.os.Handler(android.os.Looper.getMainLooper())
+    if (android.os.Build.VERSION.SDK_INT >= 26) {
+        android.view.PixelCopy.request(act.window, full, { r -> ok = r == android.view.PixelCopy.SUCCESS; latch.countDown() }, main)
+    } else {
+        main.post { runCatching { view.draw(android.graphics.Canvas(full)); ok = true }; latch.countDown() }
+    }
+    latch.await(4, java.util.concurrent.TimeUnit.SECONDS)
+    require(ok) { "the screen could not be read" }
+    val k = minOf(1f, 900f / maxOf(w, h))
+    val small = android.graphics.Bitmap.createScaledBitmap(full, maxOf(1, (w * k).toInt()), maxOf(1, (h * k).toInt()), true)
+    val out = java.io.ByteArrayOutputStream()
+    small.compress(android.graphics.Bitmap.CompressFormat.JPEG, 62, out)
+    "{\"ok\":true,\"mime\":\"image/jpeg\",\"data\":\"" + android.util.Base64.encodeToString(out.toByteArray(), android.util.Base64.NO_WRAP) + "\"}"
+}.getOrElse { "{\"ok\":false,\"error\":" + org.json.JSONObject.quote(it.message ?: "no screenshot") + "}" }

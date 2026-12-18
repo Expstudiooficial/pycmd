@@ -858,7 +858,7 @@ and the website stretches that again before keeping it. **Account** signs you
 out, changes the password (your other devices sign in again), or deletes the
 account and its saved progress - the lessons on the phone stay.
 
-**Cloud files** on the account card is 2.5 MB of storage on pycmd.pages.dev
+**Cloud files** on the account card is 800 KB of storage on pycmd.pages.dev
 for small code, notes and configs, on every device you sign in on.
 
 **More → MCP** lets an AI app on your computer (Claude Code, Antigravity,

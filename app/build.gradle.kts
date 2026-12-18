@@ -29,8 +29,8 @@ android {
         applicationId = "com.expstudio.pycmd"
         minSdk = 24
         targetSdk = 35
-        versionCode = 58
-        versionName = "11.0.2"   // from 10.0.0 on, Android and Windows share version numbers
+        versionCode = 59
+        versionName = "11.1.0"   // from 10.0.0 on, Android and Windows share version numbers
 
         ndk {
             abiFilters += targetAbis

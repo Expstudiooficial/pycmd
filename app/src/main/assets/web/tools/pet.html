@@ -1,0 +1,253 @@
+<!doctype html>
+<html><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>PyCmd pet</title>
+<style>
+/* The PyCmd voice pet: a live voice session (Gemini Live or OpenAI Realtime) that floats over every tab.
+   The page is transparent: only the pet and its speech bubble are drawn. */
+html,body{margin:0;height:100%;background:transparent;overflow:hidden;font:13px/1.35 system-ui,"Segoe UI",Roboto,sans-serif;user-select:none;-webkit-user-select:none}
+#wrap{position:absolute;right:6px;bottom:6px;display:flex;flex-direction:column;align-items:flex-end;gap:6px}
+#bubble{max-width:calc(100vw - 20px);background:rgba(20,26,22,.92);color:#eef5f0;border-radius:14px 14px 4px 14px;padding:7px 10px;font-size:12.5px;box-shadow:0 8px 24px -10px rgba(0,0,0,.5);opacity:0;transform:translateY(6px) scale(.96);transition:opacity .25s,transform .25s;pointer-events:none;display:-webkit-box;-webkit-line-clamp:3;-webkit-box-orient:vertical;overflow:hidden}
+#bubble.on{opacity:1;transform:none}
+#pet{width:84px;height:84px;position:relative;cursor:pointer;touch-action:none;filter:drop-shadow(0 8px 14px rgba(0,0,0,.35));animation:bob 3.2s ease-in-out infinite}
+#pet svg{width:100%;height:100%;overflow:visible}
+@keyframes bob{50%{transform:translateY(-4px)}}
+.listening #pet{animation:bob 1.6s ease-in-out infinite}
+.speaking #pet{animation:talk .5s ease-in-out infinite}
+@keyframes talk{50%{transform:translateY(-2px) scale(1.03)}}
+#ring{position:absolute;inset:-6px;border-radius:50%;border:3px solid transparent;border-top-color:#5fd38d;animation:spin 1s linear infinite;display:none}
+.connecting #ring{display:block}
+@keyframes spin{to{transform:rotate(360deg)}}
+#lvl{position:absolute;inset:-4px;border-radius:50%;box-shadow:0 0 0 0 rgba(95,211,141,.55);transition:box-shadow .08s}
+.eye{transition:transform .2s}
+.muted .eye{transform:scaleY(.12)}
+.err .body{fill:url(#gerr)}
+#zz{position:absolute;right:-4px;top:-10px;font-weight:700;color:#7f8f85;display:none;animation:zz 2s ease-in-out infinite}
+.muted #zz{display:block}
+@keyframes zz{50%{transform:translate(3px,-4px);opacity:.5}}
+#bar{display:flex;gap:5px;opacity:0;transition:opacity .2s;pointer-events:none}
+#wrap:hover #bar,#wrap.menu #bar{opacity:1;pointer-events:auto}
+#bar button{border:0;border-radius:99px;padding:4px 9px;font:600 12px system-ui;background:rgba(20,26,22,.88);color:#eef5f0;cursor:pointer}
+@media (prefers-reduced-motion:reduce){#pet,.listening #pet,.speaking #pet{animation:none}}
+</style></head>
+<body>
+<div id="wrap" class="connecting">
+  <div id="bubble"></div>
+  <div id="bar"><button id="bMute">Mute</button><button id="bLook">Look</button><button id="bEnd">✕ End</button></div>
+  <div id="pet" title="Tap: mute or unmute · Hold: end">
+    <div id="lvl"></div><div id="ring"></div><div id="zz">z</div>
+    <svg viewBox="0 0 100 100" aria-hidden="true">
+      <defs>
+        <radialGradient id="g" cx="35%" cy="30%" r="75%"><stop offset="0" stop-color="#9ff0bf"/><stop offset=".6" stop-color="#4fc882"/><stop offset="1" stop-color="#2a8f5a"/></radialGradient>
+        <radialGradient id="gerr" cx="35%" cy="30%" r="75%"><stop offset="0" stop-color="#ffc2b8"/><stop offset="1" stop-color="#d8574d"/></radialGradient>
+      </defs>
+      <ellipse cx="30" cy="20" rx="7" ry="13" fill="#4fc882" transform="rotate(-20 30 20)"/><ellipse cx="70" cy="20" rx="7" ry="13" fill="#4fc882" transform="rotate(20 70 20)"/>
+      <circle id="ant" cx="50" cy="8" r="4" fill="#ffd166"/>
+      <path class="body" d="M50 14c24 0 38 16 38 40s-14 38-38 38S12 78 12 54s14-40 38-40z" fill="url(#g)"/>
+      <g class="eye" style="transform-origin:36px 50px"><ellipse cx="36" cy="50" rx="6" ry="8" fill="#10251a"/><circle cx="38" cy="47" r="2" fill="#fff"/></g>
+      <g class="eye" style="transform-origin:64px 50px"><ellipse cx="64" cy="50" rx="6" ry="8" fill="#10251a"/><circle cx="66" cy="47" r="2" fill="#fff"/></g>
+      <ellipse cx="26" cy="64" rx="6" ry="3.5" fill="#ff9aa8" opacity=".6"/><ellipse cx="74" cy="64" rx="6" ry="3.5" fill="#ff9aa8" opacity=".6"/>
+      <ellipse id="mouth" cx="50" cy="70" rx="7" ry="2" fill="#10251a"/>
+    </svg>
+  </div>
+</div>
+<script>
+(function () {
+  var $ = function (i) { return document.getElementById(i); };
+  var cfg = {}; location.hash.slice(1).split('&').forEach(function (kv) { var p = kv.split('='); if (p[0]) cfg[decodeURIComponent(p[0])] = decodeURIComponent(p[1] || ''); });
+  var provider = cfg.provider === 'openai' ? 'openai' : 'gemini', model = cfg.model || (provider === 'openai' ? 'gpt-realtime' : 'gemini-2.5-flash-native-audio-preview-09-2025');
+  var wrap = $('wrap'), ws = null, muted = false, ended = false, setupInfo = null, mic = null, outCtx = null, playAt = 0, sources = [], analyser = null, captionT = 0;
+
+  function app(call, body) {
+    try {
+      if (window.PyToolNative) return Promise.resolve(JSON.parse(window.PyToolNative.agent(call, JSON.stringify(body || {}))));
+      if (window.PyTool) return window.PyTool.agent(call, body || {});
+    } catch (e) { return Promise.resolve({ ok: false, error: String(e) }); }
+    return Promise.resolve({ ok: false, error: 'The pet runs inside the PyCmd app.' });
+  }
+  function state(s) { wrap.className = s + (muted ? ' muted' : ''); }
+  var compact = cfg.compact === '1';   // the phone: the app draws the bubble next to a small pet
+  if (compact) { $('bubble').style.display = 'none'; $('bar').style.display = 'none'; }
+  function say(text, keep) {
+    if (compact) { clearTimeout(captionT); app('pet_caption', { text: text }); if (!keep) captionT = setTimeout(function () { app('pet_caption', { text: '' }); }, 6000); return; }
+    var b = $('bubble'); b.textContent = text; b.classList.add('on'); clearTimeout(captionT);
+    if (!keep) captionT = setTimeout(function () { b.classList.remove('on'); }, 6000);
+  }
+  function fail(text) { state('err'); say(text, true); }
+
+  /* ---------------------------------------------------------------- audio: microphone in, speech out */
+  function b64(buf) { var u = new Uint8Array(buf), s = ''; for (var i = 0; i < u.length; i += 0x8000) s += String.fromCharCode.apply(null, u.subarray(i, i + 0x8000)); return btoa(s); }
+  function unb64(s) { var bin = atob(s), u = new Uint8Array(bin.length); for (var i = 0; i < bin.length; i++) u[i] = bin.charCodeAt(i); return u; }
+  function startMic(rate, send) {
+    if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) return Promise.reject(new Error('This screen cannot use the microphone.'));
+    return navigator.mediaDevices.getUserMedia({ audio: { channelCount: 1, echoCancellation: true, noiseSuppression: true, autoGainControl: true } }).then(function (stream) {
+      var ctx = new (window.AudioContext || window.webkitAudioContext)({ sampleRate: rate });
+      var src = ctx.createMediaStreamSource(stream), node = ctx.createScriptProcessor(2048, 1, 1);
+      node.onaudioprocess = function (e) {
+        if (muted || !ws || ws.readyState !== 1) return;
+        var f = e.inputBuffer.getChannelData(0), pcm = new Int16Array(f.length), peak = 0;
+        for (var i = 0; i < f.length; i++) { var v = Math.max(-1, Math.min(1, f[i])); pcm[i] = v < 0 ? v * 0x8000 : v * 0x7fff; peak = Math.max(peak, Math.abs(v)); }
+        $('lvl').style.boxShadow = '0 0 0 ' + Math.round(peak * 14) + 'px rgba(95,211,141,.45)';
+        send(b64(pcm.buffer));
+      };
+      src.connect(node); node.connect(ctx.destination);
+      mic = { stream: stream, ctx: ctx, node: node };
+    });
+  }
+  function play(b64data) {
+    if (!outCtx) { outCtx = new (window.AudioContext || window.webkitAudioContext)({ sampleRate: 24000 }); analyser = outCtx.createAnalyser(); analyser.fftSize = 256; analyser.connect(outCtx.destination); mouth(); }
+    var u = unb64(b64data), n = u.length >> 1, buf = outCtx.createBuffer(1, n, 24000), ch = buf.getChannelData(0), dv = new DataView(u.buffer);
+    for (var i = 0; i < n; i++) ch[i] = dv.getInt16(i * 2, true) / 0x8000;
+    var s = outCtx.createBufferSource(); s.buffer = buf; s.connect(analyser);
+    playAt = Math.max(playAt, outCtx.currentTime + 0.03); s.start(playAt); playAt += buf.duration;
+    sources.push(s); s.onended = function () { sources.splice(sources.indexOf(s), 1); if (!sources.length && !ended) state(muted ? 'muted' : 'listening'); };
+    state('speaking');
+  }
+  function hush() { sources.slice().forEach(function (s) { try { s.stop(); } catch (e) {} }); sources = []; if (outCtx) playAt = outCtx.currentTime; }
+  function mouth() {
+    var data = new Uint8Array(analyser.frequencyBinCount);
+    (function tick() {
+      if (ended) return; analyser.getByteTimeDomainData(data); var peak = 0;
+      for (var i = 0; i < data.length; i++) peak = Math.max(peak, Math.abs(data[i] - 128));
+      $('mouth').setAttribute('ry', String(2 + Math.min(9, peak / 6))); requestAnimationFrame(tick);
+    })();
+  }
+
+  /* ---------------------------------------------------------------- the PyCmd screen, for the model's eyes */
+  function screenshot() {
+    return app('pet_screen', {}).then(function (r) { if (!r || !r.ok || !r.data) throw new Error((r && r.error) || 'no picture'); return r; });
+  }
+
+  /* ---------------------------------------------------------------- tools: the AI agent's, run through the app */
+  var LOOK = { name: 'look_at_screen', description: 'See what is on the PyCmd app screen right now (only the PyCmd app). Use it when the user says this, here, look, or asks about the screen.', parameters: { type: 'object', properties: {} } };
+  function cleanSchema(s) {   // Gemini accepts a subset of JSON Schema
+    if (!s || typeof s !== 'object') return { type: 'object', properties: {} };
+    var out = {}, t = s.type;
+    if (Array.isArray(t)) t = t.filter(function (x) { return x !== 'null'; })[0];
+    out.type = (t || (s.properties ? 'object' : 'string')).toUpperCase();
+    if (s.description) out.description = String(s.description).slice(0, 300);
+    if (s.enum) out.enum = s.enum.map(String);
+    if (out.type === 'OBJECT') { out.properties = {}; Object.keys(s.properties || {}).forEach(function (k) { out.properties[k] = cleanSchema(s.properties[k]); }); if (s.required && s.required.length) out.required = s.required.filter(function (k) { return out.properties[k]; }); if (!Object.keys(out.properties).length) delete out.properties; }
+    if (out.type === 'ARRAY') out.items = cleanSchema(s.items || { type: 'string' });
+    if (!s.type && !s.properties) out.type = 'STRING';
+    return out;
+  }
+  function runTool(name, args) {
+    if (name === 'look_at_screen') return screenshot().then(function (r) { sendImage(r); return { ok: true, result: 'The screenshot of PyCmd is attached in this conversation now - look at it and answer.' }; }, function (e) { return { ok: false, result: 'Could not see the screen: ' + e.message }; });
+    say('⚙ ' + name.replace(/_/g, ' ') + '…');
+    return app('tool', { name: name, args: args || {}, settings: { mode: 'do' } }).then(function (r) { return { ok: !!(r && r.ok !== false), result: String((r && (r.text || r.error)) || 'done').slice(0, 6000) }; });
+  }
+  var sendImage = function () {};
+
+  /* ---------------------------------------------------------------- Gemini Live */
+  function gemini() {
+    var url = 'wss://generativelanguage.googleapis.com/ws/google.ai.generativelanguage.v1beta.GenerativeService.BidiGenerateContent?key=' + encodeURIComponent(setupInfo.key);
+    ws = new WebSocket(url);
+    var ready = false, heard = '', spoke = '';
+    ws.onopen = function () {
+      ws.send(JSON.stringify({ setup: {
+        model: model.indexOf('models/') === 0 ? model : 'models/' + model,
+        generationConfig: { responseModalities: ['AUDIO'], speechConfig: { voiceConfig: { prebuiltVoiceConfig: { voiceName: 'Puck' } } } },
+        systemInstruction: { parts: [{ text: setupInfo.system }] },
+        tools: [{ functionDeclarations: [LOOK].concat(setupInfo.tools).map(function (t) { var d = { name: t.name, description: t.description }; var p = cleanSchema(t.parameters); if (p.properties) d.parameters = p; return d; }) }],
+        outputAudioTranscription: {}, inputAudioTranscription: {} } }));
+    };
+    sendImage = function (r) { ws.send(JSON.stringify({ realtimeInput: { video: { data: r.data, mimeType: r.mime || 'image/jpeg' } } })); };
+    ws.onmessage = function (ev) {
+      (typeof ev.data === 'string' ? Promise.resolve(ev.data) : ev.data.text()).then(function (txt) {
+        var m; try { m = JSON.parse(txt); } catch (e) { return; }
+        if (m.setupComplete && !ready) {
+          ready = true;
+          startMic(16000, function (data) { ws.send(JSON.stringify({ realtimeInput: { audio: { data: data, mimeType: 'audio/pcm;rate=16000' } } })); })
+            .then(function () { state('listening'); say('Hi! I\'m listening - ask me anything about PyCmd.'); }, function (e) { fail('🎤 ' + e.message + ' Allow the microphone, then tap me.'); });
+        }
+        var sc = m.serverContent;
+        if (sc) {
+          if (sc.interrupted) { hush(); spoke = ''; }
+          ((sc.modelTurn && sc.modelTurn.parts) || []).forEach(function (p) { if (p.inlineData && p.inlineData.data) play(p.inlineData.data); });
+          if (sc.inputTranscription && sc.inputTranscription.text) { heard += sc.inputTranscription.text; say('🗨 ' + heard); }
+          if (sc.outputTranscription && sc.outputTranscription.text) { spoke += sc.outputTranscription.text; heard = ''; say(spoke); }
+          if (sc.turnComplete) { spoke = ''; heard = ''; }
+        }
+        if (m.toolCall && m.toolCall.functionCalls) {
+          state('thinking');
+          Promise.all(m.toolCall.functionCalls.map(function (c) { return runTool(c.name, c.args).then(function (r) { return { id: c.id, name: c.name, response: { result: r.result, ok: r.ok } }; }); }))
+            .then(function (responses) { if (ws && ws.readyState === 1) ws.send(JSON.stringify({ toolResponse: { functionResponses: responses } })); });
+        }
+        if (m.goAway) say('The session is ending soon - tap me to start a new one.', true);
+      });
+    };
+    ws.onclose = function (e) { if (!ended) closed(e.reason || ('code ' + e.code)); };
+    ws.onerror = function () {};
+  }
+
+  /* ---------------------------------------------------------------- OpenAI Realtime */
+  function openai() {
+    var beta = /preview/.test(model);
+    var protos = ['realtime', 'openai-insecure-api-key.' + setupInfo.key]; if (beta) protos.push('openai-beta.realtime-v1');
+    ws = new WebSocket('wss://api.openai.com/v1/realtime?model=' + encodeURIComponent(model), protos);
+    var tools = [LOOK].concat(setupInfo.tools).map(function (t) { return { type: 'function', name: t.name, description: t.description, parameters: t.parameters || { type: 'object', properties: {} } }; });
+    var spoke = '';
+    ws.onopen = function () {
+      var session = beta
+        ? { modalities: ['audio', 'text'], instructions: setupInfo.system, voice: 'alloy', input_audio_format: 'pcm16', output_audio_format: 'pcm16', turn_detection: { type: 'server_vad' }, input_audio_transcription: { model: 'whisper-1' }, tools: tools, tool_choice: 'auto' }
+        : { type: 'realtime', instructions: setupInfo.system, audio: { input: { format: { type: 'audio/pcm', rate: 24000 }, turn_detection: { type: 'server_vad' } }, output: { format: { type: 'audio/pcm', rate: 24000 }, voice: 'marin' } }, tools: tools, tool_choice: 'auto' };
+      ws.send(JSON.stringify({ type: 'session.update', session: session }));
+      startMic(24000, function (data) { ws.send(JSON.stringify({ type: 'input_audio_buffer.append', audio: data })); })
+        .then(function () { state('listening'); say('Hi! I\'m listening - ask me anything about PyCmd.'); }, function (e) { fail('🎤 ' + e.message + ' Allow the microphone, then tap me.'); });
+    };
+    sendImage = function (r) { ws.send(JSON.stringify({ type: 'conversation.item.create', item: { type: 'message', role: 'user', content: [{ type: 'input_image', image_url: 'data:' + (r.mime || 'image/jpeg') + ';base64,' + r.data }] } })); };
+    ws.onmessage = function (ev) {
+      var m; try { m = JSON.parse(ev.data); } catch (e) { return; }
+      var t = m.type || '';
+      if (t === 'response.output_audio.delta' || t === 'response.audio.delta') play(m.delta);
+      else if (t === 'response.output_audio_transcript.delta' || t === 'response.audio_transcript.delta') { spoke += m.delta || ''; say(spoke); }
+      else if (t === 'response.done') spoke = '';
+      else if (t === 'input_audio_buffer.speech_started') { hush(); spoke = ''; state('listening'); }
+      else if (t === 'response.function_call_arguments.done') {
+        state('thinking'); var args = {}; try { args = JSON.parse(m.arguments || '{}'); } catch (e) {}
+        runTool(m.name, args).then(function (r) {
+          if (!ws || ws.readyState !== 1) return;
+          ws.send(JSON.stringify({ type: 'conversation.item.create', item: { type: 'function_call_output', call_id: m.call_id, output: JSON.stringify(r) } }));
+          ws.send(JSON.stringify({ type: 'response.create' }));
+        });
+      } else if (t === 'error') say('⚠ ' + ((m.error && m.error.message) || 'error'), true);
+    };
+    ws.onclose = function (e) { if (!ended) closed(e.reason || ('code ' + e.code)); };
+    ws.onerror = function () {};
+  }
+
+  /* ---------------------------------------------------------------- life */
+  function stopAll() {
+    hush(); if (mic) { try { mic.node.disconnect(); mic.stream.getTracks().forEach(function (t) { t.stop(); }); mic.ctx.close(); } catch (e) {} mic = null; }
+    if (ws) { try { ws.close(); } catch (e) {} ws = null; }
+  }
+  function closed(why) { stopAll(); fail('I lost the connection (' + why + '). Tap me to try again.'); }
+  function start() {
+    stopAll(); ended = false; state('connecting'); say('Waking up…');
+    app('pet_setup', { provider: provider }).then(function (r) {
+      if (!r || !r.ok) return fail((r && r.error) || 'The pet could not start.');
+      setupInfo = r;
+      try { provider === 'openai' ? openai() : gemini(); } catch (e) { fail(e.message); }
+    });
+  }
+  function toggleMute() {
+    if (!ws || wrap.classList.contains('err')) return start();
+    muted = !muted; if (muted) hush();
+    state(muted ? 'muted' : 'listening'); say(muted ? 'Muted - tap me to talk again.' : 'I\'m listening.');
+  }
+  function end() { ended = true; stopAll(); app('pet', { on: false }); }
+  var downT = 0, held = false;
+  $('pet').addEventListener('pointerdown', function () { held = false; clearTimeout(downT); downT = setTimeout(function () { held = true; if (compact) { say('Bye! Pick a voice model in the AI agent to call me back.'); setTimeout(end, 900); } else wrap.classList.toggle('menu'); }, 650); });
+  $('pet').addEventListener('pointerup', function () { clearTimeout(downT); if (!held) toggleMute(); });
+  $('bMute').onclick = toggleMute;
+  $('bEnd').onclick = end;
+  $('bLook').onclick = function () { if (ws) runTool('look_at_screen', {}).then(function () { say('👀 I sent myself the screen - ask me about it.'); }); };
+  window.PET = { say: function (text) {   // text typed in the AI agent while the pet is on
+    if (!ws || ws.readyState !== 1) return;
+    if (provider === 'openai') { ws.send(JSON.stringify({ type: 'conversation.item.create', item: { type: 'message', role: 'user', content: [{ type: 'input_text', text: text }] } })); ws.send(JSON.stringify({ type: 'response.create' })); }
+    else ws.send(JSON.stringify({ clientContent: { turns: [{ role: 'user', parts: [{ text: text }] }], turnComplete: true } }));
+  }, end: end, restart: start, stop: function () { ended = true; stopAll(); } };
+  setInterval(function () { if (!ended && !muted && Math.random() < 0.25) { var e = document.querySelectorAll('.eye'); e.forEach(function (x) { x.style.transform = 'scaleY(.1)'; }); setTimeout(function () { e.forEach(function (x) { x.style.transform = ''; }); }, 140); } }, 1800);
+  start();
+})();
+</script>
+</body></html>

@@ -1,17 +1,24 @@
 # Prebuilt APK
 
-`PyCmd-11.0.2.apk` — ready to install, nothing else needed.
+`PyCmd-11.1.0.apk` — ready to install, nothing else needed.
 
 | | |
 |---|---|
 | Package | `com.expstudio.pycmd.debug` |
-| Version | 11.0.2 |
+| Version | 11.1.0 |
 | Size | 27 MB |
 | Signed with | the key in [`keystore/`](../keystore/), committed so updates can install over it |
 | Works on | Android 7.0 (API 24) and newer, **arm64-v8a and x86_64** — every phone since about 2016, and emulators |
 | SHA-256 | see [SHA256SUMS.txt](SHA256SUMS.txt) |
 
 The universal APK, as in 2.7.0: one file for a phone and for an emulator.
+
+## What is new in 11.1.0
+
+- **Voice pet:** in the AI agent pick a voice model (🎙 Gemini Live or OpenAI Realtime). A little pet floats over every tab - talk to it, interrupt it, let it look at the PyCmd screen (only PyCmd's) and change things live: notes, Creator, Office, files, the terminal. Tap it to mute, hold it to end.
+- **Attachments in the AI agent:** up to 3 files or pictures a message, 100 KB together - or paste a screenshot.
+- **Cloud storage:** 2.5 MB per account, 500 KB a file.
+- **Fixed:** the Terminal opened a shell by itself and could garble when switching sides.
 
 ## What is new in 11.0.2
 

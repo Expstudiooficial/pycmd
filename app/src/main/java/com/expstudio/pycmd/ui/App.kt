@@ -968,6 +968,9 @@ fun PyCmdRoot(viewModel: MainViewModel = viewModel()) {
                 )
             }
           }
+          // 11.1: the voice pet floats over every tab while a voice model is picked in the AI agent
+          val petConfig by viewModel.pet.collectAsState()
+          petConfig?.let { cfg -> PetOverlay(cfg, viewModel, Modifier.align(androidx.compose.ui.Alignment.BottomEnd)) }
         }
     }
 

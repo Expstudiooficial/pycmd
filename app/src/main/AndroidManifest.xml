@@ -21,6 +21,8 @@
          their own audio sessions. Not a runtime permission; Android wants it
          declared before it hands out an AudioEffect. -->
     <uses-permission android:name="android.permission.MODIFY_AUDIO_SETTINGS" />
+    <!-- 11.1: the voice pet listens (only while it is on) -->
+    <uses-permission android:name="android.permission.RECORD_AUDIO" />
 
     <!--
       Since Android 11 an app cannot see what else is installed unless it says

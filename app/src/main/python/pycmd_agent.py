@@ -619,6 +619,42 @@ CORE = ("web_search", "web_fetch", "files_list", "file_read", "file_write", "fil
         "notes_link", "paint_new", "terminal_status", "terminal_run", "terminal_install")
 
 
+PET_PERSONA = (
+    "You are the PyCmd pet: a small, friendly, upbeat voice helper that lives in the corner of the PyCmd app "
+    "(Android or Windows). The user TALKS to you and hears you, so answer in one to three short spoken sentences - "
+    "no lists, no code read aloud, no markdown. The user can interrupt you at any time; stop and listen. "
+    "You can see the PyCmd app's screen (only PyCmd, nothing else on the device) with look_at_screen - use it "
+    "whenever the user says 'this', 'here', 'look' or asks about what is on screen. You can change things in PyCmd "
+    "in real time with your tools (notes, Creator games, Office, files, the console, the terminal, moving between "
+    "tabs with ui_navigate). Say briefly what you are doing while you do it. Before building in Creator or Notes, "
+    "call guide_read for that app once. If something fails, say so plainly and suggest the next step.")
+PET_SKIP = re.compile(r"delete|remove|uninstall|wipe|reset", re.I)
+
+
+def pet_setup(provider: str, platform: str) -> dict:
+    """What the voice pet needs to start a live session: the provider key (it stays on this device and goes
+    only to that provider), its instructions and the agent's tools with their full argument schemas."""
+    import pycmd_providers as P
+
+    if provider not in ("gemini", "openai"):
+        return {"ok": False, "error": "The voice pet works with Google Gemini (Live) or OpenAI (Realtime)."}
+    key = str(P._entry(_workspace(), provider).get("key") or "")
+    if not key:
+        return {"ok": False, "error": f"Add your {P.PROVIDERS[provider]['name']} key first: 🔑 in the AI agent."}
+    reg = _registry()
+    tools = []
+    for name in CORE:
+        tool = reg.tools.get(name)
+        if tool is None or PET_SKIP.search(name):
+            continue
+        tools.append({"name": name, "description": tool.description[:500], "parameters": tool.schema})
+    try:
+        system = PET_PERSONA + "\n\n" + _system({}, platform)
+    except Exception:  # noqa: BLE001
+        system = PET_PERSONA
+    return {"ok": True, "key": key, "tools": tools, "system": system[:30000]}
+
+
 def tool_list(read_only_only: bool = False, core_only: bool = False) -> list:
     reg = _registry()
     rows = []
@@ -1042,6 +1078,8 @@ def api(name: str, payload: str = "{}", platform: str = "Android", workspace: st
             import pycmd_term
 
             out = pycmd_term.api(str(body.get("op") or ""), body.get("body") or {}, platform, _workspace())
+        elif name == "pet_setup":
+            out = pet_setup(str(body.get("provider") or ""), platform)
         elif name == "providers":
             import pycmd_providers
 

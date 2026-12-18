@@ -3826,6 +3826,38 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
     private val _webTool = MutableStateFlow("calc")
     val webTool: StateFlow<String> = _webTool.asStateFlow()
 
+    /** 11.1: the voice pet - on while a voice model (Gemini Live, OpenAI Realtime) is picked in the AI agent. */
+    data class PetConfig(val provider: String, val model: String)
+    private val petPrefs get() = getApplication<Application>().getSharedPreferences("pet", 0)
+    private val _pet = MutableStateFlow(
+        petPrefs.getString("provider", null)?.let { p -> PetConfig(p, petPrefs.getString("model", "").orEmpty()) },
+    )
+    val pet: StateFlow<PetConfig?> = _pet.asStateFlow()
+    /** What the pet says, for the speech bubble next to it. */
+    private val _petCaption = MutableStateFlow("")
+    val petCaption: StateFlow<String> = _petCaption.asStateFlow()
+    /** Text typed in the AI agent while the pet is on: it goes to the pet. */
+    val petSay = kotlinx.coroutines.flow.MutableSharedFlow<String>(extraBufferCapacity = 8)
+
+    fun petCall(name: String, json: String): String = runCatching {
+        val o = org.json.JSONObject(json)
+        when (name) {
+            "pet_say" -> petSay.tryEmit(o.optString("text"))
+            "pet_caption" -> _petCaption.value = o.optString("text").take(240)
+            else -> {
+                val provider = o.optString("provider")
+                if (o.optBoolean("on") && provider.isNotEmpty()) {
+                    _pet.value = PetConfig(provider, o.optString("model"))
+                    petPrefs.edit().putString("provider", provider).putString("model", o.optString("model")).apply()
+                } else {
+                    _pet.value = null; _petCaption.value = ""
+                    petPrefs.edit().clear().apply()
+                }
+            }
+        }
+        "{\"ok\":true}"
+    }.getOrElse { "{\"ok\":false,\"error\":" + org.json.JSONObject.quote(it.message ?: "pet") + "}" }
+
     /** 11.0.1: the Console tab has two sides - "python" (the console) and "terminal" (Linux shells). */
     private val _consoleMode = MutableStateFlow("python")
     val consoleMode: StateFlow<String> = _consoleMode.asStateFlow()
@@ -3838,6 +3870,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
 
     /** A file from a tool page into <workspace>/tools. */
     fun agentCall(name: String, json: String): String {
+        if (name == "pet" || name == "pet_say" || name == "pet_caption") return petCall(name, json)
         val reply = engine.agentCallBlocking(name, json, workspaceRootPath())
         if (name == "tool") viewModelScope.launch { refreshFiles(_files.value.directory ?: workspace.root) }
         return reply
