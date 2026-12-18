@@ -216,8 +216,23 @@ def test(workspace: str, pid: str) -> dict:
 
 # ---------------------------------------------------------------- the chat itself
 
+def _no_pictures(messages: list) -> list:
+    """The same chat with pictures turned into a note - for models that cannot see."""
+    out = []
+    for m in messages:
+        c = m.get("content")
+        if isinstance(c, list):
+            text = " ".join(p.get("text", "") for p in c if isinstance(p, dict) and p.get("type") == "text")
+            pics = sum(1 for p in c if isinstance(p, dict) and p.get("type") == "image_url")
+            m = dict(m, content=text + f"\n\n[{pics} picture(s) were attached, but this model cannot see pictures - "
+                                       "say so, and suggest a model that can, such as Gemini or GPT-4o.]")
+        out.append(m)
+    return out
+
+
 def _flatten(messages: list) -> list:
     """The same chat without native tool messages, for models that cannot take them: steps become plain text."""
+    messages = _no_pictures(messages)
     out = []
     for m in messages:
         if m.get("tool_calls"):
@@ -253,9 +268,16 @@ def chat(workspace: str, pid: str, model: str, messages: list, tools: list = Non
         reply = _request(_base(pid, e) + "/chat/completions", _headers(pid, key), body)
     except ProviderError as error:
         reply, code = None, getattr(error, "code", 0)
+        # A model that cannot see pictures: ask again with them as a note.
+        if code in (400, 413, 415, 422) and any(isinstance(m.get("content"), list) for m in body["messages"]):
+            body["messages"] = messages = _no_pictures(body["messages"])
+            try:
+                reply = _request(_base(pid, e) + "/chat/completions", _headers(pid, key), body)
+            except ProviderError as again:
+                error, code = again, getattr(again, "code", 0)
         # Some providers refuse the earlier tool steps in the history (their format differs a little):
         # ask again with those steps written out as text, tools still on.
-        if code in (400, 422) and any(m.get("tool_calls") or m.get("role") == "tool" for m in messages):
+        if reply is None and code in (400, 422) and any(m.get("tool_calls") or m.get("role") == "tool" for m in messages):
             body["messages"] = _flatten(messages)
             try:
                 reply = _request(_base(pid, e) + "/chat/completions", _headers(pid, key), body)

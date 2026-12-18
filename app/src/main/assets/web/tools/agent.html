@@ -77,6 +77,11 @@ html,body{height:100%;overflow:hidden}body{display:flex;flex-direction:column}
 .setup{margin-top:14px}.setup button{padding:12px 18px;border-radius:14px;font-size:15px}
 [data-pycmd-motion=reduced] #onb *,[data-pycmd-motion=reduced] #onb{animation:none!important;transition:none!important}[data-pycmd-motion=reduced] #onb .chk *{stroke-dashoffset:0}[data-pycmd-motion=reduced] #onb .conf{display:none}
 @media (prefers-reduced-motion:reduce){#onb *,#onb{animation:none!important;transition:none!important}#onb .chk *{stroke-dashoffset:0}#onb .conf{display:none}}
+.atts{display:flex;gap:6px;flex-wrap:wrap;margin:0 0 6px}.atts:empty{display:none}
+.att{display:flex;align-items:center;gap:6px;background:var(--k-hi);border:1px solid var(--k-line);border-radius:10px;padding:4px 6px 4px 8px;font-size:12px;max-width:220px;animation:msg-in .3s cubic-bezier(.2,.9,.25,1) both}
+.att img{width:28px;height:28px;object-fit:cover;border-radius:6px}.att span{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.att b{font-weight:400;color:var(--k-mut)}.att button{padding:0 6px;border:0;background:none}
+.ufiles{display:flex;gap:6px;flex-wrap:wrap;margin-top:6px}.ufiles img{max-width:160px;max-height:120px;border-radius:8px;display:block}.ufiles .f{font-size:12px;background:var(--k-sur);border:1px solid var(--k-line);border-radius:8px;padding:3px 8px}
+#attach{padding:7px 10px}
 </style></head>
 <body>
 <div class="top"><b>✦ Agent</b><span class="meter" id="meter">…</span>
@@ -85,7 +90,8 @@ html,body{height:100%;overflow:hidden}body{display:flex;flex-direction:column}
   <button id="cmp" title="Compact this chat (summarise it to save tokens)">✂</button><button id="rout" title="Routines">⏱</button><button id="newc" title="New chat">＋</button><button id="hist" title="Chats">☰</button><button id="set" title="Settings">⚙</button></div>
 <div id="banner"></div><div id="log"></div>
 <div class="foot"><div class="chips" id="chips"></div>
-  <div class="in"><textarea id="q" rows="1" placeholder="Ask PyCmd to do something…"></textarea><button class="p" id="send">Send</button><button id="stop" hidden class="bad">Stop</button></div></div>
+  <div class="atts" id="atts"></div>
+  <div class="in"><button id="attach" title="Attach up to 3 files or pictures (100 KB together)" aria-label="Attach files">📎</button><input type="file" id="attfile" multiple hidden accept="image/*,.txt,.md,.py,.js,.ts,.json,.csv,.html,.css,.xml,.yaml,.yml,.toml,.ini,.log,.java,.kt,.c,.cpp,.h,.cs,.go,.rs,.rb,.php,.sh,.sql,.pcmd"><textarea id="q" rows="1" placeholder="Ask PyCmd to do something…"></textarea><button class="p" id="send">Send</button><button id="stop" hidden class="bad">Stop</button></div></div>
 <div class="side" id="side"><div class="p" id="panel"></div></div>
 <div id="onb" role="dialog" aria-modal="true" aria-label="Set up a free AI"><div class="aur"></div><div class="stars"></div><div class="box"><div class="dots" id="obdots"><i></i><i></i><i></i><i></i></div><div id="obs"></div></div></div>
 <script>
@@ -213,7 +219,18 @@ PT.boot(function () {
       sm.querySelector('.b').textContent = it.content; sm.querySelector('.h').onclick = function () { sm.classList.toggle('open'); };
       return sm;
     }
-    if (it.role === 'user') { var u = PT.el('<div class="msg user' + (it.auto ? ' auto' : '') + '"></div>'); u.textContent = it.auto ? '↻ ' + it.content.replace(/^\(auto\) /, '') : it.content; return u; }
+    if (it.role === 'user') {
+      var u = PT.el('<div class="msg user' + (it.auto ? ' auto' : '') + '"></div>'); u.textContent = it.auto ? '↻ ' + it.content.replace(/^\(auto\) /, '') : it.content;
+      if (it.attachments && it.attachments.length) {
+        var fs = document.createElement('div'); fs.className = 'ufiles';
+        it.attachments.forEach(function (a) {
+          if (a.kind === 'image') { var im = document.createElement('img'); im.src = a.data; im.alt = a.name; im.title = a.name; fs.appendChild(im); }
+          else { var f = document.createElement('span'); f.className = 'f'; f.textContent = '📄 ' + a.name; fs.appendChild(f); }
+        });
+        u.appendChild(fs);
+      }
+      return u;
+    }
     if (it.role === 'assistant') {
       var a = PT.el('<div class="msg ai">' + md(it.content) + '<div class="meta"><span>' + time(it.at) + (it.tokens ? ' · ' + it.tokens + ' tokens' : '') + '</span><button>Copy</button>' + (i === cur.items.length - 1 ? '<button>Retry</button>' : '') + '</div></div>');
       var bs = a.querySelectorAll('button');
@@ -240,7 +257,7 @@ PT.boot(function () {
   function thinking(on, text) { var t = document.querySelector('.think.live'); if (t) { if (on) { t.querySelector('.tt').textContent = text || 'Thinking…'; return; } t.remove(); } if (on) { var d = PT.el('<div class="think live in"><span class="tdots"><b></b><b></b><b></b></span><span class="tt"></span></div>'); d.querySelector('.tt').textContent = text || 'Thinking…'; $('log').appendChild(d); scroll(); } }
   function setBusy(b) { busy = b; $('stop').hidden = !b; $('send').textContent = b ? 'Queue' : 'Send'; $('q').placeholder = b ? 'Type the next thing - it runs when this is done…' : 'Ask PyCmd to do something…'; }
   // ---- the loop
-  function history() { return cur.items.filter(function (x) { return x.role === 'user' || x.role === 'assistant' || x.role === 'summary' || (x.role === 'tool' && x.ok != null); }).map(function (x) { return x.role === 'tool' ? { role: 'tool', name: x.name, args: x.args || {}, content: (x.ok === false ? 'ERROR: ' : '') + (x.content || '') } : x.role === 'summary' ? { role: 'user', content: '(Summary of our earlier conversation - you wrote it, continue from it)\n' + x.content } : { role: x.role, content: x.content }; }); }
+  function history() { return cur.items.filter(function (x) { return x.role === 'user' || x.role === 'assistant' || x.role === 'summary' || (x.role === 'tool' && x.ok != null); }).map(function (x) { return x.role === 'tool' ? { role: 'tool', name: x.name, args: x.args || {}, content: (x.ok === false ? 'ERROR: ' : '') + (x.content || '') } : x.role === 'summary' ? { role: 'user', content: '(Summary of our earlier conversation - you wrote it, continue from it)\n' + x.content } : (x.attachments && x.attachments.length ? { role: x.role, content: x.content, attachments: x.attachments } : { role: x.role, content: x.content }); }); }
   // ---- compacting: the model rewrites the old part of the chat as a dense summary
   function compactNow(manual, then) {
     if (!cur || busy && manual) return then && then();
@@ -263,10 +280,15 @@ PT.boot(function () {
   }
   $('cmp').onclick = function () { compactNow(true); };
   function send(text, opt) {
-    opt = opt || {}; text = String(text || '').trim(); if (!text) return;
-    if (busy) { queue.push({ text: text, chat: cur && cur.id }); draw(); PT.toast('Queued - it runs when this is done'); return; }
+    opt = opt || {}; text = String(text || '').trim();
+    var files = opt.auto ? [] : pending.splice(0); drawAtts();
+    if (!text && files.length) text = files.length > 1 ? 'Look at these files.' : 'Look at this file.';
+    if (!text) return;
+    if (busy) { queue.push({ text: text, chat: cur && cur.id, files: files }); draw(); PT.toast('Queued - it runs when this is done'); return; }
     if (!cur) newChat();
-    cur.items.push({ role: 'user', content: text, at: Date.now(), auto: !!opt.auto });
+    var msg = { role: 'user', content: text, at: Date.now(), auto: !!opt.auto };
+    if (files.length) msg.attachments = files;
+    cur.items.push(msg);
     if (!cur.title || cur.title === 'New chat') cur.title = (opt.title || text).slice(0, 40);
     keepChats(); draw(); setBusy(true); stopped = false;
     run = { tokens: 0, rounds: 0, retries: 0, started: Date.now(), chat: cur };
@@ -324,7 +346,7 @@ PT.boot(function () {
     if (run && S.sound && Date.now() - run.started > 15000) { try { PT.beep(660, .15); setTimeout(function () { PT.beep(990, .2); }, 180); } catch (e) {} }
     if (run && run.tokens) cur.items[cur.items.length - 1].task = run.tokens;
     var next = queue.shift();
-    if (next) { var c = chats.filter(function (x) { return x.id === next.chat; })[0]; if (c) cur = c; setTimeout(function () { send(next.text); }, 300); }
+    if (next) { var c = chats.filter(function (x) { return x.id === next.chat; })[0]; if (c) cur = c; setTimeout(function () { if (next.files && next.files.length) pending = next.files.concat(pending).slice(0, MAXN); send(next.text); }, 300); }
     else if (next) queue.unshift(next);
     checkRoutines();
   }
@@ -610,6 +632,39 @@ PT.boot(function () {
   // ---- input
   var QUICK = ['Search the web for today\'s tech news', 'What can you do?', 'List my files', 'Find free lofi music and download one', 'Play some music', 'Make a Python script that prints the date and run it', 'Add a note: buy milk', 'Show my Creator games', 'Switch to the halloween theme', 'What is on my screen?', 'Run "pip list" in the console'];
   QUICK.forEach(function (q) { var b = document.createElement('button'); b.textContent = q; b.onclick = function () { send(q); }; $('chips').appendChild(b); });
+  /* Attachments: up to 3 files, 100 KB together. Text files go to the model as text, pictures as pictures. */
+  var pending = [], MAXN = 3, MAXB = 100 * 1024;
+  function used() { return pending.reduce(function (n, a) { return n + a.size; }, 0); }
+  function kb(n) { return n < 1024 ? n + ' B' : Math.ceil(n / 1024) + ' KB'; }
+  function drawAtts() {
+    var box = $('atts'); box.innerHTML = '';
+    pending.forEach(function (a, i) {
+      var c = document.createElement('div'); c.className = 'att';
+      if (a.kind === 'image') { var im = document.createElement('img'); im.src = a.data; c.appendChild(im); }
+      var n = document.createElement('span'); n.textContent = a.name; c.appendChild(n);
+      var z = document.createElement('b'); z.textContent = kb(a.size); c.appendChild(z);
+      var x = document.createElement('button'); x.textContent = '×'; x.title = 'Remove'; x.onclick = function () { pending.splice(i, 1); drawAtts(); }; c.appendChild(x);
+      box.appendChild(c);
+    });
+  }
+  function addFile(f) {
+    if (pending.length >= MAXN) return PT.toast('Up to 3 files a message.');
+    if (used() + f.size > MAXB) return PT.toast(f.name + ' is ' + kb(f.size) + ' - files can be 100 KB together (' + kb(MAXB - used()) + ' left).');
+    var image = /^image\//.test(f.type), rd = new FileReader();
+    rd.onload = function () {
+      var data = String(rd.result || '');
+      if (!image && /[\u0000-\u0008\u000e-\u001f]/.test(data.slice(0, 2000))) return PT.toast(f.name + ' is not a text file or a picture - the AI cannot read it.');
+      if (pending.length >= MAXN || used() + f.size > MAXB) return;
+      pending.push({ name: f.name, kind: image ? 'image' : 'text', size: f.size, data: data }); drawAtts();
+    };
+    if (image) rd.readAsDataURL(f); else rd.readAsText(f);
+  }
+  $('attach').onclick = function () { $('attfile').value = ''; $('attfile').click(); };
+  $('attfile').onchange = function () { Array.prototype.forEach.call(this.files || [], addFile); };
+  $('q').addEventListener('paste', function (e) {   // a pasted screenshot becomes an attachment
+    var items = (e.clipboardData && e.clipboardData.items) || [];
+    Array.prototype.forEach.call(items, function (it) { if (it.kind === 'file' && /^image\//.test(it.type)) { var f = it.getAsFile(); if (f) { e.preventDefault(); addFile(new File([f], 'pasted.png', { type: f.type })); } } });
+  });
   $('send').onclick = function () { var v = $('q').value; $('q').value = ''; grow(); send(v); };
   $('stop').onclick = function () { stopped = true; queue = []; var w = cur && cur.items.filter(function (x) { return x.waiting; })[0]; if (w) w.answer(false); };
   $('q').onkeydown = function (e) { if (e.key === 'Enter' && S.enter && !e.shiftKey) { e.preventDefault(); $('send').click(); } };

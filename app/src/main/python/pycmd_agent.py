@@ -765,14 +765,51 @@ NUDGE = ("You pasted the content instead of doing it. Do not show it to me - cal
          "in the workspace (pick a sensible file name), or the right tool to do what I asked.")
 
 
+MAX_ATTACH = 100 * 1024   # 3 files a message, 100 KB together (the page checks too)
+
+
+def _with_attachments(content: str, files, pictures: bool) -> object:
+    """A user message with its attached files: text files written into it, pictures as image parts
+    (OpenAI-style, which the providers' chat endpoints take). Older pictures become a note."""
+    parts, total = [], 0
+    for f in (files or [])[:3]:
+        if not isinstance(f, dict):
+            continue
+        name, data = str(f.get("name") or "file")[:120], str(f.get("data") or "")
+        total += len(data)
+        if total > MAX_ATTACH * 4 // 3 + 4096:
+            content += f"\n\n[{name}: left out - attachments are 100 KB together at most]"
+            continue
+        if f.get("kind") == "image" and data.startswith("data:image/"):
+            if pictures:
+                parts.append({"type": "image_url", "image_url": {"url": data}})
+                content += f"\n\n[Picture attached: {name}]"
+            else:
+                content += f"\n\n[Picture {name} was attached earlier]"
+        else:
+            content += f"\n\n[Attached file: {name}]\n```\n{data}\n```"
+    return [{"type": "text", "text": content}] + parts if parts else content
+
+
+def _text_of(content) -> str:
+    if isinstance(content, list):
+        return " ".join(p.get("text", "") if p.get("type") == "text" else "[picture]" for p in content if isinstance(p, dict))
+    return str(content or "")
+
+
 def _messages(history: list, settings: dict, platform: str) -> list:
     sent = [{"role": "system", "content": _system(settings or {}, platform)}]
     recent = history[-MAX_HISTORY:]
     body = []
+    last_user = max([i for i, m in enumerate(recent) if m["role"] == "user"] or [-1])
     for i, m in enumerate(recent):
         content = str(m.get("content") or "")
         if m["role"] != "tool":
-            body.append({"role": m["role"], "content": content})
+            if m["role"] == "user" and m.get("attachments"):
+                # pictures go with the newest message only: each one costs the model a lot
+                body.append({"role": "user", "content": _with_attachments(content, m["attachments"], i == last_user)})
+            else:
+                body.append({"role": m["role"], "content": content})
             continue
         limit = OLD_RESULT if i < len(recent) - KEEP_FULL else MAX_RESULT
         if len(content) > limit:
@@ -784,7 +821,7 @@ def _messages(history: list, settings: dict, platform: str) -> list:
             content += ("\n\n(That worked. If the user's request is now complete, do NOT call any more tools - "
                         "reply with a short summary of what you did. Otherwise call the next tool.)")
         body.append({"role": "tool", "tool_call_id": cid, "name": str(m.get("name") or "tool"), "content": content or "(no output)"})
-    size = lambda: sum(len(x["content"]) + len(json.dumps(x.get("tool_calls", ""))) for x in body) + len(sent[0]["content"])
+    size = lambda: sum(len(_text_of(x["content"])) + len(json.dumps(x.get("tool_calls", ""))) for x in body) + len(sent[0]["content"])
     while len(body) > 1 and size() > MAX_CHARS:  # auto-compact: drop the oldest turns
         body.pop(0)
         while body and body[0]["role"] == "tool":
