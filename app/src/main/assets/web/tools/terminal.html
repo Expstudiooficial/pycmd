@@ -111,7 +111,8 @@ PT.boot(function () {
     var s = { id: info.id, info: info, term: term, fit: fit, pane: pane, ended: info.done, delay: 16, out: '', sendT: 0, cols: 0, rows: 0 };
     term.onData(function (d) { input(s, d); });
     term.onBinary(function (d) { input(s, d); });
-    if (history) term.write(history);
+    // the kept scrollback can start in the middle of a colour code: start it at a line, with colours reset
+    if (history) { var nl = history.indexOf('\n'); term.write('\x1b[0m' + (nl > 0 && nl < 4000 ? history.slice(nl + 1) : history)); }
     S.list.push(s); return s;
   }
   var mod = { ctrl: false, alt: false };
@@ -124,7 +125,9 @@ PT.boot(function () {
   function flushOut(s) { var d = s.out; s.out = ''; if (d) call('write', { id: s.id, data: d }).then(function () { s.delay = 8; kick(); }); }
   function resize(s) {
     if (!s || s.pane.hidden) return;
+    if (s.pane.clientWidth < 120 || s.pane.clientHeight < 60 || document.hidden) return;   // hidden or switching: keep the size it had
     try { s.fit.fit(); } catch (e) {}
+    if (s.term.cols < 20 || s.term.rows < 5) return;
     if (s.term.cols !== s.cols || s.term.rows !== s.rows) { s.cols = s.term.cols; s.rows = s.term.rows; if (!s.ended) call('resize', { id: s.id, cols: s.cols, rows: s.rows }); }
   }
   function show(s) {
@@ -330,9 +333,7 @@ PT.boot(function () {
     if (!r || !r.ok) { setup(); return; }
     var live = (r.sessions || []);
     if (!live.length) {
-      var last = PT.get('term.last', ''), k = S.kinds.filter(function (x) { return x.id === last && x.ready; })[0];
-      setup(); if (k && !(r.job && !r.job.done)) open(k.id);
-      pump(); return;
+      setup(); pump(); return;   // nothing opens by itself: a shell starts only when you press Open
     }
     Promise.all(live.map(function (info) { return call('attach', { id: info.id }); })).then(function (rs) {
       rs.forEach(function (a, i) { if (a && a.ok) makeTerm(a.session, a.history); });

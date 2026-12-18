@@ -725,7 +725,8 @@ function toolScreen(page, title) {
         (page === 'optimize' && ['optimize', 'job_start', 'job_poll'].includes(call)) ||
         (page === 'terminal' && call === 'term');
       if (!view.PyTool) view.PyTool = { save: (name, data, base64) => PyCmd.call('tool.save', { name, data, base64 }), open: (url) => PyCmd.call('url.open', { url }),
-        agent: (call, body) => ok(call) ? PyCmd.call('agent.step', { call, body }) : Promise.resolve({ ok: false, error: 'not allowed from this page' }) };
+        agent: (call, body) => (page === 'agent' && (call === 'pet' || call === 'pet_say')) ? Promise.resolve(window.petCall(call, body || {}))
+          : ok(call) ? PyCmd.call('agent.step', { call, body }) : Promise.resolve({ ok: false, error: 'not allowed from this page' }) };
       if (window.lookFrame) window.lookFrame(frame);
     };
     frame.addEventListener('load', wire); holder.appendChild(frame); screen.appendChild(holder); setTimeout(wire, 0);
@@ -756,4 +757,40 @@ Object.assign(window.Screens, {
     (mode === 'terminal' ? shells : python)(side);
   };
   window.Screens.terminal = function () { PyCmd.state.consoleMode = 'terminal'; setTimeout(() => go('console'), 0); };
+})();
+
+/* 11.1: the voice pet - a live voice session (Gemini Live or OpenAI Realtime) in a small frame that floats over
+   every screen while a voice model is picked in the AI agent. It hears you, talks back, sees the PyCmd window
+   (only that) and uses the agent's tools. */
+(function () {
+  let frame = null;
+  const save = (cfg) => PyCmd.call('agent.step', { call: 'store_put', body: { items: { 'pet.cfg': cfg ? JSON.stringify(cfg) : null } } }).catch(() => {});
+  function show(cfg) {
+    hide();
+    frame = PyCmd.el('iframe', { class: 'pet-frame', title: 'PyCmd pet', allow: 'microphone; autoplay', allowtransparency: 'true',
+      src: '/web/tools/pet.html#provider=' + encodeURIComponent(cfg.provider) + '&model=' + encodeURIComponent(cfg.model || '') });
+    frame.addEventListener('load', () => {
+      const view = frame.contentWindow; if (!view) return;
+      view.PyTool = { agent: (call, body) => {
+        if (call === 'pet') { window.petCall('pet', { on: false }); return Promise.resolve({ ok: true }); }
+        if (call === 'pet_screen') return PyCmd.call('pet.screen', {});
+        if (['pet_setup', 'tool', 'store_get', 'store_put'].includes(call)) return PyCmd.call('agent.step', { call, body });
+        return Promise.resolve({ ok: false, error: 'not allowed from the pet' });
+      } };
+    });
+    document.body.appendChild(frame);
+  }
+  function hide() { if (frame) { try { frame.contentWindow.PET && frame.contentWindow.PET.stop(); } catch (e) {} frame.remove(); frame = null; } }
+  window.petCall = function (call, body) {
+    if (call === 'pet_say') { try { frame && frame.contentWindow.PET && frame.contentWindow.PET.say(String(body.text || '')); } catch (e) {} return { ok: true }; }
+    if (body.on && body.provider) { const cfg = { provider: body.provider, model: body.model || '' }; save(cfg); show(cfg); }
+    else { save(null); hide(); }
+    return { ok: true };
+  };
+  // back after a restart: the pet stays until another model is picked
+  setTimeout(() => {
+    PyCmd.call('agent.step', { call: 'store_get', body: {} }).then((r) => {
+      try { const cfg = r && r.ok && r.data && r.data['pet.cfg'] && JSON.parse(r.data['pet.cfg']); if (cfg && cfg.provider) show(cfg); } catch (e) {}
+    }).catch(() => {});
+  }, 1500);
 })();

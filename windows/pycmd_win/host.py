@@ -36,8 +36,8 @@ import traceback
 
 from . import (android, builtins, bundle, disk, files, install, known,
                langs, portable, runner, setup_all, store, toolchains, updates)
-VERSION = "11.0.2"
-BUILD = 36
+VERSION = "11.1.0"
+BUILD = 37
 
 _engine_ready = False
 
@@ -1390,6 +1390,74 @@ def _h_window_fullscreen(host: Host, payload: dict) -> dict:
 
 
 HANDLERS["window.fullscreen"] = _h_window_fullscreen
+
+
+def _png(width: int, height: int, rgb: bytes) -> bytes:
+    """A PNG from raw RGB rows, without any imaging library."""
+    import struct
+    import zlib
+
+    stride = width * 3
+    raw = b"".join(b"\x00" + rgb[y * stride:(y + 1) * stride] for y in range(height))
+
+    def chunk(kind, data):
+        return struct.pack(">I", len(data)) + kind + data + struct.pack(">I", zlib.crc32(kind + data) & 0xFFFFFFFF)
+
+    return (b"\x89PNG\r\n\x1a\n" + chunk(b"IHDR", struct.pack(">IIBBBBB", width, height, 8, 2, 0, 0, 0))
+            + chunk(b"IDAT", zlib.compress(raw, 6)) + chunk(b"IEND", b""))
+
+
+def _h_pet_screen(host, payload):
+    """11.1: what the voice pet sees - the PyCmd window only (PrintWindow of its own window), as a small PNG."""
+    if os.name != "nt":
+        return {"ok": False, "error": "The pet can see the screen in the Windows app."}
+    import base64
+    import ctypes
+    from ctypes import wintypes
+
+    user32, gdi32 = ctypes.windll.user32, ctypes.windll.gdi32
+    user32.FindWindowW.restype = wintypes.HWND
+    hwnd = user32.FindWindowW(None, "PyCmd")
+    if not hwnd:
+        return {"ok": False, "error": "The PyCmd window was not found."}
+    rect = wintypes.RECT()
+    user32.GetClientRect(hwnd, ctypes.byref(rect))
+    w, h = rect.right - rect.left, rect.bottom - rect.top
+    if w <= 0 or h <= 0:
+        return {"ok": False, "error": "The PyCmd window is minimised."}
+    hdc = user32.GetDC(hwnd)
+    mem = gdi32.CreateCompatibleDC(hdc)
+    bmp = gdi32.CreateCompatibleBitmap(hdc, w, h)
+    old = gdi32.SelectObject(mem, bmp)
+    try:
+        user32.PrintWindow(hwnd, mem, 3)   # client area, with what WebView2 renders (PW_RENDERFULLCONTENT)
+
+        class BMIH(ctypes.Structure):
+            _fields_ = [("biSize", wintypes.DWORD), ("biWidth", wintypes.LONG), ("biHeight", wintypes.LONG),
+                        ("biPlanes", wintypes.WORD), ("biBitCount", wintypes.WORD), ("biCompression", wintypes.DWORD),
+                        ("biSizeImage", wintypes.DWORD), ("biXPelsPerMeter", wintypes.LONG), ("biYPelsPerMeter", wintypes.LONG),
+                        ("biClrUsed", wintypes.DWORD), ("biClrImportant", wintypes.DWORD)]
+
+        info = BMIH(ctypes.sizeof(BMIH), w, -h, 1, 32, 0, 0, 0, 0, 0, 0)
+        buf = ctypes.create_string_buffer(w * h * 4)
+        gdi32.GetDIBits(mem, bmp, 0, h, buf, ctypes.byref(info), 0)
+    finally:
+        gdi32.SelectObject(mem, old)
+        gdi32.DeleteObject(bmp)
+        gdi32.DeleteDC(mem)
+        user32.ReleaseDC(hwnd, hdc)
+    step = max(1, -(-max(w, h) // 900))          # every n-th pixel: at most ~900 px across
+    raw = buf.raw
+    rows = []
+    for y in range(0, h, step):
+        line = raw[y * w * 4:(y + 1) * w * 4]
+        px = line[0::4 * step], line[1::4 * step], line[2::4 * step]   # B, G, R
+        rows.append(bytes(b for trio in zip(px[2], px[1], px[0]) for b in trio))
+    sw, sh = len(range(0, w, step)), len(rows)
+    return {"ok": True, "mime": "image/png", "data": base64.b64encode(_png(sw, sh, b"".join(rows))).decode("ascii")}
+
+
+HANDLERS["pet.screen"] = _h_pet_screen
 
 
 def call(host: Host, name: str, payload=None) -> dict:

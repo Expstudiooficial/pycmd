@@ -281,6 +281,11 @@ PT.boot(function () {
   $('cmp').onclick = function () { compactNow(true); };
   function send(text, opt) {
     opt = opt || {}; text = String(text || '').trim();
+    if (!opt.auto && isLive(S.models[S.provider])) {
+      if (!text) return; if (!cur) newChat();
+      cur.items.push({ role: 'user', content: text, at: Date.now() }, { role: 'assistant', content: '🎙 Sent to your pet - it answers out loud. Pick a normal model at the top to chat in text again.', at: Date.now() });
+      keepChats(); draw(); call('pet_say', { text: text }); return;
+    }
     var files = opt.auto ? [] : pending.splice(0); drawAtts();
     if (!text && files.length) text = files.length > 1 ? 'Look at these files.' : 'Look at this file.';
     if (!text) return;
@@ -378,6 +383,14 @@ PT.boot(function () {
       if (!cur || !cur.items.length) draw();
     });
   }
+  var LIVE = { gemini: ['gemini-2.5-flash-native-audio-preview-09-2025', 'gemini-live-2.5-flash-preview', 'gemini-2.0-flash-live-001'],
+    openai: ['gpt-realtime', 'gpt-realtime-mini', 'gpt-4o-realtime-preview', 'gpt-4o-mini-realtime-preview'] };
+  function isLive(n) { return /(^|[-_])live([-_]|$)|native-audio|realtime/i.test(String(n || '')); }
+  function petFor(model) {
+    if (isLive(model) && (S.provider === 'gemini' || S.provider === 'openai')) {
+      call('pet', { on: true, provider: S.provider, model: model }).then(function (r) { if (r && r.ok === false) PT.toast(r.error || 'The pet could not start here.'); else PT.toast('🎙 Your pet is here - talk to it! It stays on every tab until you pick another model.'); });
+    } else call('pet', { on: false });
+  }
   function models(fresh) {
     var sel = $('mdl'), pid = S.provider, p = PROV.filter(function (x) { return x.id === pid; })[0];
     var want = S.models[pid] || (p && p.model) || '';
@@ -388,7 +401,16 @@ PT.boot(function () {
       if (pid !== S.provider) return;
       if (!r.ok) { PT.toast(r.error || 'Could not load the models'); return; }
       sel.innerHTML = ''; var list = r.models.slice(); if (want && list.indexOf(want) < 0) list.unshift(want);
+      list = list.filter(function (n) { return !isLive(n); });
       list.forEach(function (n) { var o = document.createElement('option'); o.value = n; o.textContent = n; sel.appendChild(o); });
+      // 11.1: voice models - picking one wakes the pet, which floats over every tab and talks with you
+      var live = (LIVE[pid] || []).concat(r.models.filter(isLive)).filter(function (n, i, a) { return a.indexOf(n) === i; });
+      if (live.length) {
+        var g = document.createElement('optgroup'); g.label = '🎙 Voice pet - talk live, it sees PyCmd';
+        live.forEach(function (n) { var o = document.createElement('option'); o.value = n; o.textContent = '🎙 ' + n; g.appendChild(o); });
+        sel.appendChild(g);
+        if (want && isLive(want)) list.push(want);
+      }
       var more = document.createElement('option'); more.value = '__refresh'; more.textContent = '↻ Reload the list'; sel.appendChild(more);
       sel.value = want && list.indexOf(want) >= 0 ? want : list[0] || '';
       if (!S.models[pid] && sel.value) { S.models[pid] = sel.value; saveSet(); }
@@ -677,7 +699,7 @@ PT.boot(function () {
     else if (cur && cur.items.length) note('Switched to ' + provName(S.provider) + ' - the chat carries on.');
     models(false);
   };
-  $('mdl').onchange = function () { if ($('mdl').value === '__refresh') return models(true); S.models[S.provider] = $('mdl').value; saveSet(); meter(); };
+  $('mdl').onchange = function () { if ($('mdl').value === '__refresh') return models(true); var was = S.models[S.provider]; S.models[S.provider] = $('mdl').value; saveSet(); meter(); if (isLive($('mdl').value) || isLive(was)) petFor($('mdl').value); };
   $('keys').onclick = providers;
   $('mode').value = S.mode; $('mode').onchange = function () { S.mode = $('mode').value; saveSet(); PT.toast({ ask: 'It asks before changing anything', auto: 'It acts without asking', read: 'It only reads' }[S.mode]); };
   $('newc').onclick = function () { if (!busy) newChat(); };
