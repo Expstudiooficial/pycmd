@@ -562,7 +562,7 @@ def import_text(text: str, mode: str = "merge") -> dict:
 
 # ------------------------------------------------------------ cloud storage
 #
-# 450 KB of files per account on pycmd.pages.dev: small code, notes, configs.
+# 2.5 MB of files per account on pycmd.pages.dev: small code, notes, configs.
 # Paths are relative ("notes/todo.md"); content travels as base64 so any file
 # works, and the website stores it compressed.
 
@@ -596,12 +596,12 @@ def file_get(path: str) -> dict:
     return reply
 
 
-MAX_UPLOAD = 100 * 1024   # one file in cloud storage, at most (the whole of it is 450 KB)
+MAX_UPLOAD = 500 * 1024   # one file in cloud storage, at most (the whole of it is 2.5 MB)
 
 
 def file_put(path: str, data: bytes) -> dict:
     if len(data) > MAX_UPLOAD:
-        return {"ok": False, "error": f"One cloud file can be at most 100 KB; this one is {len(data) // 1024 + 1} KB. "
+        return {"ok": False, "error": f"One cloud file can be at most 500 KB; this one is {len(data) // 1024 + 1} KB. "
                                       "Keep it on the device instead."}
     code, reply = _call("PUT", "files/" + _quoted(path),
                         {"content_b64": _base64.b64encode(data).decode("ascii")},
@@ -621,7 +621,7 @@ def file_upload(local_path: str, remote_path: str = "") -> dict:
     """A file from this device into cloud storage."""
     local_path = os.path.expanduser(local_path)
     if os.path.getsize(local_path) > MAX_UPLOAD:
-        return {"ok": False, "error": "That file is over 100 KB, the most one cloud file can be."}
+        return {"ok": False, "error": "That file is over 500 KB, the most one cloud file can be."}
     with open(local_path, "rb") as handle:
         data = handle.read()
     return file_put(remote_path or os.path.basename(local_path), data)

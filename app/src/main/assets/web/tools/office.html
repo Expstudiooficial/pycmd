@@ -141,10 +141,10 @@ function openDoc(id){var m=meta(id);if(!m||!TOOLS[m.type])return;unmount();var d
 function openUtil(id){unmount();curTool=TOOLS[id];curTool.mount(main,null,api);window.scrollTo(0,0)}
 function addBtn(p,t,fn){var b=document.createElement('button');b.textContent=t;on(b,'click',fn);p.appendChild(b);return b}
 function saveDevice(c){persist();var t=TOOLS[c.m.type];dl(safe(c.m.name)+'.'+t.ext,JSON.stringify({pyoffice:1,type:c.m.type,name:c.m.name,data:c.data}))}
-var CLOUD_FILE=95*1024,CLOUD_TOTAL=450*1024;
+var CLOUD_FILE=500*1024,CLOUD_TOTAL=2560*1024;
 function cloud(c){persist();var size=c.m.size,others=docs.filter(function(d){return d.cloud&&d.id!==c.m.id}).reduce(function(a,d){return a+d.size},0);
- if(size>CLOUD_FILE)return dlg('Too big for the cloud','<p>This file is <b>'+fsz(size)+'</b>. The cloud accepts files up to <b>100 KB</b> (we stop at 95 KB to be safe), and 450 KB in total. Images and big sheets make files large.</p><p>Please use <b>Save to device</b> instead - there is no size limit there.</p>',[{t:'Close'},{t:'💾 Save to device',c:'p',fn:function(){saveDevice(c)}}]);
- if(others+size>CLOUD_TOTAL)return dlg('Cloud is full','<p>Files already marked for the cloud use '+fsz(others)+' of the 450 KB total. Remove one in My files, or save this one to the device.</p>',[{t:'Close'},{t:'💾 Save to device',c:'p',fn:function(){saveDevice(c)}}]);
+ if(size>CLOUD_FILE)return dlg('Too big for the cloud','<p>This file is <b>'+fsz(size)+'</b>. The cloud accepts files up to <b>500 KB</b>, and 2.5 MB in total. Images and big sheets make files large.</p><p>Please use <b>Save to device</b> instead - there is no size limit there.</p>',[{t:'Close'},{t:'💾 Save to device',c:'p',fn:function(){saveDevice(c)}}]);
+ if(others+size>CLOUD_TOTAL)return dlg('Cloud is full','<p>Files already marked for the cloud use '+fsz(others)+' of the 2.5 MB total. Remove one in My files, or save this one to the device.</p>',[{t:'Close'},{t:'💾 Save to device',c:'p',fn:function(){saveDevice(c)}}]);
  c.m.cloud=!c.m.cloud;save();PT.toast(c.m.cloud?'Marked for cloud ('+fsz(size)+' fits)':'Removed from cloud')}
 /* open a file from the device */
 function importText(text,file){var nm=(file.name||'file').replace(/\.[^.]+$/,''),ext=(file.name||'').split('.').pop().toLowerCase(),m;
@@ -166,7 +166,7 @@ function home(){unmount();var h='<div class="row" style="margin-bottom:10px"><h2
 function openTool(id){var t=TOOLS[id];if(t.util)return openUtil(id);var l=docs.filter(function(d){return d.type===id});if(!l.length)openDoc(create(id).id);else files(id)}
 function files(filter){unmount();filter=filter||'';var h='<div class="card"><div class="row"><h2 class="grow" style="margin:0">'+(filter?TOOLS[filter].icon+' '+E(TOOLS[filter].name):'📁 My files')+'</h2>'+(filter?'<button class="p" id="fn">＋ New</button><button id="fa">All files</button>':'<select id="ff"><option value="">All tools</option>'+ORDER.filter(function(i){return!TOOLS[i].util}).map(function(i){return'<option value="'+i+'">'+E(TOOLS[i].name)+'</option>'}).join('')+'</select>')+'<button id="fo">⬆ Open from device</button></div>';
  var l=docs.filter(function(d){return!filter||d.type===filter}).sort(function(a,b){return b.mod-a.mod}),tot=l.reduce(function(a,d){return a+d.size},0),cl=docs.filter(function(d){return d.cloud}).reduce(function(a,d){return a+d.size},0);
- h+='<p class="mut">'+l.length+' file(s), '+fsz(tot)+' in app storage. Cloud-marked: '+fsz(cl)+' of 450 KB.</p>';
+ h+='<p class="mut">'+l.length+' file(s), '+fsz(tot)+' in app storage. Cloud-marked: '+fsz(cl)+' of 2.5 MB.</p>';
  if(!l.length)h+='<p class="mut">Nothing here yet.</p>';
  l.forEach(function(d){h+='<div class="fl" data-id="'+d.id+'"><span style="font-size:20px">'+TOOLS[d.type].icon+'</span><span class="nm" data-a="o">'+E(d.name)+'</span><span class="tag">'+E(TOOLS[d.type].name)+'</span>'+(d.cloud?'<span class="tag" title="marked for cloud">☁</span>':'')+'<span class="mut">'+fsz(d.size)+' · '+new Date(d.mod).toLocaleString()+'</span><span class="row" style="gap:4px"><button data-a="o">Open</button><button data-a="r">Rename</button><button data-a="c">Duplicate</button><button data-a="s">💾</button><button class="bad" data-a="d">Delete</button></span></div>'});
  h+='</div>';main.innerHTML=h;
