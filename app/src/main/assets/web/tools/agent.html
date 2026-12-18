@@ -127,7 +127,7 @@ PT.boot(function () {
   function order() { chats.sort(function (a, b) { return (b.pin ? 1 : 0) - (a.pin ? 1 : 0) || (b.upd || b.at || 0) - (a.upd || a.at || 0); }); }
   var deleted = PT.get('agent.deleted', []);
   function forget(c) { deleted.unshift(c.id); deleted = deleted.slice(0, 80); PT.set('agent.deleted', deleted); }
-  // ---- the cloud copy (compressed, in your 450 KB cloud storage)
+  // ---- the cloud copy (compressed, in your 2.5 MB cloud storage)
   var upT = 0, cloudInfo = '', synced = false;   // never upload before the cloud copy was read and merged
   function upload() {
     if (!S.cloud || !synced) return; clearTimeout(upT);

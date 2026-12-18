@@ -120,6 +120,11 @@ footer{padding:50px 0 60px;border-top:1px solid var(--line);color:var(--mut);fon
 @media (max-width:900px){.hero .wrap,.key,.paint,.dl{grid-template-columns:1fr}.demo{transform:none}.f,.f.w3,.f.w4{grid-column:span 6}.links{display:none}.orbx{min-height:320px}section{padding:72px 0}}
 @media (max-width:520px){.navr .btn{display:none}.hero{padding-top:40px}.lead{font-size:17px}.ctas .btn{flex:1 1 100%;justify-content:center}}
 @media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}.rv{opacity:1;transform:none}.m,.tp{opacity:1;transform:none}}
+.term-sec{display:grid;grid-template-columns:1fr 1.15fr;gap:40px;align-items:center}@media(max-width:860px){.term-sec{grid-template-columns:1fr}}
+.tdemo{border:1px solid var(--line);border-radius:18px;overflow:hidden;background:#0d1210;box-shadow:0 30px 60px -30px rgba(0,0,0,.45)}
+.tdemo pre{margin:0;padding:16px 18px;min-height:250px;font:13px/1.55 ui-monospace,"Cascadia Mono",Consolas,monospace;color:#d7e3da;white-space:pre-wrap}
+.tdemo .p{color:#5fd38d;font-weight:700}.tdemo .d{color:#7f8f85}.tdemo .cur{display:inline-block;width:8px;height:15px;background:#5fd38d;vertical-align:-2px;animation:tblink 1s steps(1) infinite}
+@keyframes tblink{50%{opacity:0}}
 </style>
 </head>
 <body>
@@ -154,12 +159,19 @@ footer{padding:50px 0 60px;border-top:1px solid var(--line);color:var(--mut);fon
   <div class="bento">
     <div class="f w4 rv"><div class="ic">✦</div><h3>An AI agent that does things <span class="tag">10.0</span></h3><p>Ask in plain words. It uses your files, Python, the console and every tool in PyCmd - and you watch each step.</p><ul><li>Your own key: 14 providers, NVIDIA NIM, Gemini and Groq free</li><li>The model list comes live from your provider</li><li>Asks before changing anything (or just does it - your call)</li></ul></div>
     <div class="f w2 rv"><div class="ic">&gt;_</div><h3>Console &amp; editor</h3><p>Python 3.13 built in, packages, a real editor, servers you can open in the browser, and 50 languages to learn.</p></div>
-    <div class="f w2 rv"><div class="ic">🎮</div><h3>Creator</h3><p>2D and 3D games from blocks - 390+ of them - with templates. The AI builds and edits them block by block, and one tap exports a game that plays in any browser.</p></div>
+    <div class="f w2 rv"><div class="ic">🎮</div><h3>Creator <span class="tag">11</span></h3><p>2D and 3D games from blocks - 390+ of them - with templates. Export a game as an Android app, a Windows .exe or a web page - from your phone or your PC.</p></div>
     <div class="f w2 rv"><div class="ic">🗒</div><h3>Notes, live</h3><p>Boards of cards, to-dos, arrows and sections. The AI makes whole boards and moves, ticks and arranges cards while you watch - one Undo takes it back.</p></div>
-    <div class="f w2 rv"><div class="ic">📄</div><h3>Office</h3><p>Quill (Word files), Cells (110+ functions, Excel files), slides with smart guides and full-screen shows, flowcharts and real PDFs.</p></div>
+    <div class="f w2 rv"><div class="ic">📄</div><h3>Office <span class="tag">11</span></h3><p>Quill (Word files), Cells - workbooks with sheets, a ribbon, fill handle, merges, templates and 140+ functions - slides, flowcharts and real PDFs.</p></div>
     <div class="f w3 rv"><div class="ic">🎨</div><h3>Paint, now an animator</h3><p>Design with layers and shapes - or draw a skeleton, pose it and animate it. Export GIFs, sprite sheets for games, or video.</p></div>
+    <div class="f w3 rv"><div class="ic">🐧</div><h3>A real Linux terminal <span class="tag">11</span></h3><p>Alpine or Ubuntu on your phone - no root - and WSL, BusyBox, PowerShell on the PC. <code>apt install</code> anything, right next to the Python console.</p></div>
+    <div class="f w3 rv"><div class="ic">☁</div><h3>2.5 MB of cloud, free</h3><p>Sign in and your Notes, games and files follow you between phone and PC. Learn progress too.</p></div>
     <div class="f w3 rv"><div class="ic">🔌</div><h3>Plugins &amp; MCP</h3><p>Switch features on and off, add plugins, and let other AI apps drive PyCmd through its MCP server - the same tools the agent has.</p></div>
   </div>
+</div></section>
+
+<section id="terminal"><div class="wrap term-sec">
+  <div class="head rv"><div class="eye">New in 11 · Console › Terminal</div><h2>Linux in your pocket.</h2><p>A real Linux terminal inside PyCmd: Alpine (4 MB) or Ubuntu (30 MB), downloaded once and then offline. Install compilers, Node.js, git or any CLI. Your PyCmd files are right there in <code>~/PyCmd</code>.</p></div>
+  <div class="tdemo rv" aria-label="A terminal installing packages"><div class="bar"><i></i><i></i><i></i><span>&gt;_ Terminal · Alpine Linux</span></div><pre id="tty"></pre></div>
 </div></section>
 
 <section id="ai" style="background:var(--bg2)"><div class="wrap key">
@@ -208,7 +220,8 @@ footer{padding:50px 0 60px;border-top:1px solid var(--line);color:var(--mut);fon
   <div class="head rv"><div class="eye">FAQ</div><h2>Before you ask.</h2></div>
   <details class="rv"><summary>Is PyCmd really free?</summary><div class="ans">Yes - the apps, every tool in them, and updates. The AI agent uses your own key from an AI provider; NVIDIA NIM, Google Gemini, Groq and others give free keys.</div></details>
   <details class="rv"><summary>Where does my AI key go?</summary><div class="ans">It stays on your device, in your PyCmd workspace, and is sent only to the provider it belongs to. PyCmd's servers never see it.</div></details>
-  <details class="rv"><summary>Do I need an account?</summary><div class="ans">No. An account is only for keeping PyCmd Learn progress, Notes and a little cloud storage the same on your phone and PC.</div></details>
+  <details class="rv"><summary>Do I need an account?</summary><div class="ans">No. An account is only for keeping PyCmd Learn progress, Notes and 2.5 MB of cloud storage the same on your phone and PC.</div></details>
+  <details class="rv"><summary>Is the Linux terminal real Linux?</summary><div class="ans">Yes. On Android it is Alpine or Ubuntu running in proot inside PyCmd's own folder - real packages, no root, nothing changed on your phone. On Windows it uses WSL when you have it, or BusyBox, PowerShell and Command Prompt.</div></details>
   <details class="rv"><summary>Does it work offline?</summary><div class="ans">The console, the editor, Creator, Notes, Office and Paint all work offline. The AI agent and web search need the internet.</div></details>
   <details class="rv"><summary>What happened to Local AI?</summary><div class="ans">It was removed in 10.0 in favour of your own provider key, which is faster and smarter on any device. Running a model on your own computer still works: choose <b>Custom</b> and point it at LM Studio, Ollama or vLLM.</div></details>
 </div></section>
@@ -300,6 +313,29 @@ footer{padding:50px 0 60px;border-top:1px solid var(--line);color:var(--mut);fon
     $('ctaW').href = $('dW').href;
   }).catch(function () { $('vW').textContent = 'Latest version'; });
 }());
+</script>
+
+<script>
+(function () {
+  var el = document.getElementById('tty'); if (!el) return;
+  var P = '<span class="p">root@pycmd</span>:<span style="color:#7fb4ff">~</span># ';
+  var steps = [['apk add python3 nodejs git', ['(1/14) Installing python3 (3.12.8)', '(14/14) Installing git (2.47.1)', 'OK: 112 MiB in 42 packages']],
+    ['python3 -c "print(6*7)"', ['42']], ['ls ~/PyCmd', ['creator  notes  office  tools  hello.py']], ['node -v', ['v22.11.0']]];
+  var reduce = matchMedia('(prefers-reduced-motion: reduce)').matches, out = '', si = 0;
+  function line(t, cls) { out += (cls ? '<span class="' + cls + '">' + t + '</span>' : t) + '\n'; }
+  function draw(extra) { el.innerHTML = out + (extra || '') + '<span class="cur"></span>'; }
+  function next() {
+    if (si >= steps.length) { setTimeout(function () { out = ''; si = 0; next(); }, 3500); return; }
+    var cmd = steps[si][0], res = steps[si][1], k = 0;
+    (function type() {
+      draw(P + cmd.slice(0, k));
+      if (k++ < cmd.length) return setTimeout(type, reduce ? 0 : 38 + Math.random() * 40);
+      out += P + cmd + '\n'; var j = 0;
+      (function print() { if (j < res.length) { line(res[j++], si === 0 && j < res.length ? 'd' : ''); draw(''); return setTimeout(print, reduce ? 0 : 260); } si++; draw(P); setTimeout(next, reduce ? 300 : 900); })();
+    })();
+  }
+  if ('IntersectionObserver' in window) { var io = new IntersectionObserver(function (e) { if (e[0].isIntersecting) { io.disconnect(); next(); } }); io.observe(el); } else next();
+})();
 </script>
 </body>
 </html>

@@ -231,7 +231,7 @@ def _markdown(board: dict) -> str:
 
 
 CLOUD_PATH = "pycmd/boards.json"
-CLOUD_LIMIT = 100 * 1024  # one cloud upload is at most 100 KB (4.2)
+CLOUD_LIMIT = 500 * 1024  # one cloud file is at most 500 KB; an account holds 2.5 MB
 
 
 def _merge(local: dict, remote: dict) -> tuple:
@@ -257,7 +257,7 @@ def _merge(local: dict, remote: dict) -> tuple:
 
 def _sync(workspace: str, current: str = "") -> dict:
     """Notes on every device: pulls, merges, pushes - through the account's
-    800 KB of cloud storage."""
+    2.5 MB of cloud storage."""
     try:
         from pycmd_teach import cloud
     except ImportError:
@@ -279,7 +279,7 @@ def _sync(workspace: str, current: str = "") -> dict:
         payload = json.dumps(merged).encode("utf-8")
         if len(payload) > CLOUD_LIMIT:
             return {"ok": False, "error": f"Your boards are {len(payload) // 1024} KB with their pictures, and "
-                                          f"cloud storage holds 800 KB. Remove a few pictures to sync."}
+                                          f"one cloud file holds 500 KB. Remove a few pictures to sync."}
         _write(workspace, merged)
         put = cloud.file_put(CLOUD_PATH, payload)
         if put.get("ok") is False:

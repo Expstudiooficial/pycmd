@@ -4080,7 +4080,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
             val rows = reply.optJSONArray("files")
             _account.value = _account.value.copy(
                 cloudUsed = reply.optLong("used"),
-                cloudQuota = reply.optLong("quota", 450 * 1024),
+                cloudQuota = reply.optLong("quota", 2560 * 1024),
                 cloudFiles = (0 until (rows?.length() ?: 0)).mapNotNull { rows?.optJSONObject(it) }
                     .map { CloudFile(it.optString("path"), it.optLong("size")) },
             )

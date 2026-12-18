@@ -35,9 +35,12 @@ const SESSION_DAYS = 90;
 const SERVER_ROUNDS = 1000;
 const MAX_BODY = 400 * 1024;
 // Cloud storage: what each account may keep, in bytes before compression.
-export const QUOTA = 800 * 1024;
+export const QUOTA = 2560 * 1024;   // 2.5 MB per account (12/2026: was 800 KB)
 const MAX_FILES = 500;
-const MAX_FILE_BODY = 1200 * 1024;  // 800 KB as base64, with room for the JSON
+const MAX_FILE = 500 * 1024;          // one file at most (12/2026)
+const MAX_FILE_BODY = 720 * 1024;   // 500 KB as base64, with room for the JSON
+// A D1 row holds at most 2,000,000 bytes, and a file is kept as base64 of its gzip in one row.
+const MAX_STORED = 1_900_000;
 const FILE_PATH = /^(?!\/)(?!.*\.\.)[A-Za-z0-9 _.\-\/]{1,200}$/;
 const MAX_PROGRESS = 300 * 1024;
 const USERNAME = /^[A-Za-z0-9](?:[A-Za-z0-9_.-]{1,22})[A-Za-z0-9]$/;
@@ -546,17 +549,24 @@ async function putFile(db, request, who, path, now) {
   if (!old && (count?.n || 0) >= MAX_FILES) {
     return fail(413, `Cloud storage holds at most ${MAX_FILES} files.`);
   }
+  if (bytes.length > MAX_FILE) {
+    return fail(413, `One file can be at most 500 KB; this one is ${Math.ceil(bytes.length / 1024)} KB.`);
+  }
   const used = await storageUsed(db, who.id) - (old ? old.size : 0);
   if (used + bytes.length > QUOTA) {
     return fail(413, `That does not fit: ${Math.ceil((QUOTA - used) / 1024)} KB of your `
       + `${QUOTA / 1024} KB is free, and the file is ${Math.ceil(bytes.length / 1024)} KB.`,
     { used, quota: QUOTA });
   }
+  const stored = b64(await gzip(bytes));
+  if (stored.length > MAX_STORED) {
+    return fail(413, "That file does not fit in one cloud file.", { used, quota: QUOTA });
+  }
   await db.prepare(
     `INSERT INTO pycmd_files (user_id, path, data, size, updated_at) VALUES (?, ?, ?, ?, ?)
      ON CONFLICT(user_id, path) DO UPDATE SET data = excluded.data, size = excluded.size,
        updated_at = excluded.updated_at`)
-    .bind(who.id, path, b64(await gzip(bytes)), bytes.length, now).run();
+    .bind(who.id, path, stored, bytes.length, now).run();
   return reply(200, { ok: true, path, size: bytes.length, used: used + bytes.length,
     quota: QUOTA });
 }

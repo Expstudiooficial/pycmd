@@ -260,7 +260,7 @@ test("progress is stored compressed, and read back the same", async () => {
   assert.deepEqual((await call(db, "GET", "progress", undefined, { token: t })).body.data, { xp: 5 });
 });
 
-test("cloud storage: 800 KB each, files in and out, quota enforced", async () => {
+test("cloud storage: 2.5 MB each, 500 KB a file, files in and out, quota enforced", async () => {
   const db = freshDb();
   const t = (await call(db, "POST", "signup", { username: "noa", key: KEY_A })).body.token;
   const put = (path, bytes) => call(db, "PUT", "files/" + encodeURIComponent(path),
@@ -269,14 +269,19 @@ test("cloud storage: 800 KB each, files in and out, quota enforced", async () =>
   assert.equal(r.status, 200);
   assert.equal(r.body.size, 12);
   r = await call(db, "GET", "files", undefined, { token: t });
-  assert.deepEqual([r.body.files.length, r.body.used, r.body.quota], [1, 12, 800 * 1024]);
+  assert.deepEqual([r.body.files.length, r.body.used, r.body.quota], [1, 12, 2560 * 1024]);
   r = await call(db, "GET", "files/" + encodeURIComponent("notes/hello.py"), undefined, { token: t });
   assert.equal(Buffer.from(r.body.content_b64, "base64").toString(), "print('hi')\n");
-  r = await put("big.bin", new Uint8Array(800 * 1024));
+  r = await put("big.bin", new Uint8Array(501 * 1024));
+  assert.equal(r.status, 413);
+  assert.match(r.body.error, /at most 500 KB/);
+  for (let i = 0; i < 4; i++) assert.equal((await put("part" + i + ".bin", new Uint8Array(500 * 1024))).status, 200);
+  r = await put("fits.bin", new Uint8Array(500 * 1024));
+  assert.equal(r.status, 200);
+  r = await put("over.bin", new Uint8Array(100 * 1024));
   assert.equal(r.status, 413);
   assert.match(r.body.error, /does not fit/);
-  r = await put("fits.bin", new Uint8Array(800 * 1024 - 12));
-  assert.equal(r.status, 200);
+  for (let i = 0; i < 4; i++) await call(db, "DELETE", "files/part" + i + ".bin", undefined, { token: t });
   r = await put("notes/hello.py", "x");  // replacing frees the old size first
   assert.equal(r.status, 200);
   assert.equal((await put("../escape", "x")).status, 400);
@@ -286,7 +291,7 @@ test("cloud storage: 800 KB each, files in and out, quota enforced", async () =>
   assert.equal(r.body.used, 1);
   assert.equal((await call(db, "DELETE", "files/fits.bin", undefined, { token: t })).status, 404);
   r = await call(db, "GET", "me", undefined, { token: t });
-  assert.deepEqual(r.body.storage, { used: 1, quota: 800 * 1024 });
+  assert.deepEqual(r.body.storage, { used: 1, quota: 2560 * 1024 });
   await call(db, "POST", "account/delete", { key: KEY_A }, { token: t });
   assert.equal(db.db.prepare("SELECT COUNT(*) AS n FROM pycmd_files").get().n, 0);
 });

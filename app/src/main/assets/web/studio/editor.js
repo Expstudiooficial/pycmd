@@ -378,7 +378,7 @@
   ST.saveAs = function () {
     var game = ST.game;
     PC.call('games', { cloud: true }).then(function (info) {
-      var cloud = info.cloud || {}, limit = info.cloud_limit || 460800, kb = ST.sizeKB(ST.cleanGame());
+      var cloud = info.cloud || {}, limit = info.cloud_limit || 512000, kb = ST.sizeKB(ST.cleanGame());
       var name = el('input', { value: $('gname').value || ST.game.name || 'My game', style: 'width:100%' });
       var where = ST.fileName ? ST.where : (info.save_to || ST.where || 'device');   // a game never saved yet goes where the person last chose
       if (where === 'cloud' && !cloud.signed_in) where = 'device';
@@ -386,7 +386,7 @@
         el('div', { class: 'big', text: '📱' }), el('b', { text: 'On this device' }), el('small', { text: 'Files › creator - as big as you like. Recommended.' }));
       var cl = el('button', { class: 'card', onclick: function () { if (cloud.signed_in) pick('cloud'); else ST.toast('Sign in to your PyCmd account first (Learn › Account).', 4000); } },
         el('div', { class: 'big', text: '☁️' }), el('b', { text: 'In your cloud' }),
-        el('small', { text: cloud.signed_in ? 'Opens on your other devices. Only 450 KB for everything.' : 'Sign in to your PyCmd account to use it.' }));
+        el('small', { text: cloud.signed_in ? 'Opens on your other devices. 2.5 MB for everything.' : 'Sign in to your PyCmd account to use it.' }));
       var warn = el('div', {}), fits = true;
       function pick(w) { where = w; show(); }
       function show() {
@@ -400,10 +400,10 @@
           var pct = Math.min(100, Math.round(after / limit * 100)); fits = after <= limit && kb <= 100;
           if (kb > 100) warn.appendChild(el('p', { class: 'warn', text: '⚠ One cloud file can be at most 100 KB and this game is ' + kb + ' KB. Save it on the device.' }));
           var other = (cloud.games || []).filter(function (x) { return x.name !== clean; });
-          warn.appendChild(el('p', { class: 'warn', text: '⚠ Cloud storage is small: 450 KB for all your files. This game is ' + kb + ' KB' +
+          warn.appendChild(el('p', { class: 'warn', text: '⚠ Cloud storage holds 2.5 MB for all your files. This game is ' + kb + ' KB' +
             (kb > 120 ? ' - pictures and sounds make games big, so it fills up fast.' : '.') }));
           warn.appendChild(el('div', { class: 'gauge' + (fits ? '' : ' full') }, el('i', { style: 'width:' + pct + '%' })));
-          warn.appendChild(el('p', { class: 'note', text: fits ? 'After saving: ' + Math.round(after / 1024) + ' KB of 450 KB used (' + pct + '%).' : 'It does not fit - ' + Math.round(after / 1024) + ' KB of 450 KB. Save it on the device instead.' }));
+          warn.appendChild(el('p', { class: 'note', text: fits ? 'After saving: ' + Math.round(after / 1024) + ' KB of 2.5 MB used (' + pct + '%).' : 'It does not fit - ' + Math.round(after / 1024) + ' KB of 2.5 MB. Save it on the device instead.' }));
           if (other.length) warn.appendChild(el('p', { class: 'note', text: 'Your other cloud games: ' + other.map(function (x) { return x.name + ' (' + Math.ceil(x.bytes / 1024) + ' KB)'; }).join(', ') }));
         } else {
           fits = true;
@@ -499,7 +499,7 @@
       });
       body.appendChild(list);
       var c = info.cloud || {};
-      if (c.signed_in) body.appendChild(el('p', { class: 'note', text: '☁ Cloud: ' + Math.round((c.used || 0) / 1024) + ' KB of 450 KB used.' }));
+      if (c.signed_in) body.appendChild(el('p', { class: 'note', text: '☁ Cloud: ' + Math.round((c.used || 0) / 1024) + ' KB of 2.5 MB used.' }));
       var s = ST.sheet('Open a game', body, [{ text: 'Close' }]);
     });
   };
