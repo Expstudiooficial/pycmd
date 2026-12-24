@@ -164,7 +164,8 @@ PT.boot(function () {
     if (k.indexOf('linux:') === 0) {
       s.term.write(dim('PyCmd Terminal · ' + s.info.title + ' · you are root here (only inside this Linux)'));
       s.term.write(dim('Your PyCmd files are in ~/PyCmd' + (S.platform === 'Android' ? ' · phone storage in /sdcard' : '') + ' · install anything: ' + (k === 'linux:ubuntu' ? 'apt update && apt install <name>' : 'apk add <name>')));
-    } else if (k === 'busybox') s.term.write(dim('PyCmd Terminal · BusyBox: ls, grep, sed, awk, vi, wget, tar and 200 more · type busybox --list'));
+    } else if (k.indexOf('forge') === 0) s.term.write(dim('PyCmd Terminal · Forge' + (k === 'forge:net' ? ' with internet' : ' · no internet: open it "With internet" for that') + ' · get tools in the Code app'));
+    else if (k === 'busybox') s.term.write(dim('PyCmd Terminal · BusyBox: ls, grep, sed, awk, vi, wget, tar and 200 more · type busybox --list'));
   }
   function restart(s) {
     var kind = s.info.kind; closeTab(s); open(kind);
@@ -186,7 +187,7 @@ PT.boot(function () {
   }
 
   /* ---------------------------------------------------------------- the choose / get-Linux screen */
-  var ICON = { 'linux:alpine': '🏔️', 'linux:ubuntu': '🟠', wsl: '🐧', busybox: '📦', powershell: '⚡', cmd: '⌨️', android: '🤖', sh: '🐚' };
+  var ICON = { forge: '⚒️', 'linux:alpine': '🏔️', 'linux:ubuntu': '🟠', wsl: '🐧', busybox: '📦', powershell: '⚡', cmd: '⌨️', android: '🤖', sh: '🐚' };
   function setup(fromNew) {
     var box = $('setup'); box.hidden = false; box.innerHTML = ''; document.body.classList.add('idle');
     var inner = el('div', { class: 'in' }); box.appendChild(inner);
@@ -204,6 +205,7 @@ PT.boot(function () {
       else if (k.id === 'busybox') buttons.push(el('button', { class: 'p', text: 'Download · 700 KB', onclick: function () { install('busybox'); } }));
       else if (k.id === 'wsl') buttons.push(el('button', { class: 'p', text: 'Install WSL', onclick: function () { installWsl(); } }));
       else buttons.push(el('button', { text: 'Not on this device', disabled: '' }));
+      if (k.more) buttons.push(el('button', { text: k.more.title, onclick: function () { open(k.more.id); } }));   // Forge: the same shell, online
       if (k.ready && k.id.indexOf('linux:') === 0) buttons.push(el('button', { class: 'bad', text: 'Remove', title: 'Delete this Linux and everything in it', onclick: function (e) { removeLinux(k, e.currentTarget); } }));
       var card = el('div', { class: 'kind', style: 'animation-delay:' + (i * 60) + 'ms' }, [
         el('div', { class: 'row' }, [el('span', { class: 'ico', text: ICON[k.id] || '›' }), el('b', { class: 'grow', text: k.title }), i === 0 && !k.ready && k.id === 'linux:alpine' ? el('span', { class: 'badge', text: 'start here' }) : null]),
@@ -214,6 +216,8 @@ PT.boot(function () {
     });
     inner.appendChild(el('div', { class: 'tips', html: S.platform === 'Windows'
       ? '<b>Tips</b><br>WSL is Microsoft\'s real Linux - after installing, restart the PC once. · BusyBox works at once with no install. · Ctrl+C stops a program, Ctrl+D ends the shell. · Shells keep running when you leave this tab.'
+      : S.kinds.some(function (k) { return k.id === 'forge'; })
+      ? '<b>Tips</b><br>Forge is a sandbox: it does not see the files on your phone. The files of the project you ran last are in <code>~</code>, and what you change in them comes back to PyCmd at the next run. · Install languages in More, under Run code with, and tools in the Code app. · The key row gives Ctrl, Esc, Tab and arrows. · Shells keep running when you leave this tab.'
       : '<b>Tips</b><br>Try <code>apk add python3 git nodejs npm</code> or on Ubuntu <code>apt install build-essential</code>. · Your PyCmd files are in <code>~/PyCmd</code>. · The key row gives Ctrl, Esc, Tab and arrows. · Shells keep running when you leave this tab. · Linux runs in proot: no root on your phone is needed or used.' }));
     if (fromNew && S.list.length) inner.appendChild(el('div', { class: 'row', style: 'margin-top:12px' }, [el('button', { text: '← Back to your terminal', onclick: function () { show(S.active || S.list[0]); } })]));
     if (S.job && !S.job.done) watch();
