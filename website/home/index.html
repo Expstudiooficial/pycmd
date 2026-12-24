@@ -106,9 +106,9 @@ section{padding:96px 0}
 .legs{transform-origin:200px 214px;animation:bob 1.6s ease-in-out infinite alternate}@keyframes bob{to{transform:translateY(-4px)}}
 .chips{display:flex;gap:8px;flex-wrap:wrap;margin-top:18px}.chips span{font:600 12.5px var(--mono);padding:5px 10px;border-radius:9px;background:var(--bg2);border:1px solid var(--line)}
 /* ---------- download */
-.dl{display:grid;grid-template-columns:1fr 1fr;gap:18px}
+.dl{display:grid;grid-template-columns:repeat(3,1fr);gap:18px}
 .dc{background:var(--card);border:1px solid var(--line);border-radius:24px;padding:28px;box-shadow:var(--shadow);position:relative;overflow:hidden}
-.dc .os{font-size:40px}.dc h3{font-size:26px;margin:10px 0 4px}.dc .v{font:600 13px var(--mono);color:var(--acc);min-height:20px}.dc p{color:var(--mut);font-size:14.5px}.dc .btn{margin-top:8px}
+.dc .os{font-size:40px}.dc h3{font-size:26px;margin:10px 0 4px}.dc .tag{vertical-align:middle}.dc .v{font:600 13px var(--mono);color:var(--acc);min-height:20px}.dc p{color:var(--mut);font-size:14.5px}.dc .btn{margin-top:8px}
 .dc::before{content:"";position:absolute;width:260px;height:260px;right:-80px;top:-80px;border-radius:50%;background:radial-gradient(circle,color-mix(in srgb,var(--acc) 18%,transparent),transparent 70%)}
 /* ---------- faq */
 .faq{max-width:780px}
@@ -213,6 +213,7 @@ footer{padding:50px 0 60px;border-top:1px solid var(--line);color:var(--mut);fon
   <div class="dl">
     <div class="dc rv"><div class="os">🤖</div><h3>Android</h3><div class="v" id="vA">&nbsp;</div><p>Android 7.0 or newer · arm64 and x86_64 · updates itself from inside the app.</p><a class="btn p" id="dA" href="https://github.com/expstudiooficial/pycmd">Download the APK</a></div>
     <div class="dc rv"><div class="os">🪟</div><h3>Windows</h3><div class="v" id="vW">&nbsp;</div><p>Windows 10 and 11 (64-bit) · installer or a single portable .exe · updates itself.</p><a class="btn p" id="dW" href="https://github.com/expstudiooficial/pycmd/releases/latest/download/PyCmd-Setup.exe">Download the installer</a> <a class="btn" id="dWp" href="https://github.com/expstudiooficial/pycmd/releases/latest/download/PyCmd.exe">Portable .exe</a></div>
+    <div class="dc rv"><div class="os">🌊</div><h3>Atlarilic OS <span class="tag">Beta</span></h3><div class="v" id="vO">&nbsp;</div><p>For phones with Atlarilic OS 1.2 or newer · runs your code with Forge, the phone's own compilers and terminal. New, and not tested on a real phone yet.</p><a class="btn p" id="dO" href="https://github.com/expstudiooficial/pycmd/tree/claude/python-mobile-cmd-android-dj1ixb/dist/atlarilic">Download the APK</a></div>
   </div>
 </div></section>
 
@@ -306,6 +307,9 @@ footer{padding:50px 0 60px;border-top:1px solid var(--line);color:var(--mut);fon
     if (!m.url) return; $('dA').href = m.url; $('ctaA').href = m.url;
     $('vA').textContent = 'Version ' + m.versionName + (m.sizeText ? ' · ' + m.sizeText : ''); $('ctaAv').textContent = 'Free · ' + m.versionName + ' · Android ' + (m.minAndroid || '7') + '+';
   }).catch(function () { $('vA').textContent = 'Latest version'; });
+  fetchJSON('https://raw.githubusercontent.com/expstudiooficial/pycmd/claude/python-mobile-cmd-android-dj1ixb/dist/atlarilic/latest.json').then(function (m) {
+    if (!m.url) return; $('dO').href = m.url; $('vO').textContent = 'Version ' + m.versionName + (m.sizeText ? ' · ' + m.sizeText : '');
+  }).catch(function () { $('vO').textContent = 'Latest version'; });
   fetchJSON('https://raw.githubusercontent.com/expstudiooficial/pycmd/windowsmain/dist-windows/latest.json').then(function (m) {
     $('vW').textContent = 'Version ' + m.version + (m.sizeText ? ' · ' + m.sizeText : ''); $('ctaWv').textContent = 'Free · ' + m.version + ' · Windows 10 and 11';
     if (m.url) $('dWp').href = m.url;

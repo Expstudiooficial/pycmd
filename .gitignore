@@ -6,6 +6,7 @@ build/
 
 # ...except the prebuilt debug APK that ships with the repo.
 !dist/*.apk
+!dist/atlarilic/*.apk
 # ...and the Android game player that Creator fills in when it exports a game (tools/player).
 !app/src/main/assets/web/export/player.apk
 *.aab
