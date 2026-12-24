@@ -23,6 +23,11 @@
     <uses-permission android:name="android.permission.MODIFY_AUDIO_SETTINGS" />
     <!-- 11.1: the voice pet listens (only while it is on) -->
     <uses-permission android:name="android.permission.RECORD_AUDIO" />
+    <!-- ...also through a Bluetooth headset's microphone: Android 12+ asks for the second, older ones need the first -->
+    <uses-permission android:name="android.permission.BLUETOOTH" android:maxSdkVersion="30" />
+    <uses-permission android:name="android.permission.BLUETOOTH_CONNECT" />
+    <uses-feature android:name="android.hardware.microphone" android:required="false" />
+    <uses-feature android:name="android.hardware.bluetooth" android:required="false" />
 
     <!--
       Since Android 11 an app cannot see what else is installed unless it says

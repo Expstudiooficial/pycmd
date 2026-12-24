@@ -213,8 +213,15 @@ fun PetOverlay(cfg: MainViewModel.PetConfig, viewModel: MainViewModel, modifier:
     val caption by viewModel.petCaption.collectAsState()
     var reloadAfterGrant by remember { mutableStateOf(0) }
     val askMic = androidx.activity.compose.rememberLauncherForActivityResult(
-        androidx.activity.result.contract.ActivityResultContracts.RequestPermission(),
-    ) { granted -> if (granted) reloadAfterGrant++ }
+        androidx.activity.result.contract.ActivityResultContracts.RequestMultiplePermissions(),
+    ) { reloadAfterGrant++ }
+    fun missing(): Array<String> = buildList {
+        add(android.Manifest.permission.RECORD_AUDIO)
+        // without this the WebView does not see a Bluetooth headset and records from the phone instead
+        if (android.os.Build.VERSION.SDK_INT >= 31) add(android.Manifest.permission.BLUETOOTH_CONNECT)
+    }.filter {
+        androidx.core.content.ContextCompat.checkSelfPermission(context, it) != android.content.pm.PackageManager.PERMISSION_GRANTED
+    }.toTypedArray()
     val webView = remember(cfg) {
         WebView(context).apply {
             setBackgroundColor(Color.TRANSPARENT)
@@ -230,8 +237,7 @@ fun PetOverlay(cfg: MainViewModel.PetConfig, viewModel: MainViewModel, modifier:
                         == android.content.pm.PackageManager.PERMISSION_GRANTED) {
                         request.grant(arrayOf(mic))
                     } else {
-                        request.deny()
-                        post { runCatching { askMic.launch(android.Manifest.permission.RECORD_AUDIO) } }
+                        request.deny()   // asked for below; the page tries again once it is answered
                     }
                 }
             }
@@ -239,7 +245,36 @@ fun PetOverlay(cfg: MainViewModel.PetConfig, viewModel: MainViewModel, modifier:
                 "&model=" + android.net.Uri.encode(cfg.model))
         }
     }
-    LaunchedEffect(reloadAfterGrant) { if (reloadAfterGrant > 0) webView.evaluateJavascript("window.PET&&PET.restart()", null) }
+    LaunchedEffect(webView) { missing().let { if (it.isNotEmpty()) runCatching { askMic.launch(it) } } }
+    LaunchedEffect(reloadAfterGrant) {
+        if (reloadAfterGrant > 0) {
+            headsetMic(context, true)
+            webView.evaluateJavascript("window.PET&&PET.restart()", null)
+        }
+    }
+    // A headset (Bluetooth, cable, USB) is where the pet listens and talks, also one connected later.
+    DisposableEffect(webView) {
+        headsetMic(context, true)
+        val audio = context.getSystemService(Context.AUDIO_SERVICE) as android.media.AudioManager
+        val watcher = object : android.media.AudioDeviceCallback() {
+            private var first = true   // it is called once at once with what is already there
+            private fun changed(devices: Array<out android.media.AudioDeviceInfo>) {
+                if (devices.none { it.type in HEADSETS }) return
+                headsetMic(context, true)
+                webView.postDelayed({ webView.evaluateJavascript("window.PET&&PET.micAgain()", null) }, 600)
+            }
+            override fun onAudioDevicesAdded(added: Array<out android.media.AudioDeviceInfo>) {
+                if (first) { first = false; return }
+                changed(added)
+            }
+            override fun onAudioDevicesRemoved(removed: Array<out android.media.AudioDeviceInfo>) = changed(removed)
+        }
+        audio.registerAudioDeviceCallback(watcher, android.os.Handler(android.os.Looper.getMainLooper()))
+        onDispose {
+            audio.unregisterAudioDeviceCallback(watcher)
+            headsetMic(context, false)
+        }
+    }
     LaunchedEffect(webView) {
         viewModel.petSay.collect { text -> webView.evaluateJavascript("window.PET&&PET.say(" + org.json.JSONObject.quote(text) + ")", null) }
     }
@@ -259,6 +294,49 @@ fun PetOverlay(cfg: MainViewModel.PetConfig, viewModel: MainViewModel, modifier:
             }
         }
         AndroidView(factory = { webView }, modifier = Modifier.size(96.dp))
+    }
+}
+
+private val HEADSETS = setOf(
+    android.media.AudioDeviceInfo.TYPE_BLUETOOTH_SCO,
+    android.media.AudioDeviceInfo.TYPE_WIRED_HEADSET,
+    22,   // TYPE_USB_HEADSET (API 26)
+    26,   // TYPE_BLE_HEADSET (API 31)
+)
+
+/**
+ * Sends the pet's microphone and voice through a connected headset. Bluetooth headphones have two modes: music,
+ * with no microphone, and calls. Android stays in music mode until an app asks for the other one.
+ */
+private fun headsetMic(context: Context, on: Boolean) {
+    runCatching {
+        val audio = context.getSystemService(Context.AUDIO_SERVICE) as android.media.AudioManager
+        if (android.os.Build.VERSION.SDK_INT >= 31) {
+            val headset = if (on) {
+                val there = audio.availableCommunicationDevices.filter { it.type in HEADSETS }
+                there.firstOrNull { it.type == 26 || it.type == android.media.AudioDeviceInfo.TYPE_BLUETOOTH_SCO } ?: there.firstOrNull()
+            } else null
+            if (headset != null) {
+                audio.mode = android.media.AudioManager.MODE_IN_COMMUNICATION
+                audio.setCommunicationDevice(headset)
+            } else {
+                audio.clearCommunicationDevice()
+                if (!on) audio.mode = android.media.AudioManager.MODE_NORMAL
+            }
+        } else {
+            val bluetooth = audio.getDevices(android.media.AudioManager.GET_DEVICES_INPUTS)
+                .any { it.type == android.media.AudioDeviceInfo.TYPE_BLUETOOTH_SCO }
+            @Suppress("DEPRECATION")
+            if (on && bluetooth) {
+                audio.mode = android.media.AudioManager.MODE_IN_COMMUNICATION
+                audio.startBluetoothSco()
+                audio.isBluetoothScoOn = true
+            } else {
+                audio.isBluetoothScoOn = false
+                audio.stopBluetoothSco()
+                if (!on) audio.mode = android.media.AudioManager.MODE_NORMAL
+            }
+        }
     }
 }
 
