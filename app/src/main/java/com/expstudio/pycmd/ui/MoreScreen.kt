@@ -60,6 +60,8 @@ fun MoreScreen(
     modifier: Modifier = Modifier,
     pluginTabs: List<InstalledPlugin> = emptyList(),
     onOpenPluginTab: (InstalledPlugin) -> Unit = {},
+    /** "Run code with", on Atlarilic OS. Null on every other phone. */
+    forge: (@Composable () -> Unit)? = null,
 ) {
     LazyColumn(
         modifier.fillMaxSize(),
@@ -67,6 +69,8 @@ fun MoreScreen(
         verticalArrangement = Arrangement.spacedBy(10.dp),
     ) {
         item { SectionTitle("More") }
+
+        if (forge != null) item { forge() }
 
         item {
             DestinationRow(

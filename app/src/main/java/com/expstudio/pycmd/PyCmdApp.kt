@@ -4,6 +4,7 @@ import android.app.Application
 import android.app.NotificationChannel
 import android.app.NotificationManager
 import android.os.Build
+import com.expstudio.pycmd.engine.Engines
 import com.expstudio.pycmd.python.ServerService
 import com.expstudio.pycmd.plugins.CustomPlugins
 import com.expstudio.pycmd.plugins.Plugins
@@ -27,6 +28,7 @@ class PyCmdApp : Application() {
         // worth knowing about a crash on start-up is what kind of machine it
         // was on and whether this build had Python for it.
         Device.log(this)
+        Engines.init(this)
         Plugins.init(this)
         CustomPlugins.init(this)
         createNotificationChannel()

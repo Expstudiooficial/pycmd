@@ -50,6 +50,17 @@ class ServerService : Service() {
         return START_STICKY
     }
 
+    /**
+     * Android 15 allows this kind of service six hours a day and then calls this. Not stopping here is a crash, which
+     * would take the servers and programs down with it.
+     */
+    override fun onTimeout(startId: Int, fgsType: Int) {
+        Log.w(TAG, "Android's time limit for background work is reached")
+        releaseWakeLock()
+        stopForegroundCompat()
+        stopSelf()
+    }
+
     override fun onDestroy() {
         releaseWakeLock()
         super.onDestroy()

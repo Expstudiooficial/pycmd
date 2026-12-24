@@ -856,6 +856,11 @@ fun PyCmdRoot(viewModel: MainViewModel = viewModel()) {
                 )
 
                 Tab.MORE -> MoreScreen(
+                    forge = if (com.expstudio.pycmd.engine.Engines.hasForge) {
+                        { ForgeCard(viewModel) }
+                    } else {
+                        null
+                    },
                     onWebTool = viewModel::openWebTool,
                     serverCount = serverCount,
                     downloadCount = downloadsState.files.size,
@@ -994,6 +999,10 @@ fun PyCmdRoot(viewModel: MainViewModel = viewModel()) {
         }
         BackHandler(enabled = true) { viewModel.closePreview() }
     }
+
+    // Atlarilic OS: a program in Forge changed a file that also changed in PyCmd.
+    val forgeQuestion by com.expstudio.pycmd.engine.Engines.question.collectAsState()
+    forgeQuestion?.let { ForgeConflictDialog(it) }
 
     // An import that would overwrite something waits here for an answer.
     pendingImport?.let { pending ->

@@ -1033,7 +1033,7 @@ def register(reg, workspace) -> None:
         "and whether each is installed.", terminal_status, read_only=True)
     add("terminal_run", "Runs ONE shell command to the end in PyCmd's Linux (Alpine or Ubuntu in proot on Android; WSL or BusyBox on Windows) "
         "and returns its output. The user's PyCmd files are at ~/PyCmd there. Install tools with 'apk add X' (Alpine) or "
-        "'apt-get install -y X' (Ubuntu). Not for programs that wait for typing - tell the user to use Console > Terminal for those.",
+        "'apt-get install -y X' (Ubuntu). On Atlarilic OS it runs in Forge instead, in a copy of the PyCmd folder (the result says so). Not for programs that wait for typing - tell the user to use Console > Terminal for those.",
         terminal_run, {"command": "the shell command", "timeout": "seconds to wait, default 60, at most 600"}, ["command"])
     add("terminal_install", "Downloads a Linux for the Terminal: alpine (4 MB, apk) or ubuntu (30 MB, apt). Ask the user first; "
         "poll terminal_status until it is ready.", terminal_install, {"distro": {"type": "string", "enum": ["alpine", "ubuntu"]}})

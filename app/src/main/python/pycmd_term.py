@@ -38,6 +38,7 @@ UNREAD_MAX = 2 * 1024 * 1024
 _CONF: dict = {"home": None, "native": None, "workspace": None}
 _SESS: dict = {}
 _LOCK = threading.Lock()
+_HOST = None               # Atlarilic OS only: the app's side of Forge, the phone's own engine (ForgeTerminals.kt)
 _JOB: dict = {}            # the one download/unpack running now: {distro, pct, msg, error, done}
 
 DISTROS = {
@@ -60,6 +61,24 @@ def configure(home=None, native=None, workspace=None):
         _CONF["native"] = str(native)
     if workspace:
         _CONF["workspace"] = str(workspace)
+
+
+def set_host(host) -> None:
+    """Atlarilic OS: `host.call(op, json) -> json` opens and runs shells in Forge. No other phone ever sets it."""
+    global _HOST
+    _HOST = host
+
+
+def _forge(op: str, body: dict) -> dict:
+    try:
+        return json.loads(str(_HOST.call(op, json.dumps(body))))
+    except Exception as error:  # noqa: BLE001
+        return {"ok": False, "error": str(error) or "Forge did not answer"}
+
+
+def _forge_kinds() -> dict:
+    """What Forge can open now, and its terminals. "kinds" is empty when the user switched Forge off."""
+    return _forge("kinds", {}) if _HOST is not None else {}
 
 
 def _home() -> str:
@@ -193,8 +212,12 @@ def kinds() -> list:
         out.append({"id": "cmd", "title": "Command Prompt", "ready": True, "note": ""})
         return out
     can_linux = bool(_proot())
+    forge = _forge_kinds().get("kinds") or []
+    out += forge
     for distro, info in DISTROS.items():
         have = installed(distro)
+        if forge and not have:   # Forge is that phone's Linux; one downloaded into PyCmd before stays usable
+            continue
         problem = start_problem(distro) if have else ""
         out.append({"id": "linux:" + distro, "title": info["title"], "ready": can_linux and have, "installed": have,
                     "installable": can_linux, "about": info["about"], "size": info["size"], "problem": problem,
@@ -817,6 +840,8 @@ def run(command: str, timeout: float = 60, kind: str = "", workspace: str = "") 
     workspace = workspace or _CONF.get("workspace") or ""
     if not kind:
         ready = [k["id"] for k in kinds() if k["ready"]]
+        if "forge" in ready:
+            return _forge("run", {"command": command, "timeout": int(max(1, min(600, float(timeout))))})
         kind = next((k for k in ready if k.startswith("linux:") or k in ("wsl", "busybox")), ready[0] if ready else "")
     if kind.startswith("linux:"):
         argv, env = _linux_argv(kind.split(":", 1)[1], ["/bin/sh", "-lc", command], workspace, tty=False)
@@ -845,7 +870,7 @@ def status() -> dict:
     for sid in [sid for sid, s in _SESS.items() if s.done]:   # a shell that ended is not brought back
         _SESS.pop(sid, None)
     return {"ok": True, "kinds": kinds(), "job": dict(_JOB) if _JOB else None,
-            "sessions": [s.info() for s in _SESS.values()], "platform": "Windows" if IS_WIN else ("Android" if ANDROID else sys.platform)}
+            "sessions": [s.info() for s in _SESS.values()] + (_forge_kinds().get("sessions") or []), "platform": "Windows" if IS_WIN else ("Android" if ANDROID else sys.platform)}
 
 
 # ---------------------------------------------------------------------------------------------- the page's one call
@@ -864,6 +889,8 @@ def api(op: str, body: dict, platform: str = "", workspace: str = "") -> dict:
         return install(str(body.get("distro") or "alpine"))
     if op == "remove":
         return remove(str(body.get("distro") or ""))
+    if _HOST is not None and (str(body.get("kind") or "").startswith("forge") if op == "open" else str(body.get("id") or "").startswith("f")):
+        return _forge(op, body)
     if op == "open":
         return open_shell(str(body.get("kind") or ""), body.get("cols") or 80, body.get("rows") or 24, workspace)
     if op == "list":

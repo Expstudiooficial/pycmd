@@ -18,6 +18,9 @@ import com.expstudio.pycmd.python.PluginAction
 import com.expstudio.pycmd.python.PythonEngine
 import com.expstudio.pycmd.python.RunPlan
 import com.expstudio.pycmd.python.RunningServer
+import com.expstudio.pycmd.engine.Engines
+import com.expstudio.pycmd.engine.ForgeLanguage
+import com.expstudio.pycmd.engine.withForge
 import com.expstudio.pycmd.python.ServerService
 import com.expstudio.pycmd.music.MixerHub
 import com.expstudio.pycmd.music.MusicHub
@@ -1655,7 +1658,32 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
 
     private fun refreshLanguages() {
         viewModelScope.launch {
-            _languages.value = engine.languageCatalogue(Plugins.isOn(PluginIds.POLYGLOT_FILES))
+            val all = Plugins.isOn(PluginIds.POLYGLOT_FILES)
+            val mine = engine.languageCatalogue(all)
+            _forgeLanguages.value = Engines.languages()
+            _languages.value = if (all && Engines.forgeOn.value) mine.withForge(_forgeLanguages.value) else mine
+        }
+    }
+
+    // ----------------------------------------------------------------- Forge (Atlarilic OS only)
+
+    private val _forgeLanguages = MutableStateFlow<List<ForgeLanguage>>(emptyList())
+    /** What Forge can run, and what it could after an install. Empty on every other phone. */
+    val forgeLanguages: StateFlow<List<ForgeLanguage>> = _forgeLanguages.asStateFlow()
+
+    /** The setting "Run code with". */
+    fun useForge(on: Boolean) {
+        Engines.useForge(on)
+        refreshLanguages()
+    }
+
+    /** Asks Forge again: the user may have installed something in its own app meanwhile. */
+    fun refreshForge() { if (Engines.forgeOn.value) refreshLanguages() }
+
+    fun installForgeLanguage(id: String) {
+        viewModelScope.launch {
+            Engines.install(id)?.let { showToast(it) }
+            refreshLanguages()
         }
     }
 
@@ -2143,10 +2171,10 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                 // runAny, not runFile: the editor runs whatever the file is,
                 // and calling the Python runner on a .go file would try to
                 // execute Go as Python.
-                engine.runAny(file.absolutePath)
+                Engines.current.runFile(file.absolutePath)
             } else {
                 engine.echo("Running untitled buffer\n", OutputChunk.Stream.SYSTEM)
-                engine.run(state.content, sourceName = "untitled.py", echoResult = false)
+                Engines.current.runText(state.content, "untitled.py")
             }
             refreshServers()
             refreshFiles(_files.value.directory ?: workspace.root)
@@ -2501,11 +2529,13 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
             // console namespace, C, Go and Rust go through their interpreters,
             // JavaScript to the device's engine, and anything without one
             // explains itself rather than failing silently.
-            val status = engine.runAny(file.absolutePath)
+            val status = Engines.current.runFile(file.absolutePath)
             firePlugins(
                 "run_finished",
                 JSONObject().put("path", file.absolutePath).put("status", status),
             )
+            // A program in Forge can bring new files back.
+            if (Engines.forgeOn.value) refreshFiles(_files.value.directory ?: workspace.root)
             refreshServers()
         }
     }
@@ -2517,7 +2547,10 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         viewModelScope.launch {
             workspace.createFile(directory, fileName)
                 .onSuccess { created ->
-                    val template = engine.templateFor(created.name)
+                    val template = engine.templateFor(created.name).ifEmpty {
+                        val language = _languages.value.forFileName(created.name)
+                        _forgeLanguages.value.firstOrNull { "forge-${it.id}" == language?.id }?.hello.orEmpty()
+                    }
                     if (template.isNotEmpty()) {
                         workspace.write(created, template)
                     }
@@ -3743,6 +3776,8 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
     val mcp: StateFlow<McpState> = _mcp.asStateFlow()
 
     init {
+        // Forge ends an app's programs when the app is closed, so the service stays up while one runs.
+        if (Engines.hasForge) viewModelScope.launch { Engines.running.collect { syncForegroundService(_servers.value.servers) } }
         // Back on at start if it was on when the app closed.
         viewModelScope.launch {
             engine.status.first { it.ready }
@@ -4570,9 +4605,13 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
      */
     private fun syncForegroundService(list: List<RunningServer>) {
         val running = list.count { it.status == "running" }
+        val inForge = Engines.running.value
         val context = getApplication<Application>()
-        if (running > 0) {
-            val summary = if (running == 1) {
+        if (running + inForge > 0) {
+            val summary = if (inForge > 0) {
+                (if (inForge == 1) "1 program running in Forge" else "$inForge programs running in Forge") +
+                    (if (running > 0) ", $running server${if (running == 1) "" else "s"}" else "")
+            } else if (running == 1) {
                 list.firstOrNull { it.status == "running" }?.let { server ->
                     if (server.url.isNotBlank()) "${server.label} - ${server.url}" else server.label
                 } ?: "1 server running"

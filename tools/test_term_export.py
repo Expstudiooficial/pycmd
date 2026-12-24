@@ -221,6 +221,42 @@ if os.name != "nt":
 check(T.api("open", {"kind": "linux:alpine"}, "Windows", ws).get("ok") is False, "Linux that is not installed does not open")
 check(T.api("nope", {}, "Windows").get("ok") is False, "an unknown call is refused")
 
+
+# ------------------------------------------------------------------ Forge, on Atlarilic OS (its app side is ForgeTerminals.kt)
+class Host:
+    """Stands in for the Kotlin side: remembers what it was asked."""
+
+    def __init__(self):
+        self.on, self.asked = True, []
+
+    def call(self, op, body):
+        self.asked.append((op, json.loads(body)))
+        if op == "kinds":
+            return json.dumps({"ok": True, "kinds": [{"id": "forge", "title": "Forge", "ready": True}] if self.on else [],
+                               "sessions": [{"id": "f1", "kind": "forge", "title": "Forge", "done": False, "code": None}]})
+        return json.dumps({"ok": True, "op": op, "output": "from forge"})
+
+
+before = [k["id"] for k in T.kinds()]
+check(not any(k.startswith("forge") for k in before), "a phone without Forge never lists it")
+check(T.api("open", {"kind": "forge"}, "Android", TMP).get("ok") is False, "and cannot open it")
+host = Host()
+T.set_host(host)
+st = T.api("status", {}, "Android", TMP)
+check(st["kinds"][0]["id"] == "forge" and st["sessions"][-1]["id"] == "f1", "Forge comes first, and its running terminals are listed")
+check(not any(k["id"].startswith("linux:") for k in st["kinds"]), "no Linux is offered for download into PyCmd's folder there")
+check(T.api("open", {"kind": "forge:net", "cols": 90, "rows": 30}, "Android", TMP).get("op") == "open"
+      and host.asked[-1] == ("open", {"kind": "forge:net", "cols": 90, "rows": 30}), "open goes to Forge")
+for op in ("read", "write", "resize", "attach", "signal", "close"):
+    check(T.api(op, {"id": "f1", "data": "x"}, "Android", TMP).get("op") == op, f"{op} of a Forge terminal goes to Forge")
+check(T.api("read", {"id": "t99"}, "Android", TMP).get("gone"), "PyCmd's own terminals do not")
+check(T.run("ls", 30).get("output") == "from forge" and host.asked[-1] == ("run", {"command": "ls", "timeout": 30}), "the agent's command runs in Forge")
+host.on = False
+check([k["id"] for k in T.kinds()] == before, "switched off: exactly the shells of any other phone")
+if os.name != "nt" and os.path.exists("/bin/sh"):
+    check("one" in T.run("echo one", 20, "", TMP)["output"], "switched off: the command runs in PyCmd's own shell")
+T.set_host(None)
+
 shutil.rmtree(TMP, ignore_errors=True)
 print(f"terminal + export: {passed} passed, {failed} failed")
 sys.exit(1 if failed else 0)

@@ -4,6 +4,7 @@ import android.content.Context
 import com.chaquo.python.PyObject
 import com.chaquo.python.Python
 import com.chaquo.python.android.AndroidPlatform
+import com.expstudio.pycmd.engine.Engines
 import com.expstudio.pycmd.js.JsEngine
 import com.expstudio.pycmd.util.DebugLog
 import java.io.File
@@ -49,6 +50,8 @@ data class EngineStatus(
     val ready: Boolean = false,
     val running: Boolean = false,
     val awaitingInput: Boolean = false,
+    /** True while the program runs outside PyCmd (in Forge), where nobody can tell whether it waits for input. */
+    val outside: Boolean = false,
     val pythonVersion: String = "",
     val startupError: String? = null,
 )
@@ -381,6 +384,9 @@ object PythonEngine {
             for (extension in JS_EXTENSIONS) {
                 servers.callAttr("register_runner", ".$extension", jsFileRunner, jsNote)
             }
+
+            // On Atlarilic OS the Terminal and the AI agent can also use Forge.
+            Engines.terminals?.let { python.getModule("pycmd_term").callAttr("set_host", it) }
 
             val short = version.trim().split(" ").firstOrNull().orEmpty()
             _status.value = EngineStatus(ready = true, pythonVersion = short)
@@ -1104,11 +1110,48 @@ object PythonEngine {
         // Harmless when no JavaScript is running, and the only thing that
         // works when some is.
         JsEngine.stop()
-        if (!_status.value.ready) return
+        Engines.stop()
+        if (!_status.value.ready || _status.value.outside) return
         DebugLog.info(TAG, "stop requested")
         controlExecutor.execute {
             runCatching { runtime.callAttr("request_stop") }
                 .onFailure { DebugLog.warn(TAG, "stop request failed", it.stackTraceToString()) }
+        }
+    }
+
+    /** The console, for a program that runs outside PyCmd. */
+    interface OutsideConsole {
+        fun write(stream: OutputChunk.Stream, text: String)
+        fun line(millis: Long): String?
+        val stopped: Boolean
+    }
+
+    /**
+     * Lends the console to a program another engine runs: its output, its input box and the Stop button.
+     * [body] waits for the program, on a background thread.
+     */
+    suspend fun runOutside(body: (OutsideConsole) -> String): String {
+        cancelledChannels.remove(CONSOLE_CHANNEL)
+        queueFor(CONSOLE_CHANNEL).clear()
+        // The input box is open the whole time: from out here a waiting program looks like a thinking one.
+        _status.value = _status.value.copy(running = true, awaitingInput = true, outside = true)
+        val console = object : OutsideConsole {
+            override fun write(stream: OutputChunk.Stream, text: String) {
+                emit(stream, text)
+                if (stream == OutputChunk.Stream.STDERR) bufferStderr(CONSOLE_CHANNEL, text)
+            }
+            override fun line(millis: Long): String? = queueFor(CONSOLE_CHANNEL).poll(millis, TimeUnit.MILLISECONDS)
+            override val stopped get() = cancelledChannels.containsKey(CONSOLE_CHANNEL)
+        }
+        return try {
+            withContext(Dispatchers.IO) { body(console) }
+        } catch (error: Throwable) {
+            emit(OutputChunk.Stream.STDERR, "Internal error: ${error.message}\n")
+            DebugLog.error(TAG, "a program outside PyCmd failed", error)
+            "error"
+        } finally {
+            cancelledChannels.remove(CONSOLE_CHANNEL)
+            _status.value = _status.value.copy(running = false, awaitingInput = false, outside = false)
         }
     }
 

@@ -3,6 +3,8 @@
     xmlns:tools="http://schemas.android.com/tools">
 
     <uses-permission android:name="android.permission.INTERNET" />
+    <!-- Atlarilic OS: lets PyCmd ask to run code with the phone's own engine, Forge. Other phones ignore it. -->
+    <uses-permission android:name="com.expstudio.atlarilic.permission.RUN_CODE" />
     <uses-permission android:name="android.permission.ACCESS_NETWORK_STATE" />
     <uses-permission android:name="android.permission.ACCESS_WIFI_STATE" />
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE" />
@@ -39,6 +41,8 @@
         <intent>
             <action android:name="android.media.action.MEDIA_PLAY_FROM_SEARCH" />
         </intent>
+        <!-- Forge, on Atlarilic OS. -->
+        <provider android:authorities="com.expstudio.atlarilic.forge" />
     </queries>
 
     <application

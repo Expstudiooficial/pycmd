@@ -262,7 +262,8 @@ fun ConsoleScreen(
 
                 Spacer(Modifier.width(6.dp))
 
-                if (status.running && !awaitingInput) {
+                // In Forge the input box is open all the time, so Stop needs a place of its own.
+                if (status.running && (!awaitingInput || status.outside)) {
                     IconButton(onClick = onStop) {
                         Icon(
                             PyIcons.Stop,
@@ -270,7 +271,8 @@ fun ConsoleScreen(
                             tint = MaterialTheme.colorScheme.error,
                         )
                     }
-                } else {
+                }
+                if (!status.running || awaitingInput) {
                     IconButton(onClick = ::submit, enabled = canSubmit && status.ready) {
                         Icon(
                             if (awaitingInput) PyIcons.ArrowUpward else PyIcons.PlayArrow,
@@ -293,6 +295,7 @@ fun ConsoleScreen(
                 Text(
                     text = when {
                         !status.ready -> "Starting interpreter..."
+                        status.outside -> "running in Forge"
                         awaitingInput -> "stdin"
                         status.running -> "running"
                         else -> "ready"

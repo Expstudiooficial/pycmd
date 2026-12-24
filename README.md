@@ -221,6 +221,12 @@ signal, no answer - says nothing at all.
 
 ---
 
+**On Atlarilic OS** PyCmd runs your files with the phone's own engine, Forge: real compilers and a real terminal, in a
+sandbox. The phone asks once whether PyCmd may do that. More > *Run code with* switches back to PyCmd's own engine. A
+run copies the file's folder into the sandbox and brings changed files back; hidden files, which is where your AI keys
+are, are never copied. Every other phone works as before. `tools/test_forge_ui.js` and the tests in
+`app/src/test/java/com/expstudio/pycmd/engine` cover it.
+
 ## Just want to try it
 
 A ready-to-install APK is in [`dist/`](dist/) - download
