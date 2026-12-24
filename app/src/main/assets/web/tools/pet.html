@@ -31,7 +31,7 @@ html,body{margin:0;height:100%;background:transparent;overflow:hidden;font:13px/
 <body>
 <div id="wrap" class="connecting">
   <div id="bubble"></div>
-  <div id="bar"><button id="bMute">Mute</button><button id="bLook">Look</button><button id="bEnd">✕ End</button></div>
+  <div id="bar"><button id="bMute">Mute</button><button id="bMic" title="Use another microphone">🎤</button><button id="bLook">Look</button><button id="bEnd">✕ End</button></div>
   <div id="pet" title="Tap: mute or unmute · Hold: end">
     <div id="lvl"></div><div id="ring"></div><div id="zz">z</div>
     <svg viewBox="0 0 100 100" aria-hidden="true">
@@ -76,24 +76,91 @@ html,body{margin:0;height:100%;background:transparent;overflow:hidden;font:13px/
   /* ---------------------------------------------------------------- audio: microphone in, speech out */
   function b64(buf) { var u = new Uint8Array(buf), s = ''; for (var i = 0; i < u.length; i += 0x8000) s += String.fromCharCode.apply(null, u.subarray(i, i + 0x8000)); return btoa(s); }
   function unb64(s) { var bin = atob(s), u = new Uint8Array(bin.length); for (var i = 0; i < bin.length; i++) u[i] = bin.charCodeAt(i); return u; }
-  function startMic(rate, send) {
-    if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) return Promise.reject(new Error('This screen cannot use the microphone.'));
-    return navigator.mediaDevices.getUserMedia({ audio: { channelCount: 1, echoCancellation: true, noiseSuppression: true, autoGainControl: true } }).then(function (stream) {
-      var ctx = new (window.AudioContext || window.webkitAudioContext)({ sampleRate: rate });
-      var src = ctx.createMediaStreamSource(stream), node = ctx.createScriptProcessor(2048, 1, 1);
+  /* The microphone. The system's default one is not always the one that hears you (a Bluetooth headset often shows up
+     as a second microphone), so until a voice comes in the pet tries each one in turn, then stays with the one that
+     worked and remembers it. */
+  var micRate = 0, micSend = null, heardYou = false, micWatch = 0, micName = '', micSaved = '', micBusy = false;
+  var HEARD = 0.02;
+  function inputs() {
+    return navigator.mediaDevices.enumerateDevices().then(function (l) {
+      var seen = {};
+      l = l.filter(function (d) { return d.kind === 'audioinput' && d.deviceId && d.deviceId !== 'default' && d.deviceId !== 'communications' && !seen[d.groupId + d.label] && (seen[d.groupId + d.label] = 1); });
+      var rank = function (d) { return d.label && d.label === micSaved ? 0 : /bluetooth|buds|galaxy|headset|hands-free|headphone|airpods/i.test(d.label) ? 1 : 2; };
+      return l.map(function (d, n) { return { d: d, n: n }; }).sort(function (a, b) { return rank(a.d) - rank(b.d) || a.n - b.n; }).map(function (x) { return x.d; });
+    }, function () { return []; });
+  }
+  function micOff() {
+    clearTimeout(micWatch); if (!mic) return;
+    try { mic.node.onaudioprocess = null; mic.node.disconnect(); mic.stream.getTracks().forEach(function (t) { t.onended = null; t.stop(); }); mic.ctx.close(); } catch (e) {}
+    mic = null;
+  }
+  function openMic(id) {
+    var want = { channelCount: 1, echoCancellation: true, noiseSuppression: true, autoGainControl: true };
+    if (id) want.deviceId = { exact: id };
+    return navigator.mediaDevices.getUserMedia({ audio: want }).then(function (stream) {
+      if (ended || !micSend) { stream.getTracks().forEach(function (t) { t.stop(); }); return; }
+      micOff();
+      var ctx = new (window.AudioContext || window.webkitAudioContext)({ sampleRate: micRate });
+      if (ctx.state === 'suspended') ctx.resume().catch(function () {});
+      var src = ctx.createMediaStreamSource(stream), node = ctx.createScriptProcessor(2048, 1, 1), track = stream.getAudioTracks()[0];
+      micName = (track && track.label) || 'microphone';
       node.onaudioprocess = function (e) {
         if (muted || !ws || ws.readyState !== 1) return;
         var f = e.inputBuffer.getChannelData(0), pcm = new Int16Array(f.length), peak = 0;
         for (var i = 0; i < f.length; i++) { var v = Math.max(-1, Math.min(1, f[i])); pcm[i] = v < 0 ? v * 0x8000 : v * 0x7fff; peak = Math.max(peak, Math.abs(v)); }
         $('lvl').style.boxShadow = '0 0 0 ' + Math.round(peak * 14) + 'px rgba(95,211,141,.45)';
-        send(b64(pcm.buffer));
+        if (!heardYou && peak > HEARD && !sources.length) { heardYou = true; clearTimeout(micWatch); micSaved = micName; app('store_put', { items: { 'pet.mic': JSON.stringify(micName) } }); }
+        micSend(b64(pcm.buffer));
       };
       src.connect(node); node.connect(ctx.destination);
       mic = { stream: stream, ctx: ctx, node: node };
+      setTimeout(function () { if (mic && mic.ctx === ctx && ctx.state === 'suspended') say('👂 Tap anywhere on me once so I can hear you.', true); }, 1200);
+      if (track) track.onended = function () { micAgain(); };          // headset switched off or unplugged
+      watchMic();
     });
   }
+  function watchMic() {   // nothing heard for a while: the next microphone
+    clearTimeout(micWatch); if (heardYou || ended) return;
+    micWatch = setTimeout(function () {
+      if (heardYou || ended || !mic) return;
+      if (muted || sources.length) return watchMic();                   // muted, or the pet is talking: wait
+      nextMic();
+    }, 7000);
+  }
+  function nextMic() {
+    return inputs().then(function (l) {
+      if (!l.length) { say('🎤 I hear nothing. Is a microphone connected?'); return watchMic(); }
+      var at = l.map(function (d) { return d.label; }).indexOf(micName), next = l.length > 1 ? l[(at + 1) % l.length] : l[0];
+      heardYou = false;
+      return openMic(next.deviceId).then(function () { say('🎤 Trying "' + micName + '" - say something.'); }, function () { micName = next.label; watchMic(); });
+    });
+  }
+  function micAgain() {   // a headset came or went: choose again
+    if (!micSend || ended || micBusy) return; micBusy = true; heardYou = false;
+    setTimeout(function () { micBusy = false; firstMic().catch(function (e) { say('🎤 ' + e.message); }); }, 900);
+  }
+  function firstMic() {   // the remembered one or a headset if there is one, else the system's default
+    return openMic().then(inputs).then(function (l) {
+      var best = l[0]; if (!best || !best.label || best.label === micName) return;
+      if (best.label === micSaved || /bluetooth|buds|galaxy|headset|hands-free|headphone|airpods/i.test(best.label)) return openMic(best.deviceId).catch(function () {});
+    });
+  }
+  function startMic(rate, send) {
+    if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) return Promise.reject(new Error('This screen cannot use the microphone.'));
+    micRate = rate; micSend = send; heardYou = false;
+    return firstMic();
+  }
+  if (navigator.mediaDevices && navigator.mediaDevices.addEventListener) {
+    var known = '';
+    navigator.mediaDevices.addEventListener('devicechange', function () {
+      inputs().then(function (l) { var now = l.map(function (d) { return d.label; }).sort().join('|'); if (now !== known) { known = now; if (mic) micAgain(); } });
+    });
+  }
+  function wake() { [mic && mic.ctx, outCtx].forEach(function (c) { if (c && c.state === 'suspended') c.resume().catch(function () {}); }); }
+  document.addEventListener('pointerdown', wake, true);
   function play(b64data) {
     if (!outCtx) { outCtx = new (window.AudioContext || window.webkitAudioContext)({ sampleRate: 24000 }); analyser = outCtx.createAnalyser(); analyser.fftSize = 256; analyser.connect(outCtx.destination); mouth(); }
+    wake();
     var u = unb64(b64data), n = u.length >> 1, buf = outCtx.createBuffer(1, n, 24000), ch = buf.getChannelData(0), dv = new DataView(u.buffer);
     for (var i = 0; i < n; i++) ch[i] = dv.getInt16(i * 2, true) / 0x8000;
     var s = outCtx.createBufferSource(); s.buffer = buf; s.connect(analyser);
@@ -217,7 +284,7 @@ html,body{margin:0;height:100%;background:transparent;overflow:hidden;font:13px/
 
   /* ---------------------------------------------------------------- life */
   function stopAll() {
-    hush(); if (mic) { try { mic.node.disconnect(); mic.stream.getTracks().forEach(function (t) { t.stop(); }); mic.ctx.close(); } catch (e) {} mic = null; }
+    hush(); micSend = null; micOff();
     if (ws) { try { ws.close(); } catch (e) {} ws = null; }
   }
   function closed(why) { stopAll(); fail('I lost the connection (' + why + '). Tap me to try again.'); }
@@ -240,14 +307,15 @@ html,body{margin:0;height:100%;background:transparent;overflow:hidden;font:13px/
   $('pet').addEventListener('pointerup', function () { clearTimeout(downT); if (!held) toggleMute(); });
   $('bMute').onclick = toggleMute;
   $('bEnd').onclick = end;
+  $('bMic').onclick = function () { if (mic) nextMic(); else start(); };
   $('bLook').onclick = function () { if (ws) runTool('look_at_screen', {}).then(function () { say('👀 I sent myself the screen - ask me about it.'); }); };
   window.PET = { say: function (text) {   // text typed in the AI agent while the pet is on
     if (!ws || ws.readyState !== 1) return;
     if (provider === 'openai') { ws.send(JSON.stringify({ type: 'conversation.item.create', item: { type: 'message', role: 'user', content: [{ type: 'input_text', text: text }] } })); ws.send(JSON.stringify({ type: 'response.create' })); }
     else ws.send(JSON.stringify({ clientContent: { turns: [{ role: 'user', parts: [{ text: text }] }], turnComplete: true } }));
-  }, end: end, restart: start, stop: function () { ended = true; stopAll(); } };
+  }, end: end, restart: start, micAgain: micAgain, stop: function () { ended = true; stopAll(); } };
   setInterval(function () { if (!ended && !muted && Math.random() < 0.25) { var e = document.querySelectorAll('.eye'); e.forEach(function (x) { x.style.transform = 'scaleY(.1)'; }); setTimeout(function () { e.forEach(function (x) { x.style.transform = ''; }); }, 140); } }, 1800);
-  start();
+  app('store_get', { keys: ['pet.mic'] }).then(function (r) { try { micSaved = JSON.parse(r.data['pet.mic']) || ''; } catch (e) {} start(); }, start);
 })();
 </script>
 </body></html>
