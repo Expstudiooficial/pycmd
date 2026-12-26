@@ -86,6 +86,22 @@ def _raise_in(ident: int, kind) -> None:
         pass
 
 
+class _Nothing(BaseException):
+    pass
+
+
+def _settle() -> None:
+    """After giving up on a thread that is blocked: an exception still waiting for it leaves a process-wide signal
+    set (CPython up to 3.11), and with that a traced thread makes no progress at all. Only delivering one clears
+    the signal, so this thread takes a harmless one (see pycmd_runtime._clear_pending_async_exc)."""
+    try:
+        _raise_in(threading.get_ident(), _Nothing)
+        for _ in range(1000):
+            pass
+    except _Nothing:
+        pass
+
+
 # ---------------------------------------------------------------------------------------------- the recording
 
 class _Recording:
@@ -111,6 +127,26 @@ class _Recording:
         self.last = None                           # (frame, line) of the step before
         self.skipped = 0
         self.ns = None
+
+    # -------------------------------------------------------------------- what pycmd_tests changes
+    def code(self, source: str, filename: str):
+        return _compile(source, filename)
+
+    def after(self, ns: dict) -> None:
+        """The script ran to its end."""
+
+    def failed(self, exc: BaseException) -> None:
+        """The script ended with an error."""
+
+    def ask(self, text: str) -> str:
+        self.write(text)
+        return self.readline(text)
+
+    def read_all(self) -> str:
+        text = "".join(line + "\n" for line in map(str, self.inputs))
+        self.inputs.clear()
+        self.write(text)
+        return text
 
     # -------------------------------------------------------------------- output and input
     def write(self, text: str) -> None:
@@ -424,11 +460,7 @@ class _Router(io.TextIOBase):
         rec = _mine()
         if rec is None:
             return "" if self.real is None else self.real.read(size)
-        lines = [line + "\n" for line in map(str, rec.inputs)]
-        rec.inputs.clear()
-        text = "".join(lines)
-        rec.write(text)
-        return text
+        return rec.read_all()
 
     def __next__(self):
         rec = _mine()
@@ -543,9 +575,7 @@ def _run(rec: _Recording, source: str, filename: str, is_file: bool) -> dict:
     def ask(prompt=""):
         if _mine() is None:
             return builtins.input(prompt)
-        text = str(prompt)
-        rec.write(text)
-        return rec.readline(text)
+        return rec.ask(str(prompt))
 
     own_builtins["input"] = ask
     own_builtins["__steps_stop__"] = _Stop
@@ -557,10 +587,11 @@ def _run(rec: _Recording, source: str, filename: str, is_file: bool) -> dict:
         rec.idents.add(threading.get_ident())
         try:
             try:
-                code = _compile(source, filename)
+                code = rec.code(source, filename)
                 rec.ours(filename)
                 sys.settrace(rec.trace)
                 exec(code, ns)
+                rec.after(ns)
             finally:
                 sys.settrace(None)
         except _Stop:
@@ -570,6 +601,7 @@ def _run(rec: _Recording, source: str, filename: str, is_file: bool) -> dict:
                 rec.write(exc.code + "\n")
         except BaseException as exc:  # noqa: BLE001 - whatever the script raised is what we report
             if not rec.stopped:
+                rec.failed(exc)
                 fail(exc)
         finally:
             rec.running = False
@@ -577,6 +609,9 @@ def _run(rec: _Recording, source: str, filename: str, is_file: bool) -> dict:
                 for name, router in routers.items():
                     if getattr(sys, name) is router:
                         setattr(sys, name, streams[name])
+            else:                            # the script may have put its own stream there: take it out again
+                for name, router in routers.items():
+                    setattr(sys, name, router)
 
     saved = (sys.argv, sys.path[:], os.getcwd() if os.path.isdir(".") else None, sys.dont_write_bytecode,
              sys.modules.get("__main__"), logging.root.handlers[:], logging.root.level)
@@ -610,15 +645,20 @@ def _run(rec: _Recording, source: str, filename: str, is_file: bool) -> dict:
         except (ValueError, RuntimeError):
             pass
         rec.worker = threading.Thread(target=work, name="pycmd-steps", daemon=True)
+        # made now: the script may take away sys.excepthook, without which no thread can be made
+        watcher = threading.Thread(target=_watch, args=(rec,), name="pycmd-steps-watch", daemon=True)
         try:
             rec.worker.start()
         finally:
             threading.stack_size(previous)
-        threading.Thread(target=_watch, args=(rec,), name="pycmd-steps-watch", daemon=True).start()
+        watcher.start()
         rec.worker.join(max(0.0, rec.deadline - time.monotonic()) + 2.0)
         stuck = rec.worker.is_alive()        # stuck inside one long C call: leave it behind
         if stuck:
             rec.stop("time")
+            rec.running = False              # the watcher stops poking it
+            time.sleep(0.1)
+            _settle()
     finally:
         rec.closed = True
         for owner, name, original in originals:
