@@ -43,6 +43,13 @@
       var items = {}; keys.forEach(function (k) { items[k] = mem[k]; }); dirty = {};
       app('store_put', { items: items }, function (r) { if (r && r.ok === false && r.error) { PT.toast(r.error); } });
     },
+    /* From here on nothing new may run in this page: no <img onerror>, no added <script>, no javascript: link. The page's
+       own code is already loaded and goes on working. Text that slips into HTML unescaped is then an ugly line, not a
+       stranger's program with the app's powers. */
+    lock: function () {
+      var m = document.createElement('meta'); m.httpEquiv = 'Content-Security-Policy';
+      m.content = "script-src 'none'; object-src 'none'; base-uri 'none'; form-action 'none'"; document.head.appendChild(m);
+    },
     /* Runs the page once the app's copy is loaded (or after 2 s outside the app). */
     boot: function (fn) {
       var done = false, t0 = Date.now();
@@ -50,6 +57,7 @@
         if (done) return; done = true;
         if (data) Object.keys(data).forEach(function (k) { mem[k] = data[k]; try { localStorage.setItem('pt.' + k, data[k]); } catch (e) {} });
         PT.inApp = !!data;
+        PT.lock();
         try { fn(); } catch (e) { console.error(e); }
       }
       (function wait() {

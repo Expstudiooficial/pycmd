@@ -89,6 +89,7 @@ PT.boot(function () {
   $('prev').onclick = function () { var v = !$('view').hidden; $('view').hidden = v; $('body').hidden = !v; $('view').innerHTML = md($('body').value); $('prev').textContent = v ? 'Preview' : 'Edit'; };
   $('q').oninput = drawList;
   $('exp').onclick = function () { PT.save('journal.md', E.slice().sort(function (a, b) { return a.date.localeCompare(b.date); }).map(function (e) { return '## ' + e.date + ' ' + (e.mood || '') + ' ' + (e.title || '') + '\n\n' + (e.body || '') + '\n'; }).join('\n')); };
-  loadBin(); drawList(); stats(); if (E[0]) open(E[0]); else moods();
+  loadBin(); drawList(); stats(); var asked = PT.get('journal.open', ''); if (asked) PT.set('journal.open', null);   // from Find Everything
+  if (E[0]) open(find(asked) || E[0]); else moods();
 });
 </script></body></html>
