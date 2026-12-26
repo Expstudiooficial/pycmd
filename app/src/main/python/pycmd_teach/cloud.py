@@ -564,7 +564,8 @@ def import_text(text: str, mode: str = "merge") -> dict:
 #
 # 2.5 MB of files per account on pycmd.pages.dev: small code, notes, configs.
 # Paths are relative ("notes/todo.md"); content travels as base64 so any file
-# works, and the website stores it compressed.
+# works, and the website stores it compressed. A packed copy (cloudpack.py)
+# goes along, so it takes less room there; 2.5 MB still counts the file itself.
 
 import base64 as _base64
 
@@ -599,13 +600,35 @@ def file_get(path: str) -> dict:
 MAX_UPLOAD = 500 * 1024   # one file in cloud storage, at most (the whole of it is 2.5 MB)
 
 
+#: The website refuses a bigger upload (720 KB), an older one too, so the packed
+#: copy goes along only while both fit. A website that does not know the field
+#: ignores it.
+MAX_PACKED_REQUEST = 700 * 1024
+
+
+def _packed(data: bytes) -> str:
+    try:
+        from . import cloudpack
+
+        packed = cloudpack.pack(data)
+    except Exception:  # noqa: BLE001 - packing only saves room: never stop a save
+        return ""
+    return _base64.b64encode(packed).decode("ascii") if packed else ""
+
+
 def file_put(path: str, data: bytes) -> dict:
     if len(data) > MAX_UPLOAD:
         return {"ok": False, "error": f"One cloud file can be at most 500 KB; this one is {len(data) // 1024 + 1} KB. "
                                       "Keep it on the device instead."}
-    code, reply = _call("PUT", "files/" + _quoted(path),
-                        {"content_b64": _base64.b64encode(data).decode("ascii")},
-                        token=_signed_token(), allow=(413, 400))
+    token = _signed_token()
+    body = {"content_b64": _base64.b64encode(data).decode("ascii")}
+    packed = _packed(data)
+    if packed and len(body["content_b64"]) + len(packed) < MAX_PACKED_REQUEST:
+        body["packed_b64"] = packed
+    where = "files/" + _quoted(path)
+    code, reply = _call("PUT", where, body, token=token, allow=(413, 400))
+    if code == 400 and reply.get("bad_packed") and body.pop("packed_b64", None):
+        code, reply = _call("PUT", where, body, token=token, allow=(413, 400))
     if code != 200:
         return {"ok": False, "error": reply.get("error", "That did not save.")}
     return reply

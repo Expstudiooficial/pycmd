@@ -73,7 +73,7 @@ hiddenimports = [
     # 4.5: practice rounds and accounts. Imported inside functions and behind
     # try/except ImportError, so a build without them would not fail - it
     # would quietly ship 14,700 lessons instead of 90,000 and no sign-in.
-    "pycmd_teach.practice", "pycmd_teach.practice_docs", "pycmd_teach.cloud",
+    "pycmd_teach.practice", "pycmd_teach.practice_docs", "pycmd_teach.cloud", "pycmd_teach.cloudpack", "pycmd_teach.pack_dict",
     "pycmd_win.courses.practice_more", "pycmd_mcp", "pycmd_win.mcp",
     "pycmd_win.courses", "pycmd_win.courses.functional", "pycmd_win.courses.dotnet",
     "pycmd_win.courses.beam", "pycmd_win.courses.jvm", "pycmd_win.courses.data",
