@@ -36,7 +36,51 @@ const Ed = {
   // Set while setContent is running, so the change it causes is not mistaken
   // for the user typing - which would mark a file dirty the moment it opened.
   loading: false,
+  touched: false,    // something changed that is not remembered yet
+  restored: false,
 };
+
+/*
+  What is open, and every text that was not saved, is remembered while you
+  work and comes back at the next start: closing the window, a power cut or an
+  update used to throw it away.
+*/
+function edRemember() {
+  if (!Ed.restored || !Ed.touched) return;
+  Ed.touched = false;
+  PyCmd.call('editor.keep', { tabs: Ed.open.filter((f) => f.path || f.text).map((f) => Object.assign(
+    { path: f.path, name: f.name, disk: !!f.disk, active: f === edCurrent() },
+    f.dirty ? { text: f.text, saved: f.saved } : {})) });
+}
+
+async function edRestore() {
+  if (Ed.restored || Ed.restoring) return;
+  Ed.restoring = true;
+  const reply = await PyCmd.call('editor.kept');
+  const found = [];
+  for (const row of (reply && reply.tabs) || []) {
+    const file = { path: row.path || '', name: row.name || 'untitled.py', disk: !!row.disk, dirty: false,
+      language: edLanguageFor(row.name || '') };
+    if (typeof row.text === 'string') {
+      file.text = row.text; file.saved = String(row.saved || ''); file.dirty = true;
+    } else {
+      const now = await PyCmd.call(file.disk ? 'disk.read' : 'file.read', { path: file.path });
+      if (!now.ok) continue;
+      file.text = file.saved = now.text || '';
+    }
+    file.front = !!row.active;
+    if (!Ed.open.some((f) => f.path && f.path === file.path)) found.push(file);
+  }
+  const here = edCurrent();
+  Ed.open = found.concat(Ed.open);
+  Ed.active = here ? Ed.open.indexOf(here) : Math.max(found.findIndex((f) => f.front), found.length ? 0 : -1);
+  Ed.restored = true;
+  setInterval(edRemember, 1000);
+  if (document.getElementById('edTabs')) {
+    if (!here && edCurrent() && Ed.ready) edShow(edCurrent());
+    edDrawTabs(); edDrawBar(); edDrawStatus();
+  }
+}
 
 function edApi() {
   try {
@@ -124,6 +168,7 @@ function edInstallBridge() {
       const wasDirty = file.dirty;
       file.text = text;
       file.dirty = text !== file.saved;
+      Ed.touched = true;
       if (file.dirty !== wasDirty) edDrawTabs();
       edDrawStatus();
     },
@@ -188,6 +233,7 @@ function edShow(file) {
 // ---------------------------------------------------------------------------
 
 function edDrawTabs() {
+  Ed.touched = true;
   const host = document.getElementById('edTabs');
   if (!host) return;
   PyCmd.clear(host);
@@ -222,7 +268,8 @@ function edActivate(index) {
   // Take what is on screen before leaving, so switching tabs never loses a
   // keystroke - the frame holds the only copy between change events.
   const leaving = edCurrent();
-  if (leaving) leaving.text = edText();
+  // And whether it is saved: a tab left right after a letter looked saved, and closed without a question.
+  if (leaving) { leaving.text = edText(); leaving.dirty = leaving.text !== leaving.saved; }
   Ed.active = index;
   edShow(Ed.open[index]);
   edDrawTabs();
@@ -233,6 +280,7 @@ function edActivate(index) {
 async function edClose(index) {
   const file = Ed.open[index];
   if (!file) return;
+  if (file === edCurrent() && !Ed.loading) { file.text = edText(); file.dirty = file.text !== file.saved; }
   if (file.dirty) {
     const keep = await edAskUnsaved(file);
     if (keep === 'cancel') return;
@@ -390,7 +438,17 @@ function edDrawStatus() {
 function edAdd(file) {
   // Opening something already open goes to it rather than opening it twice.
   const already = Ed.open.findIndex((row) => row.path && row.path === file.path);
-  if (already >= 0) { edActivate(already); return; }
+  if (already >= 0) {
+    // With nothing unsaved in it, it shows the file as it is now: the AI or another program may have changed it.
+    const open = Ed.open[already];
+    if (open === edCurrent()) { open.text = edText(); open.dirty = open.text !== open.saved; }
+    if (!open.dirty && open.text !== file.text) {
+      open.text = open.saved = file.text;
+      if (open === edCurrent()) edShow(open);
+    }
+    edActivate(already);
+    return;
+  }
   Ed.open.push(file);
   edActivate(Ed.open.length - 1);
 }
@@ -520,26 +578,46 @@ async function edOpenPath(path, onDisk) {
 }
 
 /** Pulls what is on screen into the file record, then writes it. */
-async function edSave(which) {
+async function edSave(which, over) {
   const file = which || edCurrent();
   if (!file) { PyCmd.toast('Nothing to save.'); return false; }
   if (file === edCurrent()) file.text = edText();
   if (!file.path) return edSaveAs(file);
+  const text = file.text;
 
   const reply = await PyCmd.call(file.disk ? 'disk.write' : 'file.write',
-                                 { path: file.path, text: file.text });
+                                 over ? { path: file.path, text } : { path: file.path, text, was: file.saved });
+  if (reply.reason === 'changed') return edAskChanged(file);
   if (!reply.ok) { PyCmd.toast(reply.error || 'could not save'); return false; }
-  file.saved = file.text;
-  file.dirty = false;
+  file.saved = text;
+  file.dirty = file.text !== text;   // typed on while it was being written
   edDrawTabs();
   edDrawStatus();
   PyCmd.toast('Saved ' + file.name);
   return true;
 }
 
+/** The file changed on the disk since it was opened here. Nothing is overwritten without a word. */
+function edAskChanged(file) {
+  return new Promise((resolve) => {
+    const pick = (work) => { PyCmd.closeSheet(); resolve(work()); };
+    PyCmd.sheet(file.name + ' was changed', PyCmd.el('div', {},
+      PyCmd.el('p', { class: 'muted', text: 'Another program, or the AI, changed this file after you opened it. '
+        + (file.disk ? 'Saving yours replaces that version.' : 'That version stays in Earlier versions if you save yours.') }),
+      PyCmd.el('div', { class: 'row' },
+        PyCmd.el('button', { class: 'primary', text: 'Save mine', onclick: () => pick(async () => {
+          if (!file.disk) await PyCmd.call('agent.step', { call: 'checkpoint', body: { reason: 'before saving' } });
+          return edSave(file, true);
+        }) }),
+        PyCmd.el('button', { text: 'Save mine as…', onclick: () => pick(() => edSaveAs(file)) }),
+        PyCmd.el('button', { text: 'Not now', onclick: () => pick(() => false) }))));
+  });
+}
+
 function edSaveAs(which) {
   const file = which || edCurrent();
   if (!file) { PyCmd.toast('Nothing to save.'); return Promise.resolve(false); }
+  if (file === edCurrent()) file.text = edText();
   return new Promise((resolve) => {
     const name = PyCmd.el('input', { value: file.name, spellcheck: 'false' });
     // A file that came from the disk saves back to the disk, in the folder it
@@ -560,7 +638,7 @@ function edSaveAs(which) {
       const path = at ? at.replace(/[\\/]+$/, '') + slash + wanted : wanted;
       if (onDisk && !at) { PyCmd.toast('A file on this PC needs a folder.'); return; }
       const reply = await PyCmd.call(onDisk ? 'disk.write' : 'file.write',
-                                     { path, text: file.text });
+                                     path === file.path ? { path, text: file.text } : { path, text: file.text, new: true });
       if (!reply.ok) { PyCmd.toast(reply.error || 'could not save'); return; }
       file.path = path;
       file.name = wanted;

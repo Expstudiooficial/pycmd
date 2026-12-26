@@ -57,6 +57,28 @@ def decode(raw: bytes) -> tuple:
     return raw.decode("latin-1"), "latin-1"
 
 
+def in_the_way(path: str, payload: dict) -> dict | None:
+    """Why a save must not simply go ahead, or None.
+
+    "new" is Save as: it never replaces a file. "was" is the text the editor opened or saved last: when the file
+    holds something else by now, another program or the AI changed it, and saving would silently undo that.
+    """
+    if not os.path.isfile(path):
+        return None
+    if payload.get("new"):
+        return {"ok": False, "reason": "exists", "error": f"There is already a {os.path.basename(path)} there. Choose another name."}
+    was = payload.get("was")
+    if isinstance(was, str):
+        try:
+            with open(path, "rb") as handle:
+                now = decode(handle.read())[0]
+        except OSError:
+            return None
+        if for_editor(now) != for_editor(was):
+            return {"ok": False, "reason": "changed", "error": f"{os.path.basename(path)} was changed outside the editor."}
+    return None
+
+
 def encode(path: str, text: str) -> bytes:
     """The bytes to write over `path`: its own line endings, and its own encoding when the text fits in it."""
     text = keep(path, text)

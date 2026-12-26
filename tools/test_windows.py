@@ -1052,6 +1052,23 @@ _inside = os.path.join(_files.root(), "old-text-test.txt")
 with open(_inside, "wb") as _f:
     _f.write(_old)
 _files.write("old-text-test.txt", _files.read("old-text-test.txt")["text"])
+# Saving never silently replaces what somebody else wrote.
+from pycmd_win import features as _features, host as _host  # noqa: E402
+_files.write("mine.py", "one\n")
+for _way, _at in (("_h_file_write", "mine.py"), ("_h_disk_write", os.path.join(store.folder("workspace"), "mine.py"))):
+    _save = getattr(_host, _way)
+    _files.write("mine.py", "one\n")
+    check(f"{_way}: Save as does not replace a file", _save(None, {"path": _at, "text": "x", "new": True}).get("reason") == "exists")
+    check(f"{_way}: a file changed elsewhere is not overwritten", _save(None, {"path": _at, "text": "x", "was": "zero\n"}).get("reason") == "changed")
+    check(f"{_way}: and still holds its text", _files.read("mine.py")["text"] == "one\n")
+    check(f"{_way}: an unchanged one is saved", _save(None, {"path": _at, "text": "two\n", "was": "one\n"})["ok"] and _files.read("mine.py")["text"] == "two\n")
+    check(f"{_way}: also when asked to", _save(None, {"path": _at, "text": "three\n"})["ok"])
+check("save outside the workspace is still refused", not _host._h_file_write(None, {"path": "../x.py", "text": "x", "new": True})["ok"])
+_kept = [{"path": "", "name": "untitled-1.py", "text": "é \ud83d <b>", "saved": ""}, {"path": "mine.py", "name": "mine.py", "active": True}]
+check("open tabs are remembered", _features._h_editor_keep(None, {"tabs": _kept + [3]})["ok"] and _features._h_editor_kept(None, {})["tabs"] == _kept)
+with open(_features._tabs_file(), "w") as _broken:
+    _broken.write("{half")
+check("a damaged list is an empty one", _features._h_editor_kept(None, {}) == {"ok": True, "tabs": []})
 check("and one in the workspace", open(_inside, "rb").read() == _old, open(_inside, "rb").read())
 os.remove(_inside)
 _lf = os.path.join(_sand, "project", "unix.txt")

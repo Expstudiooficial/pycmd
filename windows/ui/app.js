@@ -405,6 +405,7 @@ function wireShell() {
     PyCmd.state.root = event.root || '';
     setChip('Python ' + event.python);
     refreshShellState();
+    edRestore();
     if (PyCmd.state.tab === 'console') go('console');
   });
 

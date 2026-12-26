@@ -388,6 +388,31 @@ def _h_recent_add(host, payload):
     return {"ok": True}
 
 
+def _tabs_file() -> str:
+    return os.path.join(store.root(), "editor-tabs.json")
+
+
+def _h_editor_keep(host, payload):
+    """What is open in the editor, with every text that is not saved: it comes back when PyCmd starts again."""
+    rows = [r for r in payload.get("tabs", []) if isinstance(r, dict)] if isinstance(payload.get("tabs"), list) else []
+    try:
+        with open(_tabs_file() + ".part", "w", encoding="utf-8", errors="surrogatepass") as handle:
+            json.dump(rows, handle)
+        os.replace(_tabs_file() + ".part", _tabs_file())
+    except OSError as error:
+        return {"ok": False, "error": str(error)}
+    return {"ok": True}
+
+
+def _h_editor_kept(host, payload):
+    try:
+        with open(_tabs_file(), "r", encoding="utf-8", errors="surrogatepass") as handle:
+            rows = json.load(handle)
+    except (OSError, ValueError):
+        rows = []
+    return {"ok": True, "tabs": [r for r in rows if isinstance(r, dict)] if isinstance(rows, list) else []}
+
+
 def _h_recent_clear(host, payload):
     _settings_put("recent", [])
     return {"ok": True}
@@ -1405,6 +1430,8 @@ HANDLERS = {
     "whatsnew.seen": _h_whats_new_seen,
     "recent": _h_recent,
     "recent.add": _h_recent_add,
+    "editor.keep": _h_editor_keep,
+    "editor.kept": _h_editor_kept,
     "recent.clear": _h_recent_clear,
     "history": _h_history,
     "history.add": _h_history_add,

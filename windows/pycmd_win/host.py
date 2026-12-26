@@ -34,7 +34,7 @@ import threading
 import time
 import traceback
 
-from . import (android, builtins, bundle, disk, files, install, known,
+from . import (android, builtins, bundle, disk, eol, files, install, known,
                langs, portable, runner, setup_all, store, toolchains, updates)
 VERSION = "11.1.1"
 BUILD = 38
@@ -762,7 +762,12 @@ def _h_file_read(host, payload):
 
 
 def _h_file_write(host, payload):
-    return files.write(str(payload.get("path", "")), str(payload.get("text", "")))
+    path = str(payload.get("path", ""))
+    try:
+        stop = eol.in_the_way(files.resolve(path), payload)
+    except files.Refused as error:
+        return {"ok": False, "error": str(error)}
+    return stop or files.write(path, str(payload.get("text", "")))
 
 
 def _h_file_create(host, payload):
@@ -795,7 +800,9 @@ def _h_disk_read(host, payload):
 
 
 def _h_disk_write(host, payload):
-    return disk.write(str(payload.get("path", "")), str(payload.get("text", "")))
+    path = str(payload.get("path", ""))
+    stop = eol.in_the_way(os.path.abspath(os.path.expanduser(path)), payload) if path.strip() else None
+    return stop or disk.write(path, str(payload.get("text", "")))
 
 
 def _h_disk_folder(host, payload):
