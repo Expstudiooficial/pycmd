@@ -433,8 +433,8 @@
         var clash = r.exists ? { name: r.exists, bytes: r.bytes } : null;
         if (w === 'cloud') {
           var used = cloud.used || 0, after = used - (clash ? clash.bytes : 0) + kb * 1024;
-          var pct = Math.min(100, Math.round(after / limit * 100)); fits = after <= limit && kb <= 100;
-          if (kb > 100) warn.appendChild(el('p', { class: 'warn', text: '⚠ One cloud file can be at most 100 KB and this game is ' + kb + ' KB. Save it on the device.' }));
+          var pct = Math.min(100, Math.round(after / limit * 100)); fits = after <= limit && kb <= 500;
+          if (kb > 500) warn.appendChild(el('p', { class: 'warn', text: '⚠ One cloud file can be at most 500 KB and this game is ' + kb + ' KB. Save it on the device.' }));
           var other = (cloud.games || []).filter(function (x) { return x.name !== (r.exists || clean); });
           warn.appendChild(el('p', { class: 'warn', text: '⚠ Cloud storage holds 2.5 MB for all your files. This game is ' + kb + ' KB' +
             (kb > 120 ? ' - pictures and sounds make games big, so it fills up fast.' : '.') }));
