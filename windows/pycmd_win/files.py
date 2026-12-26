@@ -20,6 +20,7 @@ from __future__ import annotations
 
 import os
 import shutil
+import threading
 import time
 
 from . import langs, store
@@ -36,6 +37,22 @@ MAX_TEXT = 4 * 1024 * 1024
 
 def root() -> str:
     return store.folder("workspace")
+
+
+def keep_version(reason: str, wait: bool = False) -> None:
+    """Time Machine: remembers the files as they are now. Never in the way of what the user is doing."""
+    def work():
+        try:
+            import pycmd_history
+
+            pycmd_history.checkpoint(root(), reason)
+        except Exception:  # noqa: BLE001
+            pass
+
+    worker = threading.Thread(target=work, name="time-machine", daemon=True)
+    worker.start()
+    if wait:
+        worker.join(10)
 
 
 class Refused(Exception):
@@ -177,6 +194,7 @@ def write(relative_path: str, text: str) -> dict:
         os.replace(temporary, path)
     except OSError as error:
         return {"ok": False, "error": str(error)}
+    keep_version("save")
     return {"ok": True, "path": relative(path), "bytes": len(text.encode("utf-8"))}
 
 
@@ -237,6 +255,7 @@ def remove(relative_path: str) -> dict:
         return {"ok": False, "error": "the workspace itself stays"}
     if not os.path.exists(path):
         return {"ok": False, "error": "that is not there"}
+    keep_version("before deleting", wait=True)   # so it can be brought back in Time Machine
     try:
         if os.path.isdir(path):
             shutil.rmtree(path)

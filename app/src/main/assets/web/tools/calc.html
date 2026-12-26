@@ -45,19 +45,52 @@ PT.boot(function () {
   var F = { sin: 1, cos: 1, tan: 1, asin: 1, acos: 1, atan: 1, sqrt: 1, cbrt: 1, log: 1, ln: 1, abs: 1, round: 1, floor: 1, ceil: 1, exp: 1, fact: 1 };
   function fact(n) { n = Math.round(n); if (n < 0 || n > 170) return NaN; var r = 1; for (var i = 2; i <= n; i++) r *= i; return r; }
   function calc(src) {
-    var s = String(src).replace(/×/g, '*').replace(/÷/g, '/').replace(/π/g, 'pi').replace(/(\d+(?:\.\d+)?)!/g, 'fact($1)').replace(/(\d+(?:\.\d+)?)%/g, '($1/100)');
-    if (!/^[0-9a-z_.+\-*\/^%(),\s]*$/i.test(s)) throw new Error('only numbers and maths here');
-    s = s.replace(/[a-z_]+/gi, function (w) {
-      w = w.toLowerCase();
-      if (w === 'pi') return '(' + Math.PI + ')'; if (w === 'e') return '(' + Math.E + ')'; if (w === 'ans') return '(' + ans + ')';
-      if (F[w]) return 'F_' + w; throw new Error('unknown: ' + w);
-    }).replace(/\^/g, '**');
-    var k = deg ? Math.PI / 180 : 1, f = new Function('F_sin,F_cos,F_tan,F_asin,F_acos,F_atan,F_sqrt,F_cbrt,F_log,F_ln,F_abs,F_round,F_floor,F_ceil,F_exp,F_fact', '"use strict";return (' + (s || '0') + ')');
-    return f(function (x) { return Math.sin(x * k); }, function (x) { return Math.cos(x * k); }, function (x) { return Math.tan(x * k); },
-      function (x) { return Math.asin(x) / k; }, function (x) { return Math.acos(x) / k; }, function (x) { return Math.atan(x) / k; },
-      Math.sqrt, Math.cbrt, Math.log10, Math.log, Math.abs, Math.round, Math.floor, Math.ceil, Math.exp, fact);
+    var s = String(src).replace(/×/g, '*').replace(/÷/g, '/').replace(/[−–]/g, '-').replace(/π/g, 'pi').replace(/√/g, 'sqrt'), at = 0, k = deg ? Math.PI / 180 : 1, depth = 0;
+    var G = { sin: function (x) { return Math.sin(x * k); }, cos: function (x) { return Math.cos(x * k); }, tan: function (x) { return Math.tan(x * k); },
+      asin: function (x) { return Math.asin(x) / k; }, acos: function (x) { return Math.acos(x) / k; }, atan: function (x) { return Math.atan(x) / k; },
+      sqrt: Math.sqrt, cbrt: Math.cbrt, log: Math.log10, ln: Math.log, abs: Math.abs, round: Math.round, floor: Math.floor, ceil: Math.ceil, exp: Math.exp, fact: fact };
+    function bad(m) { throw new Error(m || 'That is not finished yet'); }
+    function ws() { while (/\s/.test(s.charAt(at))) at++; return s.charAt(at); }
+    function eat(c) { if (ws() !== c) return false; at++; return true; }
+    function sum() { var v = product(); for (;;) { if (eat('+')) v += product(); else if (eat('-')) v -= product(); else return v; } }
+    function product() {
+      var v = sign();
+      for (;;) {
+        if (ws() === '*' && s.charAt(at + 1) !== '*') { at++; v *= sign(); } else if (eat('/')) v /= sign();
+        else if (/[(a-z]/i.test(ws())) v *= power();   // 2pi, 2(3+4)
+        else return v;
+      }
+    }
+    function sign() { if (eat('-')) return -sign(); if (eat('+')) return sign(); return power(); }
+    function power() { var v = after(); if (eat('^') || (ws() === '*' && s.substr(at, 2) === '**' && (at += 2))) v = Math.pow(v, sign()); return v; }
+    function after() {
+      var v = atom();
+      for (;;) {
+        if (eat('!')) v = fact(v);
+        else if (ws() === '%') {   // 50% is a half; 10 % 3 is what is left over
+          at++; if (/[0-9.(a-z]/i.test(ws())) v = v % power(); else v /= 100;
+        } else return v;
+      }
+    }
+    function atom() {
+      if (++depth > 200) bad('Too many brackets');
+      ws(); var m;
+      if (eat('(')) { var v = sum(); if (ws() && !eat(')')) bad('There is something wrong near “' + s.slice(at, at + 6) + '”'); depth--; return v; }
+      if ((m = /^(\d+\.?\d*|\.\d+)(e[+-]?\d+)?/i.exec(s.slice(at)))) { at += m[0].length; depth--; return +m[0]; }
+      if ((m = /^[a-z_]+/i.exec(s.slice(at)))) {
+        at += m[0].length; var w = m[0].toLowerCase(); depth--;
+        if (w === 'pi') return Math.PI; if (w === 'e') return Math.E; if (w === 'ans') return ans;
+        if (!F[w]) bad('I do not know “' + m[0] + '”');
+        if (!eat('(')) return G[w](power());
+        var x = sum(); eat(')'); return G[w](x);
+      }
+      bad(ws() ? 'I do not understand “' + ws() + '”' : '');
+    }
+    if (!s.trim()) return 0;
+    var out = sum(); if (ws()) bad('There is something wrong near “' + s.slice(at, at + 6) + '”');
+    return out;
   }
-  function fmt(v) { return typeof v !== 'number' || !isFinite(v) ? String(v) : Math.abs(v) >= 1e15 || (Math.abs(v) < 1e-9 && v !== 0) ? v.toExponential(8) : String(+v.toPrecision(14)); }
+  function fmt(v) { return typeof v !== 'number' ? String(v) : isNaN(v) ? 'not a number' : !isFinite(v) ? (v < 0 ? '-∞' : '∞') : Math.abs(v) >= 1e15 || (Math.abs(v) < 1e-9 && v !== 0) ? String(+v.toPrecision(10)).replace('+', '') : String(+v.toPrecision(14)); }
   function live() { try { $('out').textContent = fmt(calc($('expr').value)); $('out').style.opacity = 1; } catch (e) { $('out').style.opacity = .4; } }
   function equals() {
     var e = $('expr').value.trim(); if (!e) return;
@@ -119,6 +152,6 @@ PT.boot(function () {
     $('dout').textContent = isNaN(d1) || isNaN(d2) ? 'pick two dates' : Math.round(Math.abs(d2 - d1) / 864e5) + ' days (' + (Math.abs(d2 - d1) / 6048e5).toFixed(1) + ' weeks)';
   }
   ['bill', 'tip', 'ppl', 'pa', 'pb', 'd1', 'd2'].forEach(function (i) { $(i).oninput = more; });
-  $('d1').valueAsDate = new Date(); $('d2').valueAsDate = new Date(Date.now() + 30 * 864e5); more();
+  $('d1').value = PT.day(); $('d2').value = PT.day(new Date(Date.now() + 30 * 864e5)); more();
 });
 </script></body></html>

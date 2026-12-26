@@ -948,6 +948,13 @@ def run_tool(name: str, args: dict, settings: dict) -> dict:
         return {"ok": False, "text": f"There is no tool called {name}. Use one from the list."}
     if (settings or {}).get("mode") == "read" and not tool.read_only:
         return {"ok": False, "text": f"{name} changes things and the agent is read-only."}
+    if not tool.read_only:
+        try:   # so whatever the agent changes can be brought back in Time Machine
+            import pycmd_history
+
+            pycmd_history.checkpoint(_workspace(), "before the AI agent")
+        except Exception:  # noqa: BLE001 - keeping versions never stops the work
+            pass
     reply = reg.call(name, args or {})
     parts = [c.get("text", "[image]") for c in reply.get("content", [])]
     text = "\n".join(parts)
@@ -1078,6 +1085,18 @@ def api(name: str, payload: str = "{}", platform: str = "Android", workspace: st
             import pycmd_term
 
             out = pycmd_term.api(str(body.get("op") or ""), body.get("body") or {}, platform, _workspace())
+        elif name == "steps":
+            import pycmd_steps
+
+            out = pycmd_steps.api(str(body.get("op") or ""), body.get("body") or {}, _workspace())
+        elif name == "history":
+            import pycmd_history
+
+            out = pycmd_history.api(str(body.get("op") or ""), body.get("body") or {}, _workspace())
+        elif name == "checkpoint":
+            import pycmd_history
+
+            out = pycmd_history.checkpoint(_workspace(), str(body.get("reason") or ""))
         elif name == "pet_setup":
             out = pet_setup(str(body.get("provider") or ""), platform)
         elif name == "providers":

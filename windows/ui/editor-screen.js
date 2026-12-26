@@ -316,6 +316,8 @@ function edDrawBar() {
   host.appendChild(group(
     b('Run', 'Save it and run it (Ctrl+Enter)', edRun, has ? ' good' : ''),
     b('Run with…', 'Arguments and input for the program', edRunWith, ''),
+    b('Step', 'Run it line by line, forwards and backwards (Python)', () => edOpenIn('steps')),
+    b('Versions', 'Earlier versions of this file', () => edOpenIn('history')),
   ));
 
   host.appendChild(group(
@@ -588,6 +590,17 @@ async function edRun(options) {
   const extra = options && options.constructor === Object ? options : {};
   const reply = await PyCmd.call('run.file', Object.assign({ path: file.path }, extra));
   if (!reply.ok) { PyCmd.toast(reply.error || 'that would not run'); return; }
+}
+
+/** Step Through or Time Machine on the open file: the page reads its path from the store when it starts. */
+async function edOpenIn(page) {
+  const file = edCurrent();
+  if (!file) { go(page); return; }
+  if (file.disk) { PyCmd.toast('This works for files in your PyCmd folder.'); return; }
+  if (page === 'steps' && !/\.pyw?$/i.test(file.path)) { PyCmd.toast('Step Through is for Python files.'); return; }
+  if (!await edSave(file)) return;
+  await PyCmd.call('agent.step', { call: 'store_put', body: { items: { [page + '.open']: file.path } } });
+  go(page);
 }
 
 /** Run with arguments and input - remembered per file, so F5 after it repeats them. */
