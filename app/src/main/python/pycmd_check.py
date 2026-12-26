@@ -1443,7 +1443,9 @@ def _write_fix(body: dict, workspace: str) -> dict:
             os.chmod(temp, os.stat(full).st_mode & 0o777)
         except OSError:
             pass
-        os.replace(temp, full)
+        import pycmd_history
+
+        pycmd_history.put_in_place(temp, full)
     finally:
         if os.path.exists(temp):
             os.remove(temp)

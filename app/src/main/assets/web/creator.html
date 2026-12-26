@@ -422,6 +422,7 @@
     if (structure) drawTree();
     clearTimeout(S.timer); S.timer = setTimeout(build, structure ? 0 : 220);
     S.drafts[S.lang] = S.project;
+    S.gone = (S.gone || []).filter(function (g) { return g !== S.project; });     // worked on again: it is kept again
     $('saved').textContent = '…'; clearTimeout(S.saveTimer); S.saveTimer = setTimeout(keep, 1400);
     $('undo').disabled = !S.past.length; $('redo').disabled = !S.future.length;
   }
@@ -433,6 +434,7 @@
   var saving = Promise.resolve();
   function keep() {
     clearTimeout(S.saveTimer);
+    if (S.project && (S.gone || []).indexOf(S.project) >= 0) return saving;      // deleted, and only still on the screen
     if (!S.project || !count(blocks())) { $('saved').textContent = ''; return saving; }
     var lang = S.lang, proj = project();
     saving = saving.then(function () {
@@ -635,7 +637,13 @@
             // confirm() is not shown by every WebView, so the button asks itself: press twice
             var button = e.currentTarget;
             if (!button.dataset.sure) { button.dataset.sure = '1'; button.textContent = 'Delete? Press again'; button.classList.add('primary'); setTimeout(function () { if (button.isConnected) { delete button.dataset.sure; button.textContent = 'Delete'; button.classList.remove('primary'); } }, 3000); return; }
-            call('delete_project', { id: p.id }).then(function () { if (S.ids[p.language] === p.id) S.ids[p.language] = ''; projects(); });
+            call('delete_project', { id: p.id }).then(function () {
+              if (S.ids[p.language] === p.id) {
+                S.ids[p.language] = ''; S.gone = (S.gone || []).concat([S.drafts[p.language]], p.language === S.lang ? [S.project] : []);
+                if (p.language === S.lang) { clearTimeout(S.saveTimer); $('saved').textContent = ''; }
+              }
+              projects();
+            });
           }]
         ]));
       });

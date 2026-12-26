@@ -160,6 +160,10 @@ async function studio(browser) {
   await page.waitForFunction((n) => document.querySelectorAll('#sheetBody .item').length === n - 1 || /Nothing saved/.test(document.getElementById('sheetBody').innerText), rowsBefore);
   check('and the second press deletes', true);
   await q(() => document.getElementById('sheetClose').click());
+  await q(() => document.getElementById('bProjects').click());
+  await page.waitForTimeout(600);
+  check('and it does not come back with the next save', await q(() => document.querySelectorAll('#sheetBody .item').length) === rowsBefore - 1);
+  await q(() => document.getElementById('sheetClose').click());
 
   await page.setViewportSize({ width: 400, height: 780 });
   check('a phone gets the tab bar', await q(() => getComputedStyle(document.getElementById('nav')).display) === 'flex');

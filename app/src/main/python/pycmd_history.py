@@ -41,6 +41,17 @@ class _Problem(Exception):
 
 
 # ------------------------------------------------------------------ paths
+def put_in_place(temp: str, path: str) -> None:
+    """os.replace, patiently: Windows refuses while a checkpoint (or a virus scanner) reads the file, which is over in a moment."""
+    for left in range(25, 0, -1):
+        try:
+            return os.replace(temp, path)
+        except PermissionError:
+            if left == 1 or os.name != "nt":
+                raise
+            time.sleep(0.04)
+
+
 def _long(path: str) -> str:
     """Windows refuses paths over 260 characters unless they carry this prefix."""
     if os.name != "nt" or path.startswith("\\\\?\\"):

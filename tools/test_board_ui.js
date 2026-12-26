@@ -20,6 +20,14 @@ const check = (name, ok, detail) => {
   if (!ok) failures += 1;
 };
 const engine = (name, body) => JSON.parse(execFileSync(process.env.PYTHON || 'python3', [BRIDGE, WS, name], { input: JSON.stringify(body || {}), encoding: 'utf-8' }));
+// Playwright's own waitForFunction needs eval inside the page, which the page's lock forbids.
+async function until(page, fn, arg, options) {
+  const end = Date.now() + ((options || {}).timeout || 30000);
+  while (!(await page.evaluate(fn, arg))) {
+    if (Date.now() > end) throw new Error('waited too long for ' + fn);
+    await new Promise((r) => setTimeout(r, 50));
+  }
+}
 async function openBoard(browser, options) {
   const page = await browser.newPage(options);
   const errors = [];
@@ -27,7 +35,7 @@ async function openBoard(browser, options) {
   await page.exposeFunction('__board', (name, payload) => execFileSync(process.env.PYTHON || 'python3', [BRIDGE, WS, name], { input: payload, encoding: 'utf-8' }));
   await page.addInitScript(() => { window.PyBoard = { call: (n, p) => window.__board(n, JSON.stringify(p || {})).then(JSON.parse) }; });
   await page.goto('file://' + PAGE);
-  await page.waitForFunction(() => document.querySelectorAll('.card').length > 0, null, { timeout: 20000 });
+  await until(page, () => document.querySelectorAll('.card').length > 0, null, { timeout: 20000 });
   return { page, errors };
 }
 const box = (page, sel) => page.evaluate((s) => { const r = document.querySelector(s).getBoundingClientRect(); return { x: r.x + r.width / 2, y: r.y + r.height / 2, l: r.x, t: r.y, w: r.width, h: r.height }; }, sel);
@@ -125,7 +133,7 @@ const cardWith = (text) => `.card:has(.text)`;
 
   await q(() => document.getElementById('bNew').click());
   await q(() => [...document.querySelectorAll('.tpl button')].find((b) => b.innerText.includes('Kanban')).click());
-  await page.waitForFunction(() => document.querySelectorAll('.card.frame').length === 3);
+  await until(page, () => document.querySelectorAll('.card.frame').length === 3);
   check('a new board from the Kanban template', true);
 
   await q(() => document.getElementById('bExport').click());
@@ -174,7 +182,7 @@ const cardWith = (text) => `.card:has(.text)`;
   engine('save', { id: made.id, board });
   const f = await openBoard(browser, { viewport: { width: 1300, height: 820 } });
   const fq = (fn, a) => f.page.evaluate(fn, a);
-  await f.page.waitForFunction(() => document.querySelectorAll('.card').length === 4);
+  await until(f.page, () => document.querySelectorAll('.card').length === 4);
   check('Markdown: heading, bold, link, tag, lists and a tick box render', await fq(() => {
     const t = document.querySelector('.card[data-id="a"] .text');
     return !!t.querySelector('h1') && !!t.querySelector('b') && !!t.querySelector('a[href="https://example.com"]') && !!t.querySelector('.tag') &&
@@ -212,10 +220,10 @@ const cardWith = (text) => `.card:has(.text)`;
   await f.page.keyboard.type('needle'); await f.page.waitForTimeout(500);
   check('Search every board finds a card on another board', await fq(() => /needle/.test(document.querySelector('#sheetBox .list').innerText) && /Elsewhere/.test(document.querySelector('#sheetBox .list').innerText)));
   await fq(() => document.querySelector('#sheetBox .list button').click());
-  await f.page.waitForFunction(() => document.getElementById('boardName').value === 'Elsewhere');
+  await until(f.page, () => document.getElementById('boardName').value === 'Elsewhere');
   check('and clicking it opens that board with the card selected', await fq(() => document.querySelector('.card.sel') && document.querySelector('.card.sel').dataset.id === 'z1'));
   await fq(() => { const s = document.getElementById('boards'); s.value = [...s.options].find((o) => o.text === 'Features').value; s.dispatchEvent(new Event('change')); });
-  await f.page.waitForFunction(() => document.getElementById('boardName').value === 'Features');
+  await until(f.page, () => document.getElementById('boardName').value === 'Features');
 
   // multi-select: align, distribute
   await f.page.keyboard.press('Control+a'); await f.page.waitForTimeout(120);
@@ -284,7 +292,7 @@ const cardWith = (text) => `.card:has(.text)`;
   await fq(() => [...document.querySelectorAll('.menu button')].find((b) => b.innerText.includes('Import')).click());
   await fq((t) => { const ta = document.querySelector('#sheetBox textarea'); ta.value = t.replace('"Features"', '"Imported copy"'); }, exported);
   await fq(() => [...document.querySelectorAll('#sheetBox button')].find((b) => b.innerText === 'Import').click());
-  await f.page.waitForFunction(() => document.getElementById('boardName').value === 'Imported copy', null, { timeout: 8000 });
+  await until(f.page, () => document.getElementById('boardName').value === 'Imported copy', null, { timeout: 8000 });
   check('Import turns the JSON back into a new board', await fq(() => document.querySelectorAll('.card').length) >= 4);
   await fq(() => document.getElementById('bExport').click());
   await fq(() => [...document.querySelectorAll('.menu button')].find((b) => b.innerText.includes('Import')).click());
@@ -332,7 +340,7 @@ const cardWith = (text) => `.card:has(.text)`;
   const many = []; for (let i = 0; i < 400; i++) many.push(mk('k' + i, i % 5 ? 'note' : 'todo', (i % 25) * 240, Math.floor(i / 25) * 170, 220, 140, 'Card ' + i + ' #t' + (i % 7), i % 5 ? {} : { items: [{ t: 'a', done: true }, { t: 'b', done: false }] }));
   engine('save', { id: big.id, board: { name: 'Big', view: { x: 0, y: 0, z: 1 }, links: many.slice(1, 120).map((c, i) => ({ id: 'l' + i, from: many[i].id, to: c.id, label: '', style: 'arrow' })), cards: many } });
   const bp = await openBoard(browser, { viewport: { width: 1300, height: 820 } });
-  await bp.page.waitForFunction(() => document.querySelectorAll('.card').length === 400);
+  await until(bp.page, () => document.querySelectorAll('.card').length === 400);
   const frames = await bp.page.evaluate(async () => {
     const vp = document.getElementById('vp'), r = vp.getBoundingClientRect(); const cards = [...document.querySelectorAll('.card')];
     const target = cards.find((c) => c.dataset.id === 'k61'); const tr = target.getBoundingClientRect();

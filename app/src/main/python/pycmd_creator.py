@@ -110,7 +110,9 @@ def _write_text(path: str, text: str, newline=None) -> None:
     try:
         with open(temp, "w", encoding="utf-8", newline=newline) as handle:
             handle.write(text)
-        os.replace(temp, path)
+        import pycmd_history
+
+        pycmd_history.put_in_place(temp, path)
     except BaseException:
         try:
             os.remove(temp)
