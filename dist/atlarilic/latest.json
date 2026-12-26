@@ -1,14 +1,14 @@
 {
   "name": "PyCmd for Atlarilic OS",
-  "versionCode": 60,
-  "versionName": "11.1.1",
+  "versionCode": 61,
+  "versionName": "11.2.0",
   "channel": "beta",
   "package": "com.expstudio.pycmd.debug",
-  "url": "https://raw.githubusercontent.com/expstudiooficial/pycmd/claude/python-mobile-cmd-android-dj1ixb/dist/PyCmd-11.1.1.apk",
-  "sha256": "c985de87ab61aecd03086e7688ab7d96de5c0c42a9d602be639c62b38db51a33",
-  "bytes": 28835398,
-  "sizeText": "27 MB",
+  "url": "https://raw.githubusercontent.com/expstudiooficial/pycmd/claude/python-mobile-cmd-android-dj1ixb/dist/PyCmd-11.2.0.apk",
+  "sha256": "085e58156bc338838ab2941f8167df6d11d381f515dbec9fd56f27c09853ff62",
+  "bytes": 29220240,
+  "sizeText": "28 MB",
   "minOs": "1.2",
-  "releasedAt": "2026-12-26T14:14:55Z",
+  "releasedAt": "2026-12-26T16:17:30Z",
   "notes": "Runs code with Forge, the phone's own engine. Beta: not tested on a phone yet. The same app as every other Android phone gets; only the website reads this file."
 }
