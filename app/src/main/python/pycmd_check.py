@@ -61,6 +61,9 @@ _OTHER_NAMES = {
 _KIND_WORDS = {"str": "a text (str)", "list": "a list", "dict": "a dictionary", "set": "a set",
                "tuple": "a tuple", "num": "a number"}
 _TYPES = {"str": str, "list": list, "dict": dict, "set": set, "tuple": tuple}
+# The same on every system, and importing them does nothing but define things.
+_LOOK_INTO = {"math", "random", "json", "re", "string", "statistics", "datetime", "itertools", "functools",
+              "collections", "copy", "csv", "textwrap"}
 _NEEDS_CALL = {"sort", "reverse", "close", "clear", "mainloop", "flush", "start", "save", "show", "upper",
                "lower", "strip"}
 
@@ -323,6 +326,7 @@ class _Walk:
         self.uses, self.calls, self.attrs, self.compares, self.functions = [], [], [], [], []
         self.imports, self.excepts, self.fstrings, self.printed, self.bare = [], [], [], [], []
         self.blocks, self.strings, self.specs = [], [], set()
+        self.members, self.mixes = [], []       # a.b, and two values compared or calculated with
         self.star = self.dynamic = self.evals = False
         self.future = any(isinstance(n, ast.ImportFrom) and n.module == "__future__"
                           and any(a.name == "annotations" for a in n.names) for n in tree.body)
@@ -667,6 +671,7 @@ class _Walk:
         if node.attr == "global_enum":
             self.dynamic = True
         self.attrs.append((node, self.scope))
+        self.members.append((node, self.scope, self.tried))
         if node.attr in ("__dict__", "__code__"):
             self.dynamic = True
         if node.attr == "_convert_":
@@ -675,8 +680,17 @@ class _Walk:
 
     def v_Compare(self, node):
         self.compares.append(node)
+        left = node.left
+        for op, right in zip(node.ops, node.comparators):
+            self.mixes.append((node, op, left, right, self.scope, self.tried))
+            left = right
         for child in ast.iter_child_nodes(node):
             self.visit(child)
+
+    def v_BinOp(self, node):
+        self.mixes.append((node, node.op, node.left, node.right, self.scope, self.tried))
+        self.visit(node.left)
+        self.visit(node.right)
 
     def v_Expr(self, node):
         if isinstance(node.value, (ast.Attribute, ast.Name)):
@@ -714,11 +728,37 @@ def _owner(walk, name, scope):
     return None
 
 
+def _module_of(walk, node, scope):
+    """'random' when the node is a name that can only be the module random, else None."""
+    owner = _owner(walk, node.id, scope) if isinstance(node, ast.Name) else None
+    if not owner or walk.star or walk.dynamic:
+        return None
+    found = set()
+    for b in owner.binds[node.id]:
+        if b.kind != "import" or not isinstance(b.node, ast.Import):
+            return None
+        for alias in b.node.names:
+            if alias.asname == node.id:
+                found.add(alias.name)
+            elif not alias.asname and alias.name.split(".")[0] == node.id:
+                found.add(node.id)
+    return found.pop() if len(found) == 1 else None
+
+
+def _typed_in(walk, node, scope):
+    """Is this input(), or a name that only ever holds what input() gave?"""
+    if isinstance(node, ast.Name):
+        owner = _owner(walk, node.id, scope)
+        return bool(owner) and all(b.kind in ("assign", "walrus") and isinstance(b.value, ast.Call)
+                                   and _typed_in(walk, b.value, owner) for b in owner.binds[node.id])
+    return isinstance(node, ast.Call) and isinstance(node.func, ast.Name) and node.func.id == "input"
+
+
 def _kind_of(walk, node, scope, depth=0):
     """'str', 'list', 'dict', 'set', 'tuple', 'num' when it is obvious what the value is, else None."""
     if isinstance(node, ast.Constant):
         v = node.value
-        return "str" if isinstance(v, str) else "num" if isinstance(v, (int, float)) else None
+        return "str" if isinstance(v, str) else "num" if type(v) in (int, float) else None
     if isinstance(node, ast.JoinedStr):
         return "str"
     for types, kind in (((ast.List, ast.ListComp), "list"), ((ast.Dict, ast.DictComp), "dict"),
@@ -729,6 +769,12 @@ def _kind_of(walk, node, scope, depth=0):
         name = node.func.id
         if name in ("list", "dict", "set", "str", "input") and _owner(walk, name, scope) is None and not walk.star:
             return "str" if name == "input" else name
+        if name in ("int", "float", "len") and _owner(walk, name, scope) is None and not walk.star:
+            return "num"
+        return None
+    if isinstance(node, ast.Call) and isinstance(node.func, ast.Attribute):
+        if node.func.attr in ("randint", "randrange") and _module_of(walk, node.func.value, scope) == "random":
+            return "num"
         return None
     if isinstance(node, ast.Name) and depth == 0:
         owner = _owner(walk, node.id, scope)
@@ -771,7 +817,9 @@ class _Checker:
         self.unused()
         self.arguments()
         self.methods()
+        self.members()
         self.compares()
+        self.mixes()
         self.defaults()
         self.style()
         self.shadowed()
@@ -999,6 +1047,77 @@ class _Checker:
             self.problems.append(_problem(line, col, "warning", "not-called", f"'{name}' is not run without ().",
                                           "Naming a function does nothing; the brackets run it.", end, fix))
 
+    def real_module(self, name):
+        """A standard module that is safe to look into, unless a file here has taken its name."""
+        if name not in _LOOK_INTO or any(os.path.exists(os.path.join(self.folder, name + end)) for end in (".py", "")):
+            return None
+        return importlib.import_module(name)
+
+    def members(self):
+        """random.randit(1, 6), from math import squareroot"""
+        walk = self.walk
+        found = []
+        for node, scope, tried in walk.members:
+            name = _module_of(walk, node.value, scope)
+            if name and "AttributeError" not in tried and "*" not in tried:
+                found.append((node, name, node.attr, node.end_col_offset))
+        given = {n.attr for n, _, _ in walk.members if not isinstance(n.ctx, ast.Load)}
+        for node, alias, _, _, tried in walk.imports:
+            if isinstance(node, ast.ImportFrom) and not node.level and "ImportError" not in tried and "*" not in tried:
+                found.append((alias, node.module, alias.name, None))
+        for node, name, attr, tail in found:
+            module = self.real_module(name)
+            if module is None or hasattr(module, attr) or attr in given:
+                continue
+            close = difflib.get_close_matches(attr, [m for m in dir(module) if m[0] != "_"], 1, 0.7)
+            line, col, end = self.span(node)
+            fix = None
+            if close and end:
+                start = end - len(attr) if tail else col
+                fix = _fix(f"Change to {close[0]}", _edit(line, start, start + len(attr), close[0]))
+            self.problems.append(_problem(
+                line, col, "error", "no-such-member",
+                f"The module {name} has no '{attr}'." + (f" Did you mean '{close[0]}'?" if close else ""),
+                "Python stops here with an error when it gets to this line.", end, fix))
+
+    def mixes(self):
+        """age = input() and then age > 18: a text is never a number until int() makes it one."""
+        walk = self.walk
+        for node, op, left, right, scope, tried in walk.mixes:
+            if "TypeError" in tried or "*" in tried:
+                continue
+            equal = isinstance(op, (ast.Eq, ast.NotEq))
+            order = isinstance(op, (ast.Lt, ast.LtE, ast.Gt, ast.GtE))
+            maths = isinstance(op, (ast.Sub, ast.Div, ast.FloorDiv, ast.Pow))
+            if not (equal or order or maths or isinstance(op, ast.Add)):
+                continue
+            sides = [(side, _kind_of(walk, side, scope)) for side in (left, right)]
+            kinds = [kind for _, kind in sides]
+            if sorted(map(str, kinds)) != ["num", "str"] and not (maths and kinds == ["str", "str"]):
+                continue
+            texts = [side for side, kind in sides if kind == "str"]
+            edits, label = [], ""
+            if all(_typed_in(walk, side, scope) for side in texts):
+                whole = not any(isinstance(side, ast.Constant) and isinstance(side.value, float) for side, _ in sides)
+                turn = "int" if whole else "float"
+                edits, label = [(side, turn) for side in texts], f"Turn it into a number with {turn}()"
+                say = "This is text, because input() always gives text."
+                why = f"Text and numbers do not mix, even when somebody types 5. {turn}() makes it a number."
+            else:
+                say = "This mixes a text with a number."
+                why = "Python cannot do that. str() makes a number into text, int() makes a text into a number."
+                if isinstance(op, ast.Add):
+                    edits = [(side, "str") for side, kind in sides if kind == "num"]
+                    label = "Turn the number into text with str()"
+            if equal:
+                say += " It is never equal to a number."
+            spots = [(self.span(side), turn) for side, turn in edits]
+            fix = None
+            if spots and all(end for (_, _, end), _ in spots):
+                fix = _fix(label, *(e for (line, col, end), turn in spots
+                                    for e in (_edit(line, col, col, turn + "("), _edit(line, end, end, ")"))))
+            self.add(node, "warning" if equal else "error", "text-number", say, why, fix)
+
     def compares(self):
         for node in self.walk.compares:
             left = node.left
@@ -1204,6 +1323,10 @@ def _inside(workspace: str, path) -> str:
     full = os.path.realpath(os.path.join(root, str(path)))
     if not full.startswith(os.path.join(root, "")):
         raise _Problem("That file is outside your workspace.")
+    # hidden folders hold the app's own things, such as the AI keys: an answer shows lines of the file
+    asked = str(path).replace("\\", "/").split("/") + os.path.relpath(full, root).split(os.sep)
+    if any(part.startswith(".") and part not in (".", "..") for part in asked):
+        raise _Problem("Hidden files are left alone.")
     if not os.path.isfile(full):
         raise _Problem(f"There is no file called {path}.")
     return full

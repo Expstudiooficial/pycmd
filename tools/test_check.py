@@ -194,6 +194,58 @@ check(C.api("nope", None, TMP)["ok"] is False, "unknown op")
 check(not [n for n in os.listdir(TMP) if n.startswith(".check-")], "no temp files left")
 shutil.rmtree(TMP)
 
+# ---------------------------------------------------------------- text and numbers, misspelled module functions
+def codes(code):
+    return [(p["line"], p["level"], p["code"]) for p in C.check_source(code)]
+
+
+def fixed(code):
+    p = [p for p in C.check_source(code) if p.get("fix")][0]
+    return "\n".join(C._apply(code.split("\n"), p["fix"]["edits"]))
+
+
+for code, line, level, after in [
+    ("age = input('age')\nif age > 18:\n    print(age)", 2, "error", "if int(age) > 18:"),
+    ("if 18 <= input('age'):\n    print('ok')", 1, "error", "if 18 <= int(input('age')):"),
+    ("import random\nn = random.randint(1, 9)\ng = input()\nwhile g != n:\n    g = input()", 4, "warning", "while int(g) != n:"),
+    ("a = input()\nprint(a + 1)", 2, "error", "print(int(a) + 1)"),
+    ("a = input()\nb = input()\nprint(a - b)", 3, "error", "print(int(a) - int(b))"),
+    ("a = input()\nprint(a / 2.5)", 2, "error", "print(float(a) / 2.5)"),
+    ("n = 5\nprint('You have ' + n)", 2, "error", "print('You have ' + str(n))"),
+    ("é = input()\nprint('é', é > 3)", 2, "error", "print('é', int(é) > 3)"),
+]:
+    check(codes(code) == [(line, level, "text-number")], f"text-number: {code!r} {codes(code)}")
+    check(fixed(code).split("\n")[line - 1] == after, f"fixed: {fixed(code)!r}")
+for code in ["age = int(input())\nprint(age > 18)", "age = input()\nage = int(age)\nprint(age > 18)",
+             "a = input()\nprint(a * 2, a == '5', a + '!')", "def f(a):\n    return a > 3\nprint(f(input()))",
+             "try:\n    print('a' > 1)\nexcept TypeError:\n    pass", "a = input()\nprint('%s' % a, 'n %d' % 5)",
+             "x = 'a'\nfor x in range(3):\n    print(x > 1)", "s = 'ab'\nprint(len(s) > 1, len(s) - 1)"]:
+    check(not codes(code), f"fine: {code!r} {codes(code)}")
+for code, after in [("import random\nprint(random.randit(1, 5))", "print(random.randint(1, 5))"),
+                    ("import math as m\nprint(m.sqroot(4))", "print(m.sqrt(4))"),
+                    ("x = 1\nfrom random import randit; print(randit(1, x))", "from random import randint; print(randit(1, x))")]:
+    check([c[2] for c in codes(code)] == ["no-such-member"], f"member: {code!r} {codes(code)}")
+    check(fixed(code).split("\n")[1] == after, f"member fixed: {fixed(code)!r}")
+for code in ["import random\nprint(random.choice([1]))", "import json\ntry:\n    json.lods\nexcept AttributeError:\n    pass",
+             "import random\nrandom.mine = 3\nprint(random.mine)", "def f(random):\n    return random.randit()\nf(1)"]:
+    check("no-such-member" not in [c[2] for c in codes(code)], f"member fine: {code!r}")
+with tempfile.TemporaryDirectory() as own:
+    open(os.path.join(own, "random.py"), "w").close()
+    check("no-such-member" not in [p["code"] for p in C.check_source("import random\nrandom.randit()", folder=own)], "own random.py")
+    os.makedirs(os.path.join(own, ".pycmd"))
+    for hidden in (".pycmd/keys.json", ".env.py", "x/../.pycmd/keys.json", ".pycmd\\keys.json"):
+        full = os.path.join(own, hidden.replace("x/../", "").replace("\\", "/"))
+        with open(full, "w") as handle:
+            handle.write("sk-secret = 1\n")
+        for op in ("check", "fix"):
+            r = C.api(op, {"path": hidden, "sha": "", "edits": [{}]}, own)
+            check(not r["ok"] and "sk-secret" not in str(r), f"hidden {op} {hidden}: {r}")
+    try:
+        os.symlink(os.path.join(own, ".pycmd", "keys.json"), os.path.join(own, "link.py"))
+        check(not C.api("check", {"path": "link.py"}, own)["ok"], "a link to a hidden file")
+    except OSError:
+        pass
+
 # ---------------------------------------------------------------- real working code
 # Real mistakes in Python's own library or this repository would be listed here: (file name, line).
 TRUE_ALARMS = set()
