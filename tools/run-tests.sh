@@ -36,6 +36,16 @@ echo "== Test my program =="
 "$PYTHON" tools/test_tests.py
 
 echo
+echo "== Files are safe, the AI agent keeps to its limits =="
+"$PYTHON" tools/test_shell_files.py
+"$PYTHON" tools/test_agent_safety.py
+"$PYTHON" tools/test_history.py
+
+echo
+echo "== Step Through, Check my code, Explain, Find, Data, cloud packing =="
+for t in steps check explain find data compress; do "$PYTHON" "tools/test_$t.py"; done
+
+echo
 echo "== Pages, the tunnel and Cloudflare =="
 "$PYTHON" tools/test_pages.py
 
