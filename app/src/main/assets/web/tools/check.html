@@ -1,0 +1,223 @@
+<!doctype html>
+<html><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Check my code</title>
+<script src="kit.js"></script>
+<style>
+button,select{min-height:40px;min-width:40px}
+header{display:flex;gap:8px;align-items:center;margin-bottom:12px}
+header h1{margin:0;font-size:18px;flex:1;min-width:0}
+.seg{display:flex;margin-bottom:10px}.seg button{flex:1;border-radius:0}.seg button:first-child{border-radius:10px 0 0 10px}.seg button:last-child{border-radius:0 10px 10px 0}
+select{width:100%}
+textarea{width:100%;min-height:180px;resize:vertical;font:13px/1.5 ui-monospace,"Cascadia Mono",Consolas,monospace;white-space:pre;tab-size:4}
+.go{margin-top:8px;width:100%}
+.sum{margin:0 2px 10px;font-weight:600;overflow-wrap:anywhere}
+.card.error{border-left:5px solid var(--k-bad)}
+.card.warning{border-left:5px solid var(--warning,#d29922)}
+.card.tip{border-left:5px solid var(--k-acc)}
+.tag{display:inline-block;font-size:11px;font-weight:700;text-transform:uppercase;letter-spacing:.05em;color:var(--k-mut)}
+.say{font-weight:600;font-size:15px;margin:2px 0;overflow-wrap:anywhere}
+.why{color:var(--k-mut);overflow-wrap:anywhere}
+.code{display:flex;gap:10px;margin:8px 0;background:var(--k-bg);border:1px solid var(--k-line);border-radius:9px;padding:6px 8px;font:13px/1.5 ui-monospace,"Cascadia Mono",Consolas,monospace;tab-size:4}
+.code i{font-style:normal;color:var(--k-mut);flex:none;user-select:none}
+.code span{flex:1;min-width:0;white-space:pre-wrap;overflow-wrap:anywhere}
+.code mark{background:color-mix(in srgb,var(--k-bad) 32%,transparent);color:inherit;border-bottom:2px solid var(--k-bad);border-radius:2px}
+.warning .code mark{background:rgba(210,153,34,.3);border-color:#d29922}
+.tip .code mark{background:color-mix(in srgb,var(--k-acc) 25%,transparent);border-color:var(--k-acc)}
+.acts{display:flex;gap:8px;flex-wrap:wrap}
+.preview{margin-top:10px;border-top:1px solid var(--k-line);padding-top:8px}
+.code.old{border-left:4px dashed #da3633;background:rgba(218,54,51,.12)}
+.code.new{border-left:4px solid #2ea043;background:rgba(46,160,67,.14)}
+.empty{text-align:center;padding:28px 16px}.empty .big{font-size:44px}.empty b{display:block;font-size:16px;margin:8px 0}
+.toast{max-width:90vw}
+</style></head>
+<body>
+<div class="wrap">
+  <header><h1>🔍 Check my code</h1><button id="again" hidden>Check again</button></header>
+  <div class="card">
+    <div class="seg"><button id="t-file" class="on">A file</button><button id="t-code">Paste code</button></div>
+    <div id="from-file">
+      <select id="file" aria-label="Which file"></select>
+      <button class="p go" id="checkfile">Check this file</button>
+    </div>
+    <div id="from-code" hidden>
+      <textarea id="code" spellcheck="false" autocapitalize="off" autocomplete="off" placeholder="Paste your Python here" aria-label="Your code"></textarea>
+      <button class="p go" id="checkcode">Check this code</button>
+    </div>
+    <div class="mut" style="margin-top:8px">Your code is only read, never run.</div>
+  </div>
+  <div id="out" aria-live="polite"></div>
+</div>
+<script>
+PT.boot(function () {
+  var $ = function (i) { return document.getElementById(i); };
+  var last = null, seq = 0;    // what was checked: {path} or {code}
+  function call(op, body) {
+    body = body || {};
+    try {
+      if (window.PyToolNative) return Promise.resolve(JSON.parse(window.PyToolNative.agent('check', JSON.stringify({ op: op, body: body }))));
+      if (window.PyTool) return Promise.resolve(window.PyTool.agent('check', { op: op, body: body }));
+    } catch (e) { return Promise.resolve({ ok: false, error: String(e) }); }
+    return Promise.resolve({ ok: false, error: 'Open this in the PyCmd app.' });
+  }
+  function ask(op, body) {
+    return call(op, body).then(function (r) { return r || { ok: false, error: 'No answer from the app.' }; }, function (e) { return { ok: false, error: String(e) }; });
+  }
+  function open(path, line) {
+    var body = { to: 'file', path: path, line: line }, p;
+    try {
+      p = window.PyToolNative ? Promise.resolve(JSON.parse(window.PyToolNative.agent('open', JSON.stringify(body)))) : Promise.resolve(window.PyTool.agent('open', body));
+    } catch (e) { p = Promise.resolve({ ok: false, error: String(e) }); }
+    p.then(function (r) { if (!r || r.ok === false) PT.toast(r && r.error || 'It could not be opened.'); }, function (e) { PT.toast(String(e)); });
+  }
+  /* File names and code only ever go in as text. */
+  function el(tag, attrs, kids) {
+    var e = document.createElement(tag); attrs = attrs || {};
+    Object.keys(attrs).forEach(function (k) { if (k === 'text') e.textContent = attrs[k]; else if (k === 'onclick') e.addEventListener('click', attrs[k]); else e.setAttribute(k, attrs[k]); });
+    (kids || []).forEach(function (c) { if (c != null) e.appendChild(typeof c === 'string' ? document.createTextNode(c) : c); }); return e;
+  }
+  function put(kids) { $('out').textContent = ''; kids.forEach(function (k) { if (k) $('out').appendChild(k); }); }
+  function message(icon, title, text) {
+    return el('div', { class: 'card empty' }, [el('div', { class: 'big', text: icon }), el('b', { text: title }), el('div', { class: 'why', text: text })]);
+  }
+  function show(text) { return text.replace(/\t/g, '→\t'); }
+
+  function tab(name) {
+    $('t-file').classList.toggle('on', name === 'file'); $('t-code').classList.toggle('on', name === 'code');
+    $('from-file').hidden = name !== 'file'; $('from-code').hidden = name !== 'code';
+    PT.set('check.tab', name);
+  }
+  function files(pick) {
+    return ask('files').then(function (r) {
+      var list = r.ok ? r.files.slice() : [], box = $('file'), was = pick || box.value || PT.get('check.file', '');
+      if (pick && list.indexOf(pick) < 0) list.unshift(pick);
+      box.textContent = '';
+      list.forEach(function (f) { box.appendChild(el('option', { value: f, text: f })); });
+      if (!list.length) box.appendChild(el('option', { value: '', text: r.ok ? 'No Python files yet - paste code instead' : r.error }));
+      if (list.indexOf(was) >= 0) box.value = was;
+      $('checkfile').disabled = !list.length;
+    });
+  }
+
+  /* quiet: after a fix the old cards stay until the new answer is there */
+  function check(what, quiet) {
+    var mine = ++seq;
+    last = what;
+    if (!quiet) put([message('⏳', 'Looking…', '')]);
+    return ask('check', what).then(function (r) {
+      if (mine !== seq) return;
+      $('again').hidden = false;
+      if (!r.ok) return put([message('⚠️', 'That could not be checked', r.error)]);
+      draw(r);
+    });
+  }
+  function draw(r) {
+    var n = { error: 0, warning: 0, tip: 0 };
+    r.problems.forEach(function (p) { n[p.level]++; });
+    if (!r.problems.length) return put([message('✅', 'I found no mistakes I know how to spot',
+      'That does not prove the program does what you want. Run it and see! (' + r.name + ')')]);
+    var parts = [];
+    if (n.error) parts.push(n.error + (n.error === 1 ? ' mistake' : ' mistakes'));
+    if (n.warning) parts.push(n.warning + (n.warning === 1 ? ' thing to watch' : ' things to watch'));
+    if (n.tip) parts.push(n.tip + (n.tip === 1 ? ' tip' : ' tips'));
+    var syntax = r.problems.length === 1 && r.problems[0].level === 'error' && /syntax|quote|bracket|indent|tabs|colon|equals|print|elif|keyword|quotes/.test(r.problems[0].code);
+    put([el('div', { class: 'sum', text: r.name + ': ' + parts.join(', ') })].concat(r.problems.map(function (p) { return card(p, r); }))
+      .concat(syntax ? [el('div', { class: 'mut', text: 'Python stops at the first mistake of this kind. Fix it, and I can look at the rest.' })] : []));
+  }
+  var TAG = { error: 'Mistake', warning: 'Watch out', tip: 'Tip' };
+  function line(number, text, from, to, cls) {
+    var span = el('span');
+    if (from) {
+      var chars = Array.from(text), a = Math.min(from - 1, chars.length), b = to ? to - 1 : a + 1;
+      span.appendChild(document.createTextNode(show(chars.slice(0, a).join(''))));
+      span.appendChild(el('mark', { text: show(chars.slice(a, b).join('') || ' ') }));
+      span.appendChild(document.createTextNode(show(chars.slice(b).join(''))));
+    } else span.textContent = show(text);
+    return el('div', { class: 'code' + (cls ? ' ' + cls : '') }, [el('i', { text: String(number) }), span]);
+  }
+  function card(p, r) {
+    var path = last && last.path, preview = el('div', { class: 'preview', hidden: '' });
+    var fix = p.fix ? el('button', { class: 'p fix', text: 'Fix it', onclick: function () {
+      preview.hidden = !preview.hidden;
+      fix.textContent = preview.hidden ? 'Fix it' : 'Keep it as it is';
+      fix.classList.toggle('p', preview.hidden);
+      if (!preview.hidden) preview.scrollIntoView({ block: 'nearest' });
+    } }) : null;
+    if (p.fix) {
+      preview.appendChild(el('div', { class: 'say', text: p.fix.label }));
+      p.fix.preview.forEach(function (row) {
+        preview.appendChild(line(row[0], row[1], 0, 0, 'old'));
+        preview.appendChild(line(row[0], row[2], 0, 0, 'new'));
+      });
+      var more = p.fix.edits.length - p.fix.preview.length;
+      if (more > 0) preview.appendChild(el('div', { class: 'mut', text: '…and the same on ' + more + ' more lines.' }));
+      preview.appendChild(el('button', { class: 'p apply', text: path ? 'Change the file' : 'Change the code', onclick: function (e) { e.currentTarget.disabled = true; apply(p, r); } }));
+    }
+    return el('div', { class: 'card ' + p.level }, [
+      el('span', { class: 'tag', text: TAG[p.level] + ' · line ' + p.line }),
+      el('div', { class: 'say', text: p.say }),
+      el('div', { class: 'why', text: p.why }),
+      line(p.line, p.text || '', p.col, p.end),
+      el('div', { class: 'acts' }, [fix, path ? el('button', { class: 'open', text: 'Open at line ' + p.line, onclick: function () { open(path, p.line); } }) : null]),
+      p.fix ? preview : null]);
+  }
+  /* the same edits the app makes to a file, for code that is only in the box */
+  function edited(text, edits) {
+    var lines = text.replace(/\r\n?/g, '\n').split('\n').map(function (l) { return Array.from(l); });
+    edits.slice().sort(function (a, b) { return b.line - a.line || b.col - a.col; }).forEach(function (e) {
+      var joined = lines[e.line - 1].slice(0, e.col - 1).join('') + e.text + lines[e.end_line - 1].slice(e.end_col - 1).join('');
+      lines.splice.apply(lines, [e.line - 1, e.end_line - e.line + 1].concat(joined.split('\n').map(function (l) { return Array.from(l); })));
+    });
+    return lines.map(function (l) { return l.join(''); }).join('\n');
+  }
+  function apply(p, r) {
+    var what = last;
+    if (!what.path) {
+      if ($('code').value !== what.code) { PT.toast('The code changed. Checking it again.'); return checkCode(); }
+      $('code').value = edited(what.code, p.fix.edits);
+      PT.toast('Fixed'); return checkCode(true);
+    }
+    ask('fix', { path: what.path, edits: p.fix.edits, sha: r.sha }).then(function (done) {
+      PT.toast(done.ok ? 'Fixed' : done.error);
+      check(what, done.ok);
+    });
+  }
+  function checkFile() {
+    var path = $('file').value; if (!path) return;
+    PT.set('check.file', path);
+    check({ path: path });
+  }
+  function checkCode(quiet) {
+    var code = $('code').value;
+    PT.set('check.code', code.length < 100000 ? code : null);
+    if (!code.trim()) return PT.toast('Paste or type some code first.');
+    check({ code: code }, quiet);
+  }
+  $('t-file').onclick = function () { tab('file'); };
+  $('t-code').onclick = function () { tab('code'); };
+  $('checkfile').onclick = checkFile;
+  $('checkcode').onclick = function () { checkCode(); };
+  $('file').onchange = checkFile;
+  $('again').onclick = function () { if (!last) return; if (last.path) check(last); else checkCode(); };
+
+  /* The editor leaves a path in `check.open` to have it checked. */
+  function opened() {
+    PT.fresh(['check.open'], function (d) {
+      var raw = d ? d['check.open'] : PT.get('check.open', null), path = raw;
+      if (!raw) return;
+      try { path = JSON.parse(raw); } catch (e) {}
+      PT.set('check.open', null); PT.flush();
+      if (typeof path !== 'string' || !path) return;
+      path = path.replace(/\\/g, '/');
+      tab('file'); check({ path: path }); files(path);
+    });
+  }
+  /* coming back from the editor the file may be different */
+  document.addEventListener('visibilitychange', function () {
+    if (document.hidden) return;
+    files(); if (last && last.path) check(last, true);
+    opened();
+  });
+  $('code').value = PT.get('check.code', '');
+  if (PT.get('check.tab', 'file') === 'code') tab('code');
+  files(); opened();
+});
+</script></body></html>
