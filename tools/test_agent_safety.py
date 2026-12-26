@@ -131,6 +131,48 @@ for name in (path, path + ".bak"):
         handle.write("{half")
 check(A.store_get()["data"] == {} and A.store_put({"a": "b"})["ok"] and A.store_get()["data"] == {"a": "b"}, "both damaged: start again, nothing deleted")
 
+# ---- Paint designs have a file each
+folder = os.path.join(os.path.dirname(path), "paint")
+big = json.dumps({"id": "a1", "layers": [], "x": "y" * (7 * 1024 * 1024)})
+check(all(A.store_put({f"paint.d.{n}": big, "paint.index": "[]"})["ok"] for n in ("a1", "a2", "a3")), "designs do not use up the store's room")
+check(A.store_get(["paint.d.a2"])["data"]["paint.d.a2"] == big and not [k for k in A.store_get()["data"] if k.startswith("paint.d.")], "and are read by key only")
+check(A.store_put({"paint.d.a1": None})["ok"] and not os.path.exists(os.path.join(folder, "a1.json")), "a deleted design's file goes")
+A.store_put({"paint.d.../../evil": "{}", "paint.d.con": "{}"})
+check(sorted(os.listdir(folder)) == ["a2.json", "a3.json"], f"only strict ids become files: {os.listdir(folder)}")
+# moving out of the old shared store, stopping halfway
+old = {"paint.d.m1": '{"v":1}', "paint.d.m2": '{"v":2}', "other": "kept"}
+with open(path, "w") as handle:
+    json.dump(old, handle)
+write = A._write_json
+
+
+def full_disk(target, text):
+    if target.endswith("m2.json"):
+        raise OSError(28, "No space left on device")
+    write(target, text)
+
+
+A._write_json = full_disk
+got = A.store_get(["paint.d.m1", "paint.d.m2"])["data"]
+with open(path) as handle:
+    left = json.load(handle)
+check(got == {"paint.d.m1": '{"v":1}', "paint.d.m2": '{"v":2}'} and "paint.d.m2" in left and "paint.d.m1" not in left, f"a design that could not be moved stays: {left}")
+A._write_json = write
+got = A.store_get(["paint.d.m1", "paint.d.m2"])["data"]
+with open(path) as handle:
+    left = json.load(handle)
+check(len(got) == 2 and left == {"other": "kept"}, f"and moves the next time: {left}")
+A.store_put({"paint.d.m1": '{"v":"newer"}'})
+os.utime(path, (1, 1))                            # an old copy of the store coming back
+with open(path, "w") as handle:
+    json.dump(old, handle)
+os.utime(path, (1, 1))
+check(A.store_get(["paint.d.m1"])["data"]["paint.d.m1"] == '{"v":"newer"}', "an old copy never replaces a newer design")
+A._write_json = full_disk
+r = A.store_put({"paint.d.m2": '{"v":3}', "paint.index": "[1]"})
+A._write_json = write
+check(not r["ok"] and "paint.index" not in A.store_get()["data"], f"a design that was not written is not reported as saved: {r}")
+
 shutil.rmtree(W)
 print(f"{passed} passed, {failed} failed")
 sys.exit(1 if failed else 0)

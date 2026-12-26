@@ -442,14 +442,37 @@ const aurl = {};
 function rasterURL(l) { if (l.sv && l.sv.ver === l.ver) return l.sv.u; const k = Math.min(1, 1600 / Math.max(D.w, D.h)); let c = l.cv; if (k < 1) { c = mk(D.w * k, D.h * k); c.getContext('2d').drawImage(l.cv, 0, 0, c.width, c.height); } let u; if (D.w * D.h <= 1200000) u = c.toDataURL('image/png'); else { u = c.toDataURL('image/webp', .92); if (u.indexOf('data:image/webp') !== 0) u = c.toDataURL('image/png'); } l.sv = { ver: l.ver, u }; return u; }
 function assetURL(id) { if (aurl[id]) return aurl[id]; const a = assets[id]; if (!a) return ''; const k = Math.min(1, 1600 / Math.max(a.width, a.height)); let c = a; if (k < 1) { c = mk(a.width * k, a.height * k); c.getContext('2d').drawImage(a, 0, 0, c.width, c.height); } return aurl[id] = c.toDataURL('image/png'); }
 function thumb() { const k = Math.min(1, 240 / D.w, 200 / D.h), c = mk(D.w * k, D.h * k), x = c.getContext('2d'); x.fillStyle = '#fff'; x.fillRect(0, 0, c.width, c.height); x.scale(k, k); renderDoc(x, D); return c.toDataURL('image/jpeg', .6); }
-function schedSave() { clearTimeout(saveT); $('st').textContent = 'Saving...'; saveT = setTimeout(saveNow, 900); }
+/* The app keeps each design in its own file. Until it has confirmed a save, the design stays here and as a draft in the
+   page's storage, so a save that failed is made again the next time. */
+const waiting = {}, gone = new Set();   // gone: deleted - never to be saved again
+let saveSeq = 0, loadSeq = 0;
+const inApp = () => !!(window.PyToolNative || window.PyTool);
+function draft(id, d) { try { if (d) localStorage.setItem('pt.paint.draft.' + id, JSON.stringify(d)); else localStorage.removeItem('pt.paint.draft.' + id); } catch (e) {} }
+function failed(name, err) { PT.toast('Could not save "' + name + '": ' + (err || 'the app did not answer').replace(/\.$/, '') + '. Use Export to keep a copy.'); }
+function keep(rec, entry, extra, done) {
+  const id = rec.id, w = waiting[id] = { rec, entry };
+  if (inApp()) draft(id, w);
+  const items = Object.assign({ ['paint.d.' + id]: rec, 'paint.index': PT.get('paint.index', []).filter(q => q.id !== id).concat(entry) }, extra);
+  PT.put(items, (ok, err) => {
+    if (waiting[id] !== w) return;   // a newer save of this design is under way, or it was deleted
+    if (ok) { delete waiting[id]; draft(id, null); } else failed(rec.name, err);
+    if (done) done(ok);
+  });
+}
+function getDesign(id, cb) {
+  if (waiting[id]) return cb(JSON.parse(JSON.stringify(waiting[id].rec)));
+  PT.read('paint.d.' + id, text => { let rec = null; try { rec = JSON.parse(text); } catch (e) {} cb(rec); });
+}
+function schedSave() { clearTimeout(saveT); saveSeq++; $('st').textContent = 'Saving...'; saveT = setTimeout(saveNow, 900); }
 function saveNow() {
-  clearTimeout(saveT); if (!D) return;
+  clearTimeout(saveT); if (!D || gone.has(D.id)) return;
   try {
     const rec = { v: 1, id: D.id, name: D.name, w: D.w, h: D.h, bg: D.bg, guides: D.guides, act: D.act, rig: D.rig, assets: {}, layers: D.layers.map(l => ({ id: l.id, name: l.name, vis: l.vis, lock: l.lock, op: l.op, objs: l.objs, r: l.ink ? rasterURL(l) : null })) };
     D.layers.forEach(l => l.objs.forEach(o => { if (o.t === 'image' && !rec.assets[o.img]) rec.assets[o.img] = assetURL(o.img); }));
-    PT.set('paint.d.' + D.id, rec); const idx = PT.get('paint.index', []).filter(q => q.id !== D.id); idx.push({ id: D.id, name: D.name, w: D.w, h: D.h, t: Date.now(), th: thumb() }); PT.set('paint.index', idx); PT.set('paint.cur', D.id); $('st').textContent = 'Saved';
-  } catch (e) { $('st').textContent = ''; PT.toast('Could not save: ' + e); }
+    const entry = { id: D.id, name: D.name, w: D.w, h: D.h, t: Date.now(), th: thumb() }, seq = ++saveSeq;
+    $('st').textContent = 'Saving...';
+    keep(rec, entry, { 'paint.cur': D.id }, ok => { if (seq === saveSeq) $('st').textContent = ok ? 'Saved' : 'Not saved'; });
+  } catch (e) { $('st').textContent = 'Not saved'; PT.toast('Could not save: ' + e); }
 }
 function loadRec(rec, cb) {
   const nd = { id: rec.id, name: rec.name, w: rec.w, h: rec.h, bg: rec.bg, guides: rec.guides || [], act: rec.act, rig: rec.rig || null, layers: [] }, na = {}; let left = 1;
@@ -460,8 +483,15 @@ function loadRec(rec, cb) {
   dec();
 }
 function afterOpen() { playStop(); resetHist(); view.fit = true; fit(); $('name').value = D.name; buildTools(); renderPanel(); saveNow(); rq(); }
-function loadDesign(id) { const rec = PT.get('paint.d.' + id, null); if (!rec) { PT.toast('That design could not be found'); return false; } loadRec(rec, (nd, na) => { D = nd; assets = na; sel = []; ssel = null; afterOpen(); }); return true; }
-function newBlank(w, h, name) { saveNow(); newDoc(w, h, { name: name || 'Untitled design' }); sel = []; ssel = null; assets = {}; afterOpen(); }
+function loadDesign(id, fail, then) {
+  const seq = ++loadSeq;
+  getDesign(id, rec => {
+    if (seq !== loadSeq) return;
+    if (!rec) { PT.toast('That design could not be found'); if (fail) fail(); return; }
+    loadRec(rec, (nd, na) => { if (seq !== loadSeq) return; D = nd; assets = na; sel = []; ssel = null; afterOpen(); if (then) then(rec); });
+  });
+}
+function newBlank(w, h, name) { loadSeq++; saveNow(); newDoc(w, h, { name: name || 'Untitled design' }); sel = []; ssel = null; assets = {}; afterOpen(); }
 function galleryOpen() {
   saveNow(); const idx = PT.get('paint.index', []).slice().sort((a, b) => b.t - a.t);
   modal('My designs', '<div class="row"><select id="gnsz" class="grow">' + SIZES.map((s, i) => '<option value="' + i + '"' + (i === 8 ? ' selected' : '') + '>' + s[0] + '</option>').join('') + '</select><button class="p" data-g="new">+ New design</button></div><p class="mut">Designs save automatically inside this app. To keep it simple, the raster layers of big designs are stored at up to 1600 px on the long side - use Export to save the full-size picture on your device.</p><div class="gal">' +
@@ -471,9 +501,22 @@ $('mbody').addEventListener('click', e => {
   const b = e.target.closest('[data-g]'); if (!b) return; const a = b.dataset.g, it = b.closest('.it'), id = it ? it.dataset.id : '', idx = PT.get('paint.index', []);
   if (a === 'new') { const s = SIZES[+$('gnsz').value]; closeModal(); newBlank(s[1], s[2]); }
   else if (a === 'open') { if (id === D.id) { closeModal(); return; } closeModal(); loadDesign(id); }
-  else if (a === 'ren') { ask('Design name', (idx.filter(q => q.id === id)[0] || {}).name || '', v => { if (!v.trim()) return; if (id === D.id) { D.name = v.trim(); $('name').value = D.name; saveNow(); } else { const rec = PT.get('paint.d.' + id, null); if (rec) { rec.name = v.trim(); PT.set('paint.d.' + id, rec); const n = PT.get('paint.index', []); n.forEach(q => { if (q.id === id) q.name = rec.name; }); PT.set('paint.index', n); } } galleryOpen(); }); }
-  else if (a === 'dup') { saveNow(); const rec = PT.get('paint.d.' + id, null); if (!rec) return; const c = JSON.parse(JSON.stringify(rec)); c.id = uid(); c.name += ' copy'; PT.set('paint.d.' + c.id, c); const q = idx.filter(z => z.id === id)[0]; idx.push({ id: c.id, name: c.name, w: c.w, h: c.h, t: Date.now(), th: q ? q.th : '' }); PT.set('paint.index', idx); galleryOpen(); }
-  else if (a === 'del') confirmBox('Delete this design for good?', () => { PT.set('paint.d.' + id, null); const n = idx.filter(q => q.id !== id); PT.set('paint.index', n); if (id === D.id) { if (n.length) loadDesign(n[0].id); else newBlank(800, 600); } else galleryOpen(); });
+  else if (a === 'ren') { ask('Design name', (idx.filter(q => q.id === id)[0] || {}).name || '', v => {
+    if (!v.trim()) return;
+    if (id === D.id) { D.name = v.trim(); $('name').value = D.name; saveNow(); galleryOpen(); return; }
+    getDesign(id, rec => { if (!rec) { PT.toast('That design could not be found'); return; } rec.name = v.trim(); const q = PT.get('paint.index', []).filter(z => z.id === id)[0]; keep(rec, Object.assign({}, q, { id, name: rec.name }), {}); galleryOpen(); });
+  }); }
+  else if (a === 'dup') { saveNow(); getDesign(id, rec => {
+    if (!rec) { PT.toast('That design could not be found'); return; }
+    const c = JSON.parse(JSON.stringify(rec)); c.id = uid(); c.name += ' copy'; const q = PT.get('paint.index', []).filter(z => z.id === id)[0];
+    keep(c, { id: c.id, name: c.name, w: c.w, h: c.h, t: Date.now(), th: q ? q.th : '' }, {}); galleryOpen();
+  }); }
+  else if (a === 'del') confirmBox('Delete this design for good?', () => {
+    const open = id === D.id, n = PT.get('paint.index', []).filter(q => q.id !== id).sort((x, y) => y.t - x.t);
+    gone.add(id); delete waiting[id]; draft(id, null); if (open) clearTimeout(saveT);
+    PT.put({ ['paint.d.' + id]: null, 'paint.index': n }, (ok, err) => { if (!ok) PT.toast('Could not delete it: ' + (err || 'the app did not answer')); });
+    if (!open) galleryOpen(); else if (n.length) loadDesign(n[0].id, () => newBlank(800, 600)); else newBlank(800, 600);
+  });
 });
 
 /* ---------- export ---------- */
@@ -953,21 +996,42 @@ function checkInbox() {
   if (Date.now() - inboxT < 1500) return; inboxT = Date.now();
   PT.fresh(['paint.inbox'], d => {
     let ids = []; try { ids = JSON.parse((d || {})['paint.inbox'] || '[]') || []; } catch (e) {} if (!ids.length) return;
-    PT.fresh(['paint.index', 'paint.cur'].concat(ids.map(i => 'paint.d.' + i)), () => {
-      PT.set('paint.inbox', null); const last = ids[ids.length - 1], rec = PT.get('paint.d.' + last, null); if (!rec) return;
-      saveNow(); if (loadDesign(last)) PT.toast('From the AI: ' + rec.name);
+    PT.fresh(['paint.index', 'paint.cur'], () => {
+      PT.set('paint.inbox', null); saveNow(); loadDesign(ids[ids.length - 1], null, rec => PT.toast('From the AI: ' + rec.name));
     });
   });
 }
 document.addEventListener('visibilitychange', () => { if (!document.hidden) checkInbox(); });
 addEventListener('focus', checkInbox);
-(function start() {
+/* Before anything is opened: saves that never got through, and designs an older PyCmd could only keep in the page's
+   storage (the app's shared store was full), go to the app now. */
+function recover(then) {
+  const keys = []; try { if (inApp()) for (let i = 0; i < localStorage.length; i++) keys.push(localStorage.key(i)); } catch (e) {}
+  let left = 1; const next = () => { if (--left === 0) then(); };
+  keys.forEach(k => {
+    const m = /^pt\.paint\.(draft|d)\.([A-Za-z0-9_-]{1,64})$/.exec(k); if (!m) return;
+    const id = m[2]; let v = null, text = null; try { text = localStorage.getItem(k); v = JSON.parse(text); } catch (e) {} if (!v) return;
+    if (m[1] === 'draft') { if (v.rec && v.rec.id === id && v.entry) { left++; keep(v.rec, v.entry, {}, ok => { if (ok) PT.toast('Saved your last changes to "' + v.rec.name + '"'); next(); }); } return; }
+    left++; PT.read('paint.d.' + id, (have, answered) => {
+      const done = () => { try { localStorage.removeItem(k); } catch (e) {} next(); };
+      if (!answered || !v.layers) return next();
+      if (have === text) return done();
+      if (have !== null) { v.id = uid(); v.name += ' (recovered)'; } else v.id = id;
+      keep(v, { id: v.id, name: v.name, w: v.w, h: v.h, t: Date.now(), th: '' }, {}, ok => { if (!ok) return next(); PT.toast('Brought back "' + v.name + '"'); done(); });
+    });
+  });
+  next();
+}
+recover(function start() {
   const idx = PT.get('paint.index', []), cur = PT.get('paint.cur', ''), legacy = PT.get('paint.img', ''), fromAi = PT.get('paint.inbox', null);
-  if (fromAi && fromAi.length) { PT.set('paint.inbox', null); const r = PT.get('paint.d.' + cur, null); if (r) setTimeout(() => PT.toast('From the AI: ' + r.name), 300); }
+  if (fromAi && fromAi.length) { PT.set('paint.inbox', null); const q = idx.filter(z => z.id === cur)[0]; if (q) setTimeout(() => PT.toast('From the AI: ' + q.name), 300); }
   const blank = () => { newDoc(800, 600); afterOpen(); firstOpen(); };
-  if (cur && idx.some(q => q.id === cur)) { const rec = PT.get('paint.d.' + cur, null); if (rec) { loadRec(rec, (nd, na) => { D = nd; assets = na; afterOpen(); firstOpen(); }); return; } }
-  if (legacy && !idx.length) { const im = new Image(); im.onload = () => { newDoc(im.width, im.height, { name: 'Restored drawing' }); D.layers[0].cv.getContext('2d').drawImage(im, 0, 0); D.layers[0].ink = true; afterOpen(); firstOpen(); PT.set('paint.img', null); }; im.onerror = blank; im.src = legacy; return; }
-  blank();
-}());
+  const older = () => {
+    if (legacy && !idx.length) { const im = new Image(); im.onload = () => { newDoc(im.width, im.height, { name: 'Restored drawing' }); D.layers[0].cv.getContext('2d').drawImage(im, 0, 0); D.layers[0].ink = true; afterOpen(); firstOpen(); if (!waiting[D.id]) PT.set('paint.img', null); }; im.onerror = blank; im.src = legacy; return; }
+    blank();
+  };
+  if (cur && idx.some(q => q.id === cur)) return getDesign(cur, rec => { if (rec) loadRec(rec, (nd, na) => { D = nd; assets = na; afterOpen(); firstOpen(); }); else older(); });
+  older();
+});
 });
 </script></body></html>

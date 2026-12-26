@@ -16,6 +16,7 @@ the Creator plugin; `retire` moves that plugin's projects here and removes it.
 from __future__ import annotations
 
 import builtins
+import hashlib
 import json
 import os
 import re
@@ -84,10 +85,21 @@ def _setting(workspace: str, name: str):
 
 
 def _clean_name(name, fallback="untitled") -> str:
-    # "Čaša" -> "Casa" rather than "aa": accents are dropped, not the letters under them
+    """A name for a new file: letters and digits of every language stay, marks a file system refuses go."""
+    text = unicodedata.normalize("NFC", str(name or ""))
+    kept = "".join(c for c in text if c in " _.-()" or unicodedata.category(c)[0] in "LMN")
+    return _finish_name(kept, fallback)
+
+
+def _cloud_name(name, fallback="untitled") -> str:
+    """The cloud only takes plain letters: "Čaša" -> "Casa" rather than "aa"."""
     plain = unicodedata.normalize("NFKD", str(name or "")).encode("ascii", "ignore").decode("ascii")
-    cleaned = SAFE_NAME.sub("", plain).strip().strip(".").strip()[:48].strip().strip(".")
-    if cleaned.split(".")[0].upper() in RESERVED:
+    return _finish_name(re.sub(r"\.{2,}", ".", SAFE_NAME.sub("", plain)), fallback)
+
+
+def _finish_name(text: str, fallback: str) -> str:
+    cleaned = text.strip().strip(".").strip()[:48].strip().strip(".").strip()
+    if unicodedata.normalize("NFKC", cleaned.split(".")[0]).strip().upper() in RESERVED:
         cleaned = "_" + cleaned
     return cleaned or fallback
 
@@ -245,7 +257,42 @@ def _games_dir(workspace: str) -> str:
 
 
 def _game_file(workspace: str, name: str) -> str:
-    return os.path.join(_games_dir(workspace), _clean_name(name, "game") + GAME_EXT)
+    """The file of a name that is already decided (listed, or cleaned for a new save)."""
+    return os.path.join(_games_dir(workspace), name + GAME_EXT)
+
+
+def _exact(name) -> bool:
+    """A name as a listing gives it: a file of this folder, not a path and not hidden."""
+    return bool(name) and not name.startswith(".") and not any(c in name for c in "/\\\0")
+
+
+def _listed(workspace: str) -> list:
+    """The names of the games on the device, exactly as the files are called."""
+    folder = _games_dir(workspace)
+    try:
+        names = os.listdir(folder)
+    except OSError:
+        return []
+    return [n[: -len(GAME_EXT)] for n in names if n.endswith(GAME_EXT) and _exact(n[: -len(GAME_EXT)])
+            and _inside(workspace, f"creator/{n}") and os.path.isfile(os.path.join(folder, n))]
+
+
+def _twin(names: list, name: str) -> str:
+    """The game already called this, capitals aside - the same file on Windows and Android storage."""
+    if name in names:
+        return name
+    key = unicodedata.normalize("NFC", name).casefold()
+    return next((n for n in names if unicodedata.normalize("NFC", n).casefold() == key), "")
+
+
+def _keep_version(workspace: str, reason: str) -> None:
+    """Time Machine: what is about to be deleted or replaced can be brought back."""
+    try:
+        import pycmd_history
+
+        pycmd_history.checkpoint(workspace, reason)
+    except Exception:  # noqa: BLE001 - keeping versions never stops the work
+        pass
 
 
 def _games(workspace: str) -> list:
@@ -256,7 +303,7 @@ def _games(workspace: str) -> list:
     except OSError:
         names = []
     for name in names:
-        if not name.endswith(GAME_EXT):
+        if not name.endswith(GAME_EXT) or name.startswith("."):
             continue
         full = os.path.join(folder, name)
         try:
@@ -300,8 +347,60 @@ def _cloud_games() -> dict:
               "bytes": int(f.get("size") or 0), "saved": int(f.get("updated_at") or f.get("updated") or 0),
               "path": f["path"], "mode": ""}
              for f in files if isinstance(f, dict) and str(f.get("path", "")).startswith(CLOUD_FOLDER + "/")
-             and str(f.get("path", "")).endswith(GAME_EXT)]
+             and str(f.get("path", "")).endswith(GAME_EXT) and str(f.get("path", "")).count("/") == 1]
     return {"signed_in": True, "games": games, "used": used, "limit": CLOUD_LIMIT}
+
+
+def _cloud_listing(strict=False) -> dict:
+    """{name: bytes} of the games in the cloud."""
+    info = _cloud_games()
+    if strict and info.get("error"):
+        raise RuntimeError(info["error"])
+    return {g["name"]: g["bytes"] for g in info.get("games", [])}
+
+
+def _draft_file(workspace: str, name: str) -> str:
+    key = hashlib.sha256(name.encode("utf-8", "replace")).hexdigest()[:24]
+    return os.path.join(workspace, ".pycmd", "creator-drafts", key + ".json")
+
+
+def _draft_call(name: str, body: dict, workspace: str) -> dict:
+    """A cloud game with changes the cloud does not have yet, kept on the device until it does."""
+    path = _draft_file(workspace, str(body.get("name") or ""))
+    if name == "draft_save":
+        game = body.get("game")
+        if _check_game(game):
+            return {"ok": False, "error": _check_game(game)}
+        text = json.dumps({"name": str(body.get("name") or ""), "saved": time.time(), "game": game}, separators=(",", ":"))
+        if len(text) > MAX_GAME_BYTES:
+            return {"ok": False, "error": "Too big to keep a draft of."}
+        os.makedirs(os.path.dirname(path), exist_ok=True)
+        _write_text(path, text)
+        return {"ok": True}
+    if name == "draft_delete":
+        try:
+            os.remove(path)
+        except FileNotFoundError:
+            pass
+        return {"ok": True}
+    if name == "draft_get":
+        try:
+            with open(path, encoding="utf-8") as handle:
+                return {"ok": True, **json.load(handle)}
+        except (OSError, ValueError, TypeError):
+            return {"ok": False, "error": "There are no unsaved changes."}
+    drafts = []  # draft_list, newest first
+    folder = os.path.dirname(path)
+    for file_name in os.listdir(folder) if os.path.isdir(folder) else []:
+        if not file_name.endswith(".json"):
+            continue
+        try:
+            with open(os.path.join(folder, file_name), encoding="utf-8") as handle:
+                data = json.load(handle)
+            drafts.append({"name": str(data["name"]), "saved": float(data["saved"])})
+        except (OSError, ValueError, KeyError, TypeError):
+            continue
+    return {"ok": True, "drafts": sorted(drafts, key=lambda d: -d["saved"])}
 
 
 def _check_game(game) -> str:
@@ -317,17 +416,24 @@ def _game_call(name: str, body: dict, workspace: str) -> dict:
         cloud = _cloud_games() if body.get("cloud") else {"signed_in": None, "games": [], "used": 0}
         return {"ok": True, "games": _games(workspace), "cloud": cloud, "cloud_limit": CLOUD_LIMIT,
                 "folder": "creator", "save_to": _setting(workspace, "save_to")}
+    if name.startswith("draft_"):
+        return _draft_call(name, body, workspace)
     if name == "game_load":
         where, game_name = body.get("where", "device"), str(body.get("name") or "")
         if where == "cloud":
-            reply = _cloud().file_get(f"{CLOUD_FOLDER}/{_clean_name(game_name, 'game')}{GAME_EXT}")
+            if not _exact(game_name):
+                return {"ok": False, "error": "which game?"}
+            reply = _cloud().file_get(f"{CLOUD_FOLDER}/{game_name}{GAME_EXT}")
             if reply.get("ok") is False:
                 return {"ok": False, "error": str(reply.get("error") or "That game could not be fetched.")}
             text = reply.get("text")
         else:
-            path = _game_file(workspace, game_name) if game_name else _inside(workspace, body.get("path", ""))
-            if path and not game_name and not path.lower().endswith((GAME_EXT, ".json")):
-                path = ""  # a path may only open a game file, never any file in the workspace
+            if game_name:
+                path = _game_file(workspace, game_name) if game_name in _listed(workspace) else ""
+            else:
+                path = _inside(workspace, body.get("path", ""))
+                if not path.lower().endswith((GAME_EXT, ".json")):
+                    path = ""  # a path may only open a game file, never any file in the workspace
             if not path or not os.path.isfile(path):
                 return {"ok": False, "error": f"There is no game called {game_name or body.get('path')}."}
             if os.path.getsize(path) > MAX_GAME_BYTES:
@@ -342,18 +448,52 @@ def _game_call(name: str, body: dict, workspace: str) -> dict:
         except ValueError:
             return {"ok": False, "error": "That file is damaged - it is not a game any more."}
         problem = _check_game(game)
-        return {"ok": False, "error": problem} if problem else {"ok": True, "game": game}
+        if problem:
+            return {"ok": False, "error": problem}
+        if game_name:
+            game["name"] = game_name  # a renamed file keeps its old name inside
+        return {"ok": True, "game": game}
+    if name == "game_name":
+        # what a save under this name would be called, and whether that replaces something - asked before anything is written
+        where, asked, mine = body.get("where") or "device", str(body.get("name") or ""), str(body.get("mine") or "")
+        sizes = _cloud_listing() if where == "cloud" else {n: os.path.getsize(_game_file(workspace, n)) for n in _listed(workspace)}
+        if asked == mine and mine in sizes:
+            return {"ok": True, "name": mine, "exists": "", "bytes": 0}
+        final = (_cloud_name if where == "cloud" else _clean_name)(asked, "game")
+        twin = _twin(list(sizes), final)
+        if twin == mine:
+            final, twin = twin or final, ""
+        return {"ok": True, "name": final, "exists": twin, "bytes": sizes.get(twin, 0)}
     if name == "game_save":
         game = body.get("game")
         problem = _check_game(game)
         if problem:
             return {"ok": False, "error": problem}
-        game_name = _clean_name(body.get("name") or game.get("name"), "game")
+        where = body.get("where") or "device"
+        asked, mine = str(body.get("name") or game.get("name") or ""), str(body.get("mine") or "")
+        # an existing game keeps its file's name exactly; only a new one is cleaned
+        names = [] if where == "cloud" else _listed(workspace)
+        if asked == mine and _exact(mine) and (where == "cloud" or mine in names):
+            game_name = mine
+        else:
+            if where == "cloud":
+                names = list(_cloud_listing(strict=True))
+            clean = _cloud_name if where == "cloud" else _clean_name
+            game_name = clean(asked, "game")
+            twin = _twin(names, game_name)
+            if twin and (twin == mine or body.get("replace") in (True, twin)):
+                game_name = twin
+            elif twin and body.get("unique"):
+                base, number = game_name, 1
+                while _twin(names, game_name):
+                    number += 1
+                    game_name = f"{base[:44]} {number}"
+            elif twin:
+                return {"ok": False, "exists": twin, "name": game_name, "error": f"There is already a game called {twin}."}
         game["name"] = game_name
         game["saved"] = int(time.time())
         text = json.dumps(game, separators=(",", ":"))
         size = len(text.encode("utf-8"))
-        where = body.get("where") or "device"
         if where == "cloud":
             if size > CLOUD_LIMIT:
                 return {"ok": False, "error": f"This game is {size // 1024} KB, more than all of cloud storage "
@@ -368,31 +508,37 @@ def _game_call(name: str, body: dict, workspace: str) -> dict:
         folder = _games_dir(workspace)
         os.makedirs(folder, exist_ok=True)
         path = _game_file(workspace, game_name)
-        if not os.path.exists(path) and sum(1 for n in os.listdir(folder) if n.endswith(GAME_EXT)) >= MAX_GAMES:
-            return {"ok": False, "error": f"That is {MAX_GAMES} games - delete one to make room."}
+        if not os.path.exists(path):
+            if sum(1 for n in os.listdir(folder) if n.endswith(GAME_EXT)) >= MAX_GAMES:
+                return {"ok": False, "error": f"That is {MAX_GAMES} games - delete one to make room."}
+        else:
+            _keep_version(workspace, "save" if game_name == mine else "before replacing")
         _write_text(path, text)
         return {"ok": True, "where": "device", "name": game_name, "bytes": size, "path": f"creator/{game_name}{GAME_EXT}"}
     if name == "game_delete":
-        game_name = _clean_name(body.get("name"), "")
-        if not game_name:
+        game_name = str(body.get("name") or "")
+        if not _exact(game_name):
             return {"ok": False, "error": "which game?"}
         if body.get("where") == "cloud":
             return _cloud().file_delete(f"{CLOUD_FOLDER}/{game_name}{GAME_EXT}")
-        path = _game_file(workspace, game_name)
-        if not os.path.isfile(path):
+        if game_name not in _listed(workspace):
             return {"ok": False, "error": f"There is no game called {game_name}."}
-        os.remove(path)
+        _keep_version(workspace, "before deleting")
+        os.remove(_game_file(workspace, game_name))
         return {"ok": True}
     if name == "game_rename":
-        old, new = _clean_name(body.get("name"), ""), _clean_name(body.get("to"), "")
+        old, wanted = str(body.get("name") or ""), str(body.get("to") or "")
+        new = _clean_name(wanted, "")
         if body.get("where") == "cloud":
             return {"ok": False, "error": "A game in the cloud cannot be renamed - save it again under the new name."}
-        source, target = _game_file(workspace, old), _game_file(workspace, new)
-        if not old or not new or not os.path.isfile(source):
+        names = _listed(workspace)
+        if old not in names or not new:
             return {"ok": False, "error": "Nothing to rename."}
-        if os.path.exists(target) and not os.path.samefile(source, target):
+        if wanted == old:
+            return {"ok": True, "name": old}
+        if _twin([n for n in names if n != old], new):
             return {"ok": False, "error": f"There is already a game called {new}."}
-        os.replace(source, target)
+        os.replace(_game_file(workspace, old), _game_file(workspace, new))
         return {"ok": True, "name": new}
     if name == "game_export":
         # The page builds a standalone .html (the player and the game in one
@@ -540,7 +686,8 @@ def _run(body: dict, workspace: str) -> dict:
 
 
 def _call(name: str, body: dict, workspace: str) -> dict:
-    if name in ("games", "game_load", "game_save", "game_delete", "game_rename", "game_export", "game_reveal", "cloud_usage"):
+    if name in ("games", "game_load", "game_name", "game_save", "game_delete", "game_rename", "game_export", "game_reveal",
+                "cloud_usage") or name.startswith("draft_"):
         return _game_call(name, body, workspace)
     if name == "retire":
         return retire_plugin(workspace)

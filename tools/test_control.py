@@ -85,7 +85,7 @@ st = json.load(open(os.path.join(WS, ".pycmd", "tools-store.json"))); t("inbox h
 r = call("paint_new", name="Poster", width=800, height=1000, background="#111827", background2="#4c1d95", shapes=[
     {"type": "text", "text": "SALE", "x": 50, "y": 300, "w": 700, "size": 160, "color": "#ffffff"},
     {"type": "circle", "x": 300, "y": 600, "w": 200, "h": 200, "color": "#f59e0b"}, {"type": "rect", "x": 100, "y": 850, "w": 600, "h": 80, "radius": 40}]); t("paint", r.get("ok") and r["shapes"] == 3, r)
-st = json.load(open(os.path.join(WS, ".pycmd", "tools-store.json"))); cur = json.loads(st["paint.cur"]); rec = json.loads(st["paint.d." + cur])
+st = json.load(open(os.path.join(WS, ".pycmd", "tools-store.json"))); cur = json.loads(st["paint.cur"]); rec = json.load(open(os.path.join(WS, ".pycmd", "paint", cur + ".json")))
 t("paint rec", rec["w"] == 800 and rec["bg"]["mode"] == "grad" and rec["layers"][0]["objs"][1]["t"] == "ellipse", rec)
 t("paint thumb svg", json.loads(st["paint.index"])[-1]["th"].startswith("data:image/svg+xml;base64,"))
 r = call("paint_new", name="x", shapes=[{"type": "triangle"}]); t("paint bad shape", r.get("ok") is False, r)

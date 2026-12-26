@@ -34,9 +34,29 @@
         games: Object.keys(games).map(function (k) { var g = games[k]; return { name: k, where: 'device', mode: g.mode, saved: g.saved || 0, bytes: JSON.stringify(g).length, path: 'creator/' + k + '.pcgame' }; })
           .sort(function (a, b) { return b.saved - a.saved; }) };
     }
+    var clean = function (n) { return String(n || '').replace(/[^\p{L}\p{M}\p{N} _.()-]/gu, '').trim() || 'game'; };
+    var twin = function (n) { return Object.keys(games).filter(function (k) { return k.toLowerCase() === n.toLowerCase(); })[0] || ''; };
+    if (name === 'game_name') {
+      var n = p.name === p.mine && games[p.mine] ? p.mine : clean(p.name), t = twin(n);
+      return { ok: true, name: t || n, exists: t === p.mine ? '' : t, bytes: t ? JSON.stringify(games[t]).length : 0 };
+    }
+    if (name === 'draft_save' || name === 'draft_delete' || name === 'draft_get' || name === 'draft_list') {
+      var drafts = store('drafts') || {};
+      if (name === 'draft_get') return drafts[p.name] ? Object.assign({ ok: true }, drafts[p.name]) : { ok: false };
+      if (name === 'draft_list') return { ok: true, drafts: Object.keys(drafts).map(function (k) { return { name: k, saved: drafts[k].saved }; }).sort(function (a, b) { return b.saved - a.saved; }) };
+      if (name === 'draft_save') drafts[p.name] = { name: p.name, saved: Date.now() / 1000, game: p.game }; else delete drafts[p.name];
+      try { localStorage.setItem('pc.drafts', JSON.stringify(drafts)); } catch (e) { return { ok: false, error: 'This browser is out of room.' }; }
+      return { ok: true };
+    }
     if (name === 'game_save') {
       if (p.where === 'cloud') return { ok: false, error: 'Cloud storage needs the PyCmd app and an account.' };
-      var g = p.game; g.name = String(p.name || g.name || 'game').replace(/[^A-Za-z0-9 _.-]/g, '').trim() || 'game';
+      var g = p.game; g.name = p.name === p.mine && games[p.mine] ? p.mine : clean(p.name || g.name);
+      var other = twin(g.name);
+      if (other && other !== p.mine) {
+        if (p.replace === true || p.replace === other) g.name = other;
+        else if (p.unique) { for (var i = 2, base = g.name; twin(g.name); i++) g.name = base + ' ' + i; }
+        else return { ok: false, exists: other, name: g.name, error: 'There is already a game called ' + other + '.' };
+      }
       g.saved = Math.floor(Date.now() / 1000); games[g.name] = g;
       try { store('games', games); } catch (e) { return { ok: false, error: 'This browser is out of room.' }; }
       return { ok: true, where: 'device', name: g.name, bytes: JSON.stringify(g).length, path: 'creator/' + g.name + '.pcgame' };
