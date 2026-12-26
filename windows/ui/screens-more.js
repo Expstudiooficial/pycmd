@@ -714,6 +714,21 @@ if (!window.__fsFollow) {
   window.__fsFollow = true;
   document.addEventListener('fullscreenchange', () => { PyCmd.call('window.fullscreen', { on: !!document.fullscreenElement }).catch(() => {}); });
 }
+/* Find Everything: goes to what was found. */
+async function openFound(target) {
+  const step = (call, body) => PyCmd.call('agent.step', { call, body });
+  const to = target.to;
+  if (to === 'file') {
+    if (!await edOpenPath(target.path, false)) return { ok: false, error: 'That file did not open.' };
+    go('editor');
+    if (target.line > 1) setTimeout(() => edCall('goToLine', target.line), 350);
+  } else if (['journal', 'office', 'agent'].includes(to)) {
+    await step('store_put', { items: { [to + '.open']: JSON.stringify(String((to === 'agent' ? target.chat : target.id) || '')) } });
+    go(to);
+  } else if (to === 'timer' || to === 'calc' || to === 'creator') go(to);
+  else if (to === 'board') { await step('show_board', target); go('notes'); } else return { ok: false, error: 'PyCmd cannot open that.' };
+  return { ok: true };
+}
 function toolScreen(page, title) {
   return function (screen) {
     screen.classList.add('panel-screen', 'flush');
@@ -723,9 +738,9 @@ function toolScreen(page, title) {
       const view = frame.contentWindow; if (!view) return;
       const ok = (call) => page === 'agent' || ['store_get', 'store_put'].includes(call) ||
         (page === 'optimize' && ['optimize', 'job_start', 'job_poll'].includes(call)) ||
-        (page === 'terminal' && call === 'term') || ((page === 'steps' || page === 'history') && call === page);
+        (page === 'terminal' && call === 'term') || (['steps', 'history', 'find'].includes(page) && call === page);
       if (!view.PyTool) view.PyTool = { save: (name, data, base64) => PyCmd.call('tool.save', { name, data, base64 }), open: (url) => PyCmd.call('url.open', { url }),
-        agent: (call, body) => (page === 'agent' && (call === 'pet' || call === 'pet_say')) ? Promise.resolve(window.petCall(call, body || {}))
+        agent: (call, body) => page === 'find' && call === 'open' ? openFound(body || {}) : (page === 'agent' && (call === 'pet' || call === 'pet_say')) ? Promise.resolve(window.petCall(call, body || {}))
           : ok(call) ? PyCmd.call('agent.step', { call, body }) : Promise.resolve({ ok: false, error: 'not allowed from this page' }) };
       if (window.lookFrame) window.lookFrame(frame);
     };
@@ -734,7 +749,7 @@ function toolScreen(page, title) {
 }
 
 Object.assign(window.Screens, {
-  agent: toolScreen('agent', 'AI agent'), terminal: toolScreen('terminal', 'Terminal'), steps: toolScreen('steps', 'Step Through'), history: toolScreen('history', 'Time Machine'), optimize: toolScreen('optimize', 'Optimize'), office: toolScreen('office', 'Office'), calc: toolScreen('calc', 'Calculator'), timer: toolScreen('timer', 'Timers'),
+  agent: toolScreen('agent', 'AI agent'), terminal: toolScreen('terminal', 'Terminal'), find: toolScreen('find', 'Find Everything'), steps: toolScreen('steps', 'Step Through'), history: toolScreen('history', 'Time Machine'), optimize: toolScreen('optimize', 'Optimize'), office: toolScreen('office', 'Office'), calc: toolScreen('calc', 'Calculator'), timer: toolScreen('timer', 'Timers'),
   paint: toolScreen('paint', 'Paint'), journal: toolScreen('journal', 'Journal'),
   creator: Creator,
   learn: Learn, search: Search, git: Git, tasks: Tasks, tools: Tools, ports: Ports,

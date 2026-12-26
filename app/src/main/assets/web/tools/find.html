@@ -1,0 +1,203 @@
+<!doctype html>
+<html><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Find Everything</title>
+<script src="kit.js"></script>
+<style>
+html,body{height:100%;overflow:hidden}
+body{display:flex;flex-direction:column}
+button{min-height:40px;min-width:40px}
+header{padding:8px 12px;border-bottom:1px solid var(--k-line);background:var(--k-sur);flex:none}
+.in{max-width:760px;margin:0 auto;width:100%}
+.box{display:flex;gap:8px}
+#q{flex:1;font-size:16px;min-height:44px}
+#q::-webkit-search-cancel-button{display:none}
+#chips{display:flex;gap:6px;overflow-x:auto;padding-top:8px;scrollbar-width:none}
+#chips button{flex:none;border-radius:99px;font-size:13px}
+#chips .n{opacity:.7;margin-left:5px}
+main{flex:1;min-height:0;overflow-y:auto;padding:12px;overscroll-behavior:contain}
+h3{margin:14px 2px 6px;font-size:12px;font-weight:700;color:var(--k-mut);text-transform:uppercase;letter-spacing:.06em}
+h3:first-child{margin-top:0}
+.item{display:flex;gap:10px;width:100%;text-align:left;background:var(--k-sur);border-radius:12px;padding:10px 12px;margin-bottom:8px;scroll-margin:8px}
+.item.sel{border-color:var(--k-acc);box-shadow:inset 3px 0 0 var(--k-acc)}
+.item i{font-style:normal;font-size:20px;flex:none;line-height:1.3}
+.item div{min-width:0;flex:1;overflow-wrap:anywhere}
+.item b{display:block}
+.snip{font-size:13px;margin-top:2px;display:-webkit-box;-webkit-line-clamp:3;-webkit-box-orient:vertical;overflow:hidden;white-space:pre-wrap}
+mark{background:color-mix(in srgb,var(--k-acc) 34%,transparent);color:inherit;border-radius:3px}
+.sub{color:var(--k-mut);font-size:12px;margin-top:2px}
+.more{display:block;margin:0 auto 8px}
+.empty{text-align:center;padding:36px 16px;color:var(--k-mut)}
+.empty .big{font-size:44px}.empty b{display:block;color:var(--k-fg);font-size:16px;margin:8px 0}
+.recent{display:flex;gap:6px;margin-bottom:6px}
+.recent button:first-child{flex:1;text-align:left;min-width:0;overflow-wrap:anywhere}
+.note{color:var(--k-mut);font-size:12px;margin:0 2px 8px}
+.toast{max-width:90vw}
+</style></head>
+<body>
+<header><div class="in">
+  <div class="box"><input id="q" type="search" maxlength="300" placeholder="Find anything of yours…" aria-label="Search all your things" autocomplete="off" spellcheck="false" enterkeyhint="search"><button id="clear" title="Clear" aria-label="Clear" hidden>✕</button></div>
+  <div id="chips" role="tablist" hidden></div>
+</div></header>
+<main><div class="in" id="out"></div></main>
+<script>
+PT.boot(function () {
+  var $ = function (i) { return document.getElementById(i); };
+  var ICON = { file: '📄', board: '🗒️', journal: '📔', office: '🗂️', creator: '🎮', chat: '💬', timer: '⏱️', calc: '🧮' };
+  var S = { seq: 0, data: null, kind: '', sel: -1, rows: [], wide: {}, timer: 0 };
+  function agent(name, body) {
+    var none = { ok: false, error: 'Open Find Everything in the PyCmd app.' };
+    try {
+      if (window.PyToolNative) return Promise.resolve(JSON.parse(window.PyToolNative.agent(name, JSON.stringify(body))));
+      if (window.PyTool) return window.PyTool.agent(name, body).then(function (r) { return r || none; }, function (e) { return { ok: false, error: String(e) }; });
+    } catch (e) { return Promise.resolve({ ok: false, error: String(e) }); }
+    return Promise.resolve(none);
+  }
+  /* Names and contents only ever go in as text. */
+  function el(tag, attrs, kids) {
+    var e = document.createElement(tag); attrs = attrs || {};
+    Object.keys(attrs).forEach(function (k) { if (k === 'text') e.textContent = attrs[k]; else if (k.slice(0, 2) === 'on') e.addEventListener(k.slice(2), attrs[k]); else e.setAttribute(k, attrs[k]); });
+    (kids || []).forEach(function (c) { if (c) e.appendChild(c); }); return e;
+  }
+  /* hits count characters as Python does (an emoji is one), so the text is split the same way */
+  function marked(tag, attrs, text, hits) {
+    var e = el(tag, attrs), chars = Array.from(text), at = 0;
+    (hits || []).forEach(function (h) {
+      e.appendChild(document.createTextNode(chars.slice(at, h[0]).join('')));
+      e.appendChild(el('mark', { text: chars.slice(h[0], h[1]).join('') }));
+      at = h[1];
+    });
+    e.appendChild(document.createTextNode(chars.slice(at).join('')));
+    return e;
+  }
+  function empty(icon, title, text) {
+    return el('div', { class: 'empty' }, [el('div', { class: 'big', text: icon }), el('b', { text: title }), el('div', { text: text })]);
+  }
+
+  /* ---------------------------------------------------------------- recent searches */
+  function recent() { var r = PT.get('find.recent', []); return Array.isArray(r) ? r.filter(function (x) { return typeof x === 'string'; }) : []; }
+  function remember() {
+    var q = $('q').value.trim(); if (!q) return;
+    PT.set('find.recent', [q].concat(recent().filter(function (x) { return x !== q; })).slice(0, 8));
+  }
+  function start() {
+    var out = $('out'), list = recent(); out.textContent = ''; $('chips').hidden = true;
+    if (!list.length) return out.appendChild(empty('🔎', 'Find anything of yours', 'Files, notes, journal, documents, games, timers, calculations and AI chats. Put "quotes" around words to find them exactly.'));
+    out.appendChild(el('h3', { text: 'Recent searches' }));
+    list.forEach(function (q) {
+      out.appendChild(el('div', { class: 'recent' }, [
+        el('button', { text: q, onclick: function () { $('q').value = q; search(); $('q').focus(); } }),
+        el('button', { text: '✕', title: 'Remove', 'aria-label': 'Remove ' + q, onclick: function () { PT.set('find.recent', recent().filter(function (x) { return x !== q; })); start(); } })]));
+    });
+  }
+
+  /* ---------------------------------------------------------------- searching */
+  function search() {
+    clearTimeout(S.timer); S.pending = false;
+    var q = $('q').value.trim(), seq = ++S.seq;
+    $('clear').hidden = !$('q').value;
+    if (!q) { S.data = null; S.rows = []; S.sel = -1; return start(); }
+    agent('find', { op: 'find', body: { q: q, limit: 30 } }).then(function (r) {
+      if (seq !== S.seq) return;
+      S.data = r; S.wide = {}; S.sel = -1;
+      if (r.ok && S.kind && !r.groups.some(function (g) { return g.kind === S.kind; })) S.kind = '';
+      draw(); $('out').parentNode.scrollTop = 0;
+    });
+  }
+  function typed() { clearTimeout(S.timer); S.seq++; S.pending = true; $('clear').hidden = !$('q').value; S.timer = setTimeout(search, 220); }
+  function showAll(kind) {
+    var seq = S.seq;
+    agent('find', { op: 'find', body: { q: $('q').value.trim(), kinds: [kind], limit: 200 } }).then(function (r) {
+      if (seq !== S.seq) return;
+      if (!r.ok || !r.groups.length) return PT.toast(r.error || 'Nothing more there.');
+      S.wide[kind] = r.groups[0]; draw();
+    });
+  }
+
+  function chips(groups) {
+    var box = $('chips'); box.textContent = ''; box.hidden = !groups.length;
+    var all = groups.reduce(function (n, g) { return n + g.total; }, 0);
+    [{ kind: '', title: 'All', total: all }].concat(groups).forEach(function (g) {
+      box.appendChild(el('button', { class: S.kind === g.kind ? 'on' : '', role: 'tab', 'aria-selected': String(S.kind === g.kind), 'data-kind': g.kind, onclick: function () {
+        S.kind = g.kind; S.sel = -1; draw();
+      } }, [document.createTextNode(g.title), el('span', { class: 'n', text: String(g.total) })]));
+    });
+  }
+  function meta(kind, it) {
+    var bits = [];
+    if (it.where) bits.push(it.where);
+    if (kind === 'file' && it.snippet) bits.push('line ' + it.open.line);
+    if (it.at && kind !== 'journal') bits.push(new Date(it.at * 1000).toLocaleDateString([], { day: 'numeric', month: 'short', year: 'numeric' }));
+    return bits.join(' · ');
+  }
+  function row(kind, it) {
+    var index = S.rows.length;
+    var same = it.snippet === it.title;
+    var b = el('button', { class: 'item', onclick: function () { S.sel = index; select(); go(it); } }, [
+      el('i', { text: ICON[kind] || '•', 'aria-hidden': 'true' }),
+      el('div', {}, [marked('b', {}, it.title, it.title_hits),
+        it.snippet && !same ? marked('div', { class: 'snip' }, it.snippet, it.hits) : null,
+        el('div', { class: 'sub', text: meta(kind, it) })])]);
+    S.rows.push({ node: b, item: it });
+    return b;
+  }
+  function draw() {
+    var r = S.data, out = $('out'); out.textContent = ''; S.rows = [];
+    if (!r) return;
+    if (!r.ok) { $('chips').hidden = true; return out.appendChild(empty('⚠️', 'That did not work', r.error)); }
+    chips(r.groups);
+    if (r.partial) out.appendChild(el('div', { class: 'note', text: 'There is a lot to look through: this is what was found in the first 2 seconds. Search again to look further.' }));
+    if (!r.groups.length) return out.appendChild(empty('🤷', 'Nothing found', 'Try fewer or shorter words, or take the quotes away. Hidden files and very big files are not searched inside.'));
+    r.groups.forEach(function (g) {
+      if (S.kind && S.kind !== g.kind) return;
+      var full = S.wide[g.kind] || g;
+      out.appendChild(el('h3', { text: g.title + ' · ' + full.total }));
+      full.items.forEach(function (it) { out.appendChild(row(g.kind, it)); });
+      if (full.total > full.items.length) {
+        if (full === g) out.appendChild(el('button', { class: 'more', text: 'Show more', onclick: function () { showAll(g.kind); } }));
+        else out.appendChild(el('div', { class: 'note', text: 'Showing the first ' + full.items.length + '. Add a word to narrow it down.' }));
+      }
+    });
+    select();
+  }
+
+  /* ---------------------------------------------------------------- opening */
+  function go(it) {
+    remember(); PT.flush();
+    // Creator opens the game named here when it starts
+    if (it.open.to === 'creator') try { localStorage.setItem('pc.mode', it.open.game ? 'advanced' : 'basic'); if (it.open.game) localStorage.setItem('pc.last', JSON.stringify({ name: it.open.game, where: 'device' })); } catch (e) {}
+    agent('open', it.open).then(function (r) { if (r && r.ok === false) PT.toast(r.error || 'That could not be opened.'); });
+  }
+  function select() {
+    S.rows.forEach(function (x, i) { x.node.classList.toggle('sel', i === S.sel); });
+    if (S.rows[S.sel]) S.rows[S.sel].node.scrollIntoView({ block: 'nearest' });
+  }
+
+  $('q').oninput = typed;
+  $('clear').onclick = function () { $('q').value = ''; search(); $('q').focus(); };
+  document.addEventListener('keydown', function (e) {
+    if (e.key === 'ArrowDown' || e.key === 'ArrowUp') {
+      if (!S.rows.length) return;
+      e.preventDefault();
+      S.sel = Math.max(0, Math.min(S.rows.length - 1, S.sel + (e.key === 'ArrowDown' ? 1 : -1)));
+      select();
+    } else if (e.key === 'Enter' && e.target === $('q') && !e.isComposing) {
+      e.preventDefault();
+      if (S.pending) { search(); remember(); }
+      else if (S.rows[S.sel]) go(S.rows[S.sel].item);
+      /* a phone keyboard's search key only puts the keyboard away */
+      else if (matchMedia('(pointer: coarse)').matches) { remember(); $('q').blur(); }
+      else if (S.rows.length) go(S.rows[0].item);
+    } else if (e.key === 'Escape' && $('q').value) { $('q').value = ''; search(); }
+  });
+
+  function asked(q) {
+    if (typeof q !== 'string' || !q) return false;
+    PT.set('find.q', null); PT.flush();
+    $('q').value = q; S.kind = ''; search();
+    return true;
+  }
+  document.addEventListener('visibilitychange', function () {
+    if (!document.hidden) PT.fresh(['find.q'], function (d) { try { asked(d && d['find.q'] && JSON.parse(d['find.q'])); } catch (e) {} });
+  });
+  if (!asked(PT.get('find.q', ''))) { start(); $('q').focus(); }
+});
+</script></body></html>

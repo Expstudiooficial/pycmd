@@ -1085,6 +1085,15 @@ def api(name: str, payload: str = "{}", platform: str = "Android", workspace: st
             import pycmd_term
 
             out = pycmd_term.api(str(body.get("op") or ""), body.get("body") or {}, platform, _workspace())
+        elif name == "find":
+            import pycmd_find
+
+            out = pycmd_find.api(str(body.get("op") or ""), body.get("body") or {}, _workspace())
+        elif name == "show_board":   # Find Everything: the Notes page opens this board and selects the card
+            import pycmd_board
+
+            pycmd_board.ask_page(str(body.get("board") or ""), [str(body["card"])] if body.get("card") else [])
+            out = {"ok": True}
         elif name == "steps":
             import pycmd_steps
 
