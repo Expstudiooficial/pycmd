@@ -93,6 +93,16 @@ function start() {
   await told.getByText('Open at line 2').click();
   await page.waitForFunction(() => edCurrent() && edCurrent().name === 'crash.py' && PyCmd.state.tab === 'editor');
   check(true, 'and leads back to the line');
+  // examples for the open file: run, and a crash goes on to Explain
+  fs.writeFileSync(path.join(work, 'crash.tests.json'), JSON.stringify({}));
+  await page.evaluate(() => edOpenIn('tests'));
+  const tests = page.frameLocator('iframe[src*="tests.html"]');
+  await tests.locator('body').getByText('crash.py').first().waitFor({ state: 'attached', timeout: 8000 });
+  check(true, 'Test my program opens on the file: ' + (await tests.locator('body').innerText()).split('\n').slice(0, 6).join(' | '));
+  await page.evaluate(() => openFound({ to: 'explain' }));
+  await page.waitForFunction(() => PyCmd.state.tab === 'explain');
+  check(true, 'and can go on to Explain');
+  await page.evaluate(() => go('editor'));
   if (process.argv[2]) await page.screenshot({ path: process.argv[2] });
   check(errors.length === 0, 'no page errors ' + errors);
   await browser.close();

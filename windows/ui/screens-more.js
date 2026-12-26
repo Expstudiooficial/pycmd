@@ -727,7 +727,7 @@ async function openFound(target) {
   } else if (['journal', 'office', 'agent'].includes(to)) {
     await step('store_put', { items: { [to + '.open']: JSON.stringify(String((to === 'agent' ? target.chat : target.id) || '')) } });
     go(to);
-  } else if (to === 'timer' || to === 'calc' || to === 'creator') go(to);
+  } else if (to === 'timer' || to === 'calc' || to === 'explain' || to === 'creator') go(to);
   else if (to === 'board') { await step('show_board', target); go('notes'); } else return { ok: false, error: 'PyCmd cannot open that.' };
   return { ok: true };
 }
@@ -740,9 +740,9 @@ function toolScreen(page, title) {
       const view = frame.contentWindow; if (!view) return;
       const ok = (call) => page === 'agent' || ['store_get', 'store_put'].includes(call) ||
         (page === 'optimize' && ['optimize', 'job_start', 'job_poll'].includes(call)) ||
-        (page === 'terminal' && call === 'term') || (['steps', 'history', 'find', 'data', 'check', 'explain'].includes(page) && call === page) || (page === 'explain' && call === 'check');
+        (page === 'terminal' && call === 'term') || (['steps', 'history', 'find', 'data', 'check', 'explain', 'tests'].includes(page) && call === page) || (page === 'explain' && call === 'check');
       if (!view.PyTool) view.PyTool = { save: (name, data, base64) => PyCmd.call('tool.save', { name, data, base64 }), open: (url) => PyCmd.call('url.open', { url }),
-        agent: (call, body) => ['find', 'check', 'explain'].includes(page) && call === 'open' ? openFound(body || {}) : (page === 'agent' && (call === 'pet' || call === 'pet_say')) ? Promise.resolve(window.petCall(call, body || {}))
+        agent: (call, body) => ['find', 'check', 'explain', 'tests'].includes(page) && call === 'open' ? openFound(body || {}) : (page === 'agent' && (call === 'pet' || call === 'pet_say')) ? Promise.resolve(window.petCall(call, body || {}))
           : ok(call) ? PyCmd.call('agent.step', { call, body }) : Promise.resolve({ ok: false, error: 'not allowed from this page' }) };
       if (window.lookFrame) window.lookFrame(frame);
     };
@@ -751,7 +751,7 @@ function toolScreen(page, title) {
 }
 
 Object.assign(window.Screens, {
-  agent: toolScreen('agent', 'AI agent'), terminal: toolScreen('terminal', 'Terminal'), find: toolScreen('find', 'Find Everything'), check: toolScreen('check', 'Check my code'), explain: toolScreen('explain', 'Explain an error'), data: toolScreen('data', 'Data'), steps: toolScreen('steps', 'Step Through'), history: toolScreen('history', 'Time Machine'), optimize: toolScreen('optimize', 'Optimize'), office: toolScreen('office', 'Office'), calc: toolScreen('calc', 'Calculator'), timer: toolScreen('timer', 'Timers'),
+  agent: toolScreen('agent', 'AI agent'), terminal: toolScreen('terminal', 'Terminal'), find: toolScreen('find', 'Find Everything'), check: toolScreen('check', 'Check my code'), tests: toolScreen('tests', 'Test my program'), explain: toolScreen('explain', 'Explain an error'), data: toolScreen('data', 'Data'), steps: toolScreen('steps', 'Step Through'), history: toolScreen('history', 'Time Machine'), optimize: toolScreen('optimize', 'Optimize'), office: toolScreen('office', 'Office'), calc: toolScreen('calc', 'Calculator'), timer: toolScreen('timer', 'Timers'),
   paint: toolScreen('paint', 'Paint'), journal: toolScreen('journal', 'Journal'),
   creator: Creator,
   learn: Learn, search: Search, git: Git, tasks: Tasks, tools: Tools, ports: Ports,

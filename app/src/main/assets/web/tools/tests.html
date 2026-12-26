@@ -1,0 +1,457 @@
+<!doctype html>
+<html><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,interactive-widget=resizes-content"><title>Test my program</title>
+<script src="kit.js"></script>
+<style>
+button,select,input[type=text]{min-height:40px;min-width:40px}
+header{display:flex;gap:8px;align-items:center;margin-bottom:12px}
+header h1{margin:0;font-size:18px;flex:1;min-width:0}
+select{width:100%}
+label.opt{display:flex;gap:8px;align-items:center;min-height:40px;cursor:pointer}
+label.opt input{width:20px;height:20px;flex:none;accent-color:var(--k-acc)}
+.mono,.code,textarea,.call,input.mono{font-family:ui-monospace,"Cascadia Mono",Consolas,"DejaVu Sans Mono",monospace}
+.sum{margin:0 2px 10px;font-weight:600;overflow-wrap:anywhere}
+#busy{display:flex;gap:10px;align-items:center;position:sticky;top:0;z-index:5;border-color:var(--k-acc)}
+#busy span{flex:1;min-width:0;font-weight:600}
+.ex{border-left:5px solid var(--k-line)}
+.ex.pass{border-left-color:var(--k-acc)}.ex.bad-one{border-left-color:var(--k-bad)}
+.top{display:flex;gap:8px;align-items:center}
+.top b{flex:1;min-width:0;overflow-wrap:anywhere;font-size:15px}
+.badge{flex:none;font-weight:700;font-size:12px;border-radius:99px;padding:3px 10px;border:1px solid var(--k-line)}
+.pass .badge{background:var(--k-acc);border-color:var(--k-acc);color:var(--k-on)}
+.bad-one .badge{color:var(--k-bad);border-color:var(--k-bad)}
+h3{font-size:11px;text-transform:uppercase;letter-spacing:.06em;color:var(--k-mut);margin:8px 0 3px}
+.io{display:grid;grid-template-columns:minmax(0,1fr);gap:0 12px}
+.code{background:var(--k-bg);border:1px solid var(--k-line);border-radius:9px;padding:5px 0;font-size:13px;line-height:1.5;max-height:190px;overflow:auto;tab-size:4}
+.code div{display:flex;gap:8px;padding:0 8px}
+.code i{font-style:normal;color:var(--k-mut);flex:none;min-width:20px;text-align:right;user-select:none}
+.code span{flex:1;min-width:0;white-space:pre-wrap;overflow-wrap:anywhere}
+.code .none{color:var(--k-mut);font-family:system-ui,sans-serif}
+.code div.differs{background:color-mix(in srgb,var(--k-bad) 18%,transparent)}
+.code mark{background:color-mix(in srgb,var(--k-bad) 40%,transparent);color:inherit;border-bottom:2px solid var(--k-bad);border-radius:2px}
+.why{margin:10px 0 0;font-weight:600;overflow-wrap:anywhere}
+.note{color:var(--k-mut);margin:6px 0 0;overflow-wrap:anywhere}
+pre{margin:8px 0 0;background:var(--k-bg);border:1px solid var(--k-line);border-radius:9px;padding:6px 8px;max-height:220px;overflow:auto;white-space:pre-wrap;overflow-wrap:anywhere;font-size:12px}
+.acts{display:flex;gap:8px;flex-wrap:wrap;margin-top:10px}
+.add{width:100%;margin-bottom:12px}
+textarea{width:100%;min-height:76px;resize:vertical;font-size:13px;line-height:1.5;white-space:pre;tab-size:4}
+input[type=text]{width:100%}
+.field{display:block;font-weight:600;margin:10px 0 4px}
+.seg{display:flex;margin-bottom:4px}.seg button{flex:1;border-radius:0}.seg button:first-child{border-radius:10px 0 0 10px}.seg button:last-child{border-radius:0 10px 10px 0}
+summary{cursor:pointer;line-height:40px;color:var(--k-mut)}
+.empty{text-align:center;padding:24px 16px}.empty .big{font-size:44px}.empty b{display:block;font-size:16px;margin:8px 0}
+.demo{max-width:330px;margin:12px auto;text-align:left}
+.toast{max-width:90vw}
+@media (min-width:640px){.io.two{grid-template-columns:minmax(0,1fr) minmax(0,1fr)}}
+</style></head>
+<body>
+<div class="wrap">
+  <header><h1>✅ Test my program</h1><button id="all" class="p" hidden>Run all</button></header>
+  <div class="card">
+    <select id="file" aria-label="Which program"></select>
+    <div id="opts" hidden>
+      <label class="opt"><input type="checkbox" id="prompts" checked><span>Leave out the questions that input() shows</span></label>
+      <div class="mut" id="where"></div>
+    </div>
+  </div>
+  <div class="card" id="busy" hidden><span id="busytext" aria-live="polite"></span><button id="stop" class="bad">Stop</button></div>
+  <div class="sum" id="sum" aria-live="polite" hidden></div>
+  <div id="out"></div>
+  <div id="form"></div>
+  <button id="add" class="add" hidden>＋ Add an example</button>
+</div>
+<script>
+PT.boot(function () {
+  var $ = function (i) { return document.getElementById(i); };
+  var F = null;          // the program shown: {path, examples, ignore, sha, functions, file, damaged}
+  var job = null;        // the run being waited for
+  var edit = null;       // the open form: {at: index or -1}
+  var seq = 0;
+
+  function call(op, body) {
+    body = body || {};
+    try {
+      if (window.PyToolNative) return Promise.resolve(JSON.parse(window.PyToolNative.agent('tests', JSON.stringify({ op: op, body: body }))));
+      if (window.PyTool) return Promise.resolve(window.PyTool.agent('tests', { op: op, body: body }));
+    } catch (e) { return Promise.resolve({ ok: false, error: String(e) }); }
+    return Promise.resolve({ ok: false, error: 'Open this in the PyCmd app.' });
+  }
+  function ask(op, body) {
+    return call(op, body).then(function (r) { return r || { ok: false, error: 'No answer from the app.' }; }, function (e) { return { ok: false, error: String(e) }; });
+  }
+  function open(body, fail) {
+    var p;
+    try {
+      p = window.PyToolNative ? Promise.resolve(JSON.parse(window.PyToolNative.agent('open', JSON.stringify(body)))) : Promise.resolve(window.PyTool.agent('open', body));
+    } catch (e) { p = Promise.resolve({ ok: false, error: String(e) }); }
+    p.then(function (r) { if (!r || r.ok === false) PT.toast(fail || r && r.error || 'It could not be opened.'); }, function (e) { PT.toast(fail || String(e)); });
+  }
+  /* File names, programs and what they print only ever go in as text. */
+  function el(tag, attrs, kids) {
+    var e = document.createElement(tag); attrs = attrs || {};
+    Object.keys(attrs).forEach(function (k) { if (k === 'text') e.textContent = attrs[k]; else if (k === 'onclick') e.addEventListener('click', attrs[k]); else e.setAttribute(k, attrs[k]); });
+    (kids || []).forEach(function (c) { if (c != null) e.appendChild(typeof c === 'string' ? document.createTextNode(c) : c); }); return e;
+  }
+  function message(icon, title, text, more) {
+    return el('div', { class: 'card empty' }, [el('div', { class: 'big', text: icon }), el('b', { text: title }), el('div', { class: 'note', text: text })].concat(more || []));
+  }
+  function rows(text) {
+    var lines = String(text).replace(/\r\n?/g, '\n').split('\n').map(function (l) { return l.replace(/\s+$/, ''); });
+    while (lines.length && !lines[lines.length - 1]) lines.pop();
+    return lines;
+  }
+  /* Numbered lines. opt: at (the differing line from 1), col, dots (show spaces), around (only lines near `at`), none */
+  function code(lines, opt) {
+    opt = opt || {};
+    var box = el('div', { class: 'code' }), from = 0, to = lines.length;
+    if (opt.at && opt.around) { from = Math.max(0, opt.at - 4); to = Math.min(lines.length, opt.at + 3); }
+    else to = Math.min(to, 200);
+    function row(n, text, differs) {
+      var span = el('span'), show = function (s) { s = s.replace(/\t/g, '→\t'); return differs && opt.dots ? s.replace(/ /g, '·') : s; };
+      if (differs && text != null) {
+        var chars = Array.from(text), a = Math.min(opt.col || 0, chars.length);
+        span.appendChild(document.createTextNode(show(chars.slice(0, a).join(''))));
+        span.appendChild(el('mark', { text: show(chars.slice(a).join('')) || ' ' }));
+      } else if (text == null) { span.className = 'none'; span.textContent = '(no line here)'; } else span.textContent = show(text) || ' ';
+      return el('div', differs ? { class: 'differs' } : {}, [el('i', { text: String(n) }), span]);
+    }
+    if (from) box.appendChild(el('div', {}, [el('i', { text: '…' })]));
+    for (var i = from; i < to; i++) box.appendChild(row(i + 1, lines[i], opt.at === i + 1));
+    if (opt.at && opt.at > lines.length) box.appendChild(row(opt.at, null, true));
+    if (to < lines.length) box.appendChild(el('div', {}, [el('i', { text: '…' })]));
+    if (!lines.length && !opt.at) box.appendChild(el('div', {}, [el('span', { class: 'none', text: opt.none || '(nothing)' })]));
+    return box;
+  }
+  function pane(title, body) { return el('div', {}, [el('h3', { text: title }), body]); }
+
+  /* ---------------------------------------------------------------- what is shown */
+  var BAD = { fail: '✗ Different', error: '✗ Crashed', needs_input: '✗ Wants more input', time: '✗ Never ended', output: '✗ Prints too much' };
+  function title(ex, i) { return ex.name || (ex.call != null ? ex.call : 'Example ' + (i + 1)); }
+  function asked(ex) {
+    var parts = [];
+    if (ex.call != null) {
+      parts.push(el('div', { class: 'io two' }, [pane('Call', code([ex.call])), pane('It should give', code([ex.gives]))]));
+      if (ex.input.length) parts.push(pane('You type', code(ex.input)));
+    } else parts.push(el('div', { class: 'io two' }, [pane('You type', code(ex.input, { none: '(nothing)' })), pane('It should print', code(ex.output))]));
+    return parts;
+  }
+  function firstBad() {
+    for (var i = 0; i < F.examples.length; i++) { var r = F.examples[i]._r; if (r && BAD[r.status]) return i; }
+    return -1;
+  }
+  function difference(ex, r) {
+    if (ex.call != null) return el('div', { class: 'io two diff' }, [pane('Expected', code([ex.gives], { at: 1 })), pane('Your function gave', code([r.value || ''], { at: 1 }))]);
+    var d = r.diff, want = rows(ex.output.join('\n')), got = rows(r.output || ''), dots = /spaces/.test(d.why);
+    if (d.got != null) got[d.line - 1] = d.got;
+    for (var i = 0; i < got.length; i++) if (got[i] == null) got[i] = '…';
+    var opt = { at: d.line, col: d.col, dots: dots, around: true };
+    return el('div', {}, [el('div', { class: 'note', text: 'First difference: line ' + d.line + (dots ? ' (each · is a space)' : '') }),
+      el('div', { class: 'io two diff' }, [pane('Expected', code(want, opt)), pane('Your program printed', code(got, opt))])]);
+  }
+  function explainIt(r) {
+    PT.set('explain.open', { text: r.traceback, path: F.path }); PT.flush();
+    setTimeout(function () { open({ to: 'explain' }, 'Open “Explain” from the More screen: the error is waiting there.'); }, 150);
+  }
+  function crash(r, path) {
+    return [el('pre', { class: 'mono', text: r.traceback || r.error }), el('div', { class: 'acts' }, [
+      el('button', { class: 'p explain', text: '💡 Explain this', onclick: function () { explainIt(r); } }),
+      r.error_line ? el('button', { class: 'openline', text: 'Open at line ' + r.error_line, onclick: function () { open({ to: 'file', path: path, line: r.error_line }); } }) : null])];
+  }
+  function outcome(ex, r, full) {
+    var parts = [];
+    function say(t) { parts.push(el('div', { class: 'why', text: t })); }
+    function note(t) { parts.push(el('div', { class: 'note', text: t })); }
+    function printed() { if (r.output) parts.push(pane('What it printed', code(rows(r.output)))); }
+    if (r.status === 'fail') { say(r.diff ? r.diff.why : r.why || 'It is different.'); if (full) { parts.push(difference(ex, r)); if (ex.call != null) printed(); } }
+    else if (r.status === 'error') { say('The program stopped with an error.'); if (full) parts = parts.concat(crash(r, F.path)); }
+    else if (r.status === 'needs_input') {
+      say('Your program asked for more input than this example types.');
+      if (r.prompt) note('It was asking: ' + r.prompt);
+      if (full) printed();
+    } else if (r.status === 'time') { say('It ran longer than ' + r.seconds + ' seconds, so it was stopped. Is there a loop that never ends?'); if (full) printed(); }
+    else if (r.status === 'output') { say('It printed far too much, so it was stopped. Is there a loop that never ends?'); if (full) printed(); }
+    else if (r.status === 'stopped') note('Stopped before it finished.');
+    if (r.unread) note('It did not read everything you typed: ' + r.unread + (r.unread === 1 ? ' line was' : ' lines were') + ' left over.');
+    if (r.threads_left) note('A part of it (a thread) could not be stopped. If PyCmd gets slow, close it and open it again.');
+    return parts;
+  }
+  function card(ex, i) {
+    var r = ex._r, state = !r ? '' : r.status === 'pass' ? ' pass' : BAD[r.status] ? ' bad-one' : '';
+    var full = r && (ex._open != null ? ex._open : i === firstBad());
+    var running = job && job.current === i;
+    var busy = !!job;
+    function button(cls, text, fn) { var b = el('button', { class: cls, text: text, onclick: fn }); b.disabled = busy; return b; }
+    var kids = [el('div', { class: 'top' }, [el('b', { text: title(ex, i) }),
+      el('span', { class: 'badge', text: running ? 'Running…' : !r ? 'Not run yet' : r.status === 'pass' ? '✓ Passes' : BAD[r.status] || 'Stopped' })])];
+    if (!r || r.status === 'pass' || !full) kids = kids.concat(asked(ex));
+    else if (r.status !== 'fail') kids = kids.concat(asked(ex));
+    else kids.push(ex.call != null ? pane('Call', code([ex.call])) : pane('You type', code(ex.input, { none: '(nothing)' })));
+    if (r) kids = kids.concat(outcome(ex, r, full));
+    var more = r && BAD[r.status] && r.status !== 'needs_input' ? button('more', full ? 'Show less' : r.status === 'fail' ? 'Show what differs' : 'Show what happened', function () { ex._open = !full; draw(); }) : null;
+    if (more) more.disabled = false;
+    if (more) kids.push(el('div', { class: 'acts' }, [more]));
+    kids.push(el('div', { class: 'acts' }, [button('run1', 'Run', function () { run(i); }), button('edit', 'Edit', function () { form(i); }), button('bad del', 'Delete', function () { remove(i); })]));
+    return el('div', { class: 'card ex' + state }, kids);
+  }
+  function summary() {
+    var ran = 0, good = 0;
+    F.examples.forEach(function (e) { if (e._r && e._r.status !== 'stopped') { ran++; if (e._r.status === 'pass') good++; } });
+    if (!ran) return '';
+    if (good === F.examples.length) return '🎉 All ' + good + (good === 1 ? ' example passes. ' : ' examples pass. ') + 'It works for what you tried.';
+    return good + ' of ' + ran + (ran === 1 ? ' example passes' : ' examples pass');
+  }
+  function empty() {
+    var demo = el('div', { class: 'demo' }, [pane('You type', code(['5', '3'])), pane('It should print', code(['8']))]);
+    return message('✅', 'Show your program what “it works” means',
+      'Write down what you type and what should come out. Then one tap tells you if your program still does that.',
+      [demo, el('div', { class: 'note', text: 'For a program that adds two numbers. Add a few examples of your own: small numbers, zero, big ones.' }),
+        el('div', { class: 'acts', style: 'justify-content:center' }, [el('button', { class: 'p first', text: 'Add my first example', onclick: function () { form(-1); } })])]);
+  }
+  function draw() {
+    var out = $('out'); out.textContent = '';
+    var has = !!F && !F.damaged, n = has ? F.examples.length : 0;
+    $('opts').hidden = !has; $('all').hidden = !n; $('all').disabled = !!job;
+    $('add').hidden = !has || !n || !!edit; $('add').disabled = !!job || n >= 50;
+    $('file').disabled = !!job || !$('file').value; $('prompts').disabled = !!job;
+    $('busy').hidden = !job;
+    if (job) $('busytext').textContent = job.learn ? 'Running your program…' : 'Running example ' + Math.min(job.done + 1, job.total) + ' of ' + job.total + '…';
+    var sum = has && !job ? summary() : '';
+    $('sum').textContent = sum; $('sum').hidden = !sum;
+    if (!F) return;
+    $('where').textContent = 'Your examples are kept in ' + F.file + ', next to the program.';
+    $('prompts').checked = F.ignore;
+    if (F.damaged) return out.appendChild(message('⚠️', 'The examples file is broken', F.damaged));
+    if (!n && !edit) return out.appendChild(empty());
+    F.examples.forEach(function (ex, i) { if (!(edit && edit.at === i)) out.appendChild(card(ex, i)); });
+  }
+
+  /* ---------------------------------------------------------------- files */
+  function files(pick) {
+    return ask('files').then(function (r) {
+      var list = r.ok ? r.files.slice() : [], box = $('file'), was = pick || box.value || PT.get('tests.file', '');
+      if (pick && list.indexOf(pick) < 0) list.unshift(pick);
+      box.textContent = '';
+      list.forEach(function (f) { box.appendChild(el('option', { value: f, text: f })); });
+      if (list.indexOf(was) >= 0) box.value = was;
+      if (!list.length) {
+        box.appendChild(el('option', { value: '', text: 'No Python files yet' }));
+        F = null; closeForm(); draw(); $('out').appendChild(message(r.ok ? '📄' : '⚠️', r.ok ? 'No Python files yet' : 'The files cannot be listed', r.ok ? 'Write a small program in the editor, save it, and come back.' : r.error));
+      }
+      return box.value;
+    });
+  }
+  function load(path) {
+    var mine = ++seq;
+    if (!path) return Promise.resolve();
+    return ask('load', { path: path }).then(function (r) {
+      if (mine !== seq) return;
+      var same = F && F.path === path, old = same ? F.examples : [];
+      if (!same) closeForm();
+      if (!r.ok) { F = null; draw(); $('out').appendChild(message('⚠️', 'That could not be opened', r.error)); return; }
+      F = { path: path, examples: r.examples, ignore: r.ignore_prompts, sha: r.sha, functions: r.functions, file: r.tests_file, damaged: r.damaged };
+      /* results stay with the examples that did not change */
+      F.examples.forEach(function (e) { old.forEach(function (o) { if (o._r && !e._r && plain(o) === plain(e)) { e._r = o._r; e._open = o._open; } }); });
+      PT.set('tests.file', path);
+      draw();
+    });
+  }
+  function plain(ex) { var c = {}; Object.keys(ex).forEach(function (k) { if (k.charAt(0) !== '_') c[k] = ex[k]; }); return JSON.stringify(c); }
+  function store(path, examples, ignore, sha) {
+    return ask('save', { path: path, examples: examples.map(function (e) { return JSON.parse(plain(e)); }), ignore_prompts: ignore, sha: sha });
+  }
+  /* Saves the list as it is now shown; on a refusal the file is read again. */
+  function save(list) {
+    var was = F, before = F.examples;
+    F.examples = list;
+    return store(was.path, list, was.ignore, was.sha).then(function (r) {
+      if (r.ok) { was.sha = r.sha; draw(); return true; }
+      was.examples = before; PT.toast(r.error);
+      return load(was.path).then(function () { return false; });
+    });
+  }
+  function remove(i) {
+    var path = F.path, ex = F.examples[i], name = title(ex, i);
+    closeForm();
+    save(F.examples.filter(function (e, n) { return n !== i; })).then(function (ok) {
+      if (!ok) return;
+      PT.undo('Deleted “' + name + '”', function () {
+        ask('load', { path: path }).then(function (r) {
+          if (!r.ok || r.damaged) return PT.toast(r.error || r.damaged);
+          r.examples.splice(Math.min(i, r.examples.length), 0, ex);
+          return store(path, r.examples, r.ignore_prompts, r.sha).then(function (done) {
+            if (!done.ok) return PT.toast(done.error);
+            if (F && F.path === path) load(path);
+          });
+        });
+      });
+    });
+  }
+
+  /* ---------------------------------------------------------------- running */
+  function wait(state) {
+    job = state; draw();
+    (function poll() {
+      if (job !== state) return;
+      ask('state', { job: state.id, have: state.done }).then(function (r) {
+        if (job !== state) return;
+        if (!r.ok || r.job !== state.id) { job = null; draw(); return PT.toast(r.error || 'The run was lost.'); }
+        var fresh = r.results.length;
+        r.results.forEach(function (x) { state.take(x); });
+        state.done += fresh;
+        var moved = fresh || state.current !== r.current;
+        state.current = r.current;
+        if (!r.running) { job = null; state.end(); return draw(); }
+        if (moved) draw();
+        setTimeout(poll, 200);
+      });
+    }());
+  }
+  function begin(op, body, learn, take, end) {
+    if (job) return;
+    var state = { id: 0, learn: learn, done: 0, total: 1, current: -1, take: take, end: end };
+    job = state; draw();
+    /* the phone's call blocks the page, so let "Running" be drawn first */
+    setTimeout(function () {
+      ask(op, body).then(function (r) {
+        if (!r.ok) { job = null; draw(); return PT.toast(r.error); }
+        state.id = r.job; state.total = r.total; wait(state);
+      });
+    }, 30);
+  }
+  function run(only) {
+    if (!F || !F.examples.length) return;
+    closeForm();
+    var list = F.examples, body = { path: F.path };
+    list.forEach(function (e, i) { if (only == null || i === only) { delete e._r; delete e._open; } });
+    if (only != null) body.only = only;
+    begin('run', body, false, function (x) { if (list[x.index]) { list[x.index]._r = x; if (only != null) list[x.index]._open = true; } }, function () {
+      var i = firstBad();
+      if (only == null && i >= 0) setTimeout(function () { var c = $('out').children[i]; if (c) c.scrollIntoView({ block: 'nearest', behavior: 'smooth' }); }, 30);
+    });
+  }
+
+  /* ---------------------------------------------------------------- the form */
+  function closeForm() { edit = null; $('form').textContent = ''; }
+  function form(at) {
+    if (!F || F.damaged || job) return;
+    closeForm();
+    var ex = at >= 0 ? F.examples[at] : null;
+    edit = { at: at };
+    var fnames = F.functions || [];
+    var kind = ex ? (ex.call != null ? 'call' : 'print') : 'print';
+    var name = el('input', { type: 'text', id: 'f-name', maxlength: '100', placeholder: 'for example: two small numbers' });
+    var input = el('textarea', { id: 'f-input', spellcheck: 'false', autocapitalize: 'off', autocomplete: 'off', placeholder: '5\n3' });
+    var output = el('textarea', { id: 'f-output', spellcheck: 'false', autocapitalize: 'off', autocomplete: 'off', placeholder: '8' });
+    var f = fnames[0], hint = f ? f.name + '(' + f.args.map(function (a, i) { return i + 2; }).join(', ') + ')' : 'add(2, 3)';
+    var callBox = el('input', { type: 'text', id: 'f-call', class: 'mono', spellcheck: 'false', autocapitalize: 'off', autocomplete: 'off', placeholder: hint });
+    var gives = el('input', { type: 'text', id: 'f-gives', class: 'mono', spellcheck: 'false', autocapitalize: 'off', autocomplete: 'off', placeholder: "5   or   'text'   or   [1, 2]" });
+    var told = el('div', { id: 'told', 'aria-live': 'polite' });
+    if (ex) {
+      name.value = ex.name || ''; input.value = ex.input.join('\n');
+      if (ex.call != null) { callBox.value = ex.call; gives.value = ex.gives; } else output.value = ex.output.join('\n');
+    }
+    function typed() { return input.value === '' ? [] : input.value.split('\n'); }
+    function field(label, box, forId) { return el('div', {}, [el('label', { class: 'field', for: forId, text: label }), box]); }
+    var inputField = field('What you type (one line for each input())', input, 'f-input');
+    var later = el('details', {}, [el('summary', { text: 'It also asks for input' })]);
+    var tp = el('button', { type: 'button', text: 'Run the program' }), tc = el('button', { type: 'button', text: 'Call a function' });
+    var learnP = el('button', { type: 'button', class: 'learn', text: '▶ Run it and show what it prints', onclick: function () { learn(); } });
+    var learnC = el('button', { type: 'button', class: 'learn', text: '▶ Run it and show what it gives', onclick: function () { learn(); } });
+    var printPart = el('div', {}, [field('What it should print', output, 'f-output'), el('div', { class: 'acts' }, [learnP])]);
+    var callPart = el('div', {}, [field('Call', callBox, 'f-call'),
+      el('div', { class: 'mut', text: 'Your functions: ' + (fnames.map(function (x) { return x.name + '(' + x.args.join(', ') + ')'; }).join('  ') || 'none found') + '. Only the functions are loaded, the rest of the program does not run.' }),
+      field('It should give', gives, 'f-gives'), el('div', { class: 'acts' }, [learnC])]);
+    var holder = el('div');
+    function pick(k) {
+      kind = k; tp.className = k === 'print' ? 'on' : ''; tc.className = k === 'call' ? 'on' : '';
+      printPart.hidden = k !== 'print'; callPart.hidden = k !== 'call'; told.textContent = '';
+      if (k === 'print') { holder.appendChild(inputField); later.hidden = true; }
+      else { later.appendChild(inputField); later.hidden = false; later.open = !!input.value; }
+    }
+    tp.onclick = function () { pick('print'); }; tc.onclick = function () { pick('call'); };
+
+    function learn() {
+      var body = { path: F.path, input: typed(), ignore_prompts: F.ignore };
+      if (kind === 'call') { if (!callBox.value.trim()) return PT.toast('Write the call first, like ' + hint + '.'); body.call = callBox.value.trim(); }
+      var mine = edit, path = F.path;
+      told.textContent = '';
+      begin('learn', body, true, function (r) {
+        if (edit !== mine || !F || F.path !== path) return;
+        told.textContent = '';
+        if (r.status === 'ok') {
+          if (kind === 'call') gives.value = r.gives; else output.value = r.lines.join('\n');
+          told.appendChild(el('div', { class: 'why', text: kind === 'call' ? 'It gave ' + r.gives + '.' : r.lines.length ? 'This is what your program printed (filled in above).' : 'Your program printed nothing.' }));
+          told.appendChild(el('div', { class: 'note', text: 'Is that right? Save it if it is. If not, write what it should be: then you have found a mistake to fix.' }));
+          if (r.unread) told.appendChild(el('div', { class: 'note', text: 'It did not read all the lines you typed.' }));
+        } else if (r.status === 'needs_input') {
+          if (kind === 'call') later.open = true;
+          told.appendChild(el('div', { class: 'why', text: 'Your program asks for more input. Add one more line to “What you type” and run it again.' }));
+          if (r.prompt) told.appendChild(el('div', { class: 'note', text: 'It was asking: ' + r.prompt }));
+        } else outcome({ input: body.input }, r, true).forEach(function (n) { told.appendChild(n); });
+      }, function () { setTimeout(function () { told.scrollIntoView({ block: 'nearest' }); }, 20); });
+    }
+    function done() {
+      var item = ex ? JSON.parse(plain(ex)) : {};
+      delete item.call; delete item.gives; delete item.output; delete item.name;
+      if (name.value.trim()) item.name = name.value.trim();
+      item.input = typed();
+      if (kind === 'call') {
+        if (!callBox.value.trim()) return PT.toast('Write the call first, like ' + hint + '.');
+        if (!gives.value.trim()) return PT.toast('Write what it should give. For nothing, write None.');
+        item.call = callBox.value.trim(); item.gives = gives.value.trim();
+      } else {
+        item.output = rows(output.value);
+        if (!item.output.length && !ex && !output.dataset.empty) { output.dataset.empty = 1; return PT.toast('It should print nothing? Press Save again if so.'); }
+      }
+      var list = F.examples.slice();
+      if (at >= 0) list[at] = item; else list.push(item);
+      closeForm(); save(list);
+    }
+    var cancel = el('button', { type: 'button', class: 'cancel', text: 'Cancel', onclick: function () { closeForm(); draw(); } });
+    var box = el('div', { class: 'card form' }, [el('h2', { text: ex ? 'Change the example' : 'New example' }),
+      fnames.length || kind === 'call' ? el('div', { class: 'seg' }, [tp, tc]) : null,
+      field('Name (if you like)', name, 'f-name'), holder, printPart, callPart, later, told,
+      el('div', { class: 'acts' }, [el('button', { type: 'button', class: 'p save', text: 'Save example', onclick: done }), cancel])]);
+    $('form').appendChild(box); pick(kind); draw();
+    box.scrollIntoView({ block: 'start', behavior: 'smooth' });
+  }
+
+  $('file').onchange = function () { closeForm(); load($('file').value); };
+  $('all').onclick = function () { run(); };
+  $('add').onclick = function () { form(-1); };
+  $('stop').onclick = function () { ask('stop'); $('busytext').textContent = 'Stopping…'; };
+  $('prompts').onchange = function () {
+    if (!F) return;
+    F.ignore = $('prompts').checked;
+    F.examples.forEach(function (e) { delete e._r; });
+    save(F.examples);
+  };
+
+  /* The editor leaves a path in `tests.open` to have its examples shown. */
+  function opened(then) {
+    PT.fresh(['tests.open'], function (d) {
+      var raw = d ? d['tests.open'] : PT.get('tests.open', null), path = raw;
+      if (!raw) return then();
+      try { path = JSON.parse(raw); } catch (e) {}
+      PT.set('tests.open', null); PT.flush();
+      if (typeof path !== 'string' || !path || job) return then();
+      then(path.replace(/\\/g, '/'));
+    });
+  }
+  function refresh(path) { files(path).then(load); }
+  /* coming back from the editor the program may be different: old results would lie */
+  document.addEventListener('visibilitychange', function () {
+    if (document.hidden || job) return;
+    if (F) F.examples.forEach(function (e) { delete e._r; });
+    opened(refresh);
+  });
+  /* a run that was going when the page was left is picked up again */
+  ask('state', {}).then(function (r) {
+    if (!r.ok || !r.running) return opened(refresh);
+    files(r.path).then(load).then(function () {
+      if (!F || F.path !== r.path || r.kind !== 'run') return;
+      var list = F.examples, state = { id: r.job, learn: false, done: 0, total: r.total, current: r.current, take: function (x) { if (list[x.index]) list[x.index]._r = x; }, end: function () {} };
+      wait(state);
+    });
+  });
+});
+</script></body></html>
