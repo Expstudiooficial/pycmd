@@ -347,8 +347,8 @@ def _h_look_set(host, payload):
 
 
 WHATS_NEW = {
-    "version": "11.2.0",
-    "title": "PyCmd 11.2.0",
+    "version": "11.2.1",
+    "title": "PyCmd 11.2.1",
     "items": [
         ["Words as you type", "The editor suggests your own names, Python's words and what can come after a dot. Tab takes one."],
         ["Check, Explain, Test", "Check my code finds mistakes before you run it. Explain this error says what went wrong. Test my program shows whether the right thing comes out."],
