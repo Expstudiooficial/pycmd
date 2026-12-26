@@ -79,7 +79,8 @@ fun PyCmdRoot(viewModel: MainViewModel = viewModel()) {
 
     val tab by viewModel.tab.collectAsState()
     val status by viewModel.engineStatus.collectAsState()
-    val editorState by viewModel.editor.collectAsState()
+    val editorTabs by viewModel.editorTabs.collectAsState()
+    val editorState = editorTabs.active
     val filesState by viewModel.files.collectAsState()
     val packagesState by viewModel.packages.collectAsState()
     val serversState by viewModel.servers.collectAsState()
@@ -440,7 +441,7 @@ fun PyCmdRoot(viewModel: MainViewModel = viewModel()) {
         bottomBar = {
             NavigationBar(containerColor = MaterialTheme.colorScheme.surface) {
                 TabItem(Tab.CONSOLE, PyIcons.Terminal, tab, viewModel::selectTab)
-                TabItem(Tab.EDITOR, PyIcons.Edit, tab, viewModel::selectTab, dot = editorState.isDirty)
+                TabItem(Tab.EDITOR, PyIcons.Edit, tab, viewModel::selectTab, dot = editorTabs.all.any { it.isDirty })
                 TabItem(Tab.FILES, PyIcons.Folder, tab, viewModel::selectTab)
                 TabItem(Tab.SERVERS, PyIcons.Dns, tab, viewModel::selectTab, count = serverCount)
                 TabItem(
@@ -515,7 +516,9 @@ fun PyCmdRoot(viewModel: MainViewModel = viewModel()) {
 
                 Tab.EDITOR -> EditorScreen(
                     host = editorHost,
-                    state = editorState,
+                    tabs = editorTabs,
+                    onSelectTab = viewModel::selectEditorTab,
+                    onCloseTab = viewModel::closeEditorTab,
                     ready = status.ready,
                     onContentChanged = viewModel::onEditorContentChanged,
                     onCursorMoved = viewModel::onCursorMoved,
@@ -1023,7 +1026,7 @@ fun PyCmdRoot(viewModel: MainViewModel = viewModel()) {
         TextPromptDialog(
             title = "Save as",
             label = "File name",
-            initial = "script.py",
+            initial = editorState.file?.name ?: "script.py",
             confirmLabel = "Save",
             onDismiss = { saveAsOpen = false },
             onConfirm = { name ->

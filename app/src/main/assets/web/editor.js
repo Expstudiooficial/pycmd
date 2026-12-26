@@ -15,6 +15,7 @@
 
   var INDENT = '    ';
   var SYNC_DELAY = 120; // ms of quiet before the host is told about an edit.
+  var doc = null; // The number of the document on the screen, when the host gave one.
   // ms of quiet before the colours are recomputed. Typing repaints the text
   // immediately in one colour; the tokeniser runs once the burst is over.
   var PAINT_DELAY = 90;
@@ -693,13 +694,18 @@
       return;
     }
     lastSent = input.value;
-    if (global.PyBridge && global.PyBridge.onEditorChanged) {
+    if (doc !== null && global.PyBridge && global.PyBridge.onDocChanged) {
+      global.PyBridge.onDocChanged(doc, input.value);
+    } else if (global.PyBridge && global.PyBridge.onEditorChanged) {
       global.PyBridge.onEditorChanged(input.value);
     }
   }
 
   function notifyCursor() {
-    if (global.PyBridge && global.PyBridge.onCursorMoved) {
+    if (doc !== null && global.PyBridge && global.PyBridge.onDocCursor) {
+      var at = caretPosition();
+      global.PyBridge.onDocCursor(doc, at.line, at.column);
+    } else if (global.PyBridge && global.PyBridge.onCursorMoved) {
       var where = caretPosition();
       global.PyBridge.onCursorMoved(where.line, where.column);
     }
@@ -754,8 +760,21 @@
   // ---------------------------------------------------------------- public API
 
   global.PyEditor = {
-    /** Replaces the whole document without emitting a change back to the host. */
-    setContent: function (text) {
+    /**
+     * Replaces the whole document without emitting a change back to the host.
+     *
+     * `number` names the document. The last letters typed in the one before are
+     * sent first, under its own number: they used to be thrown away.
+     */
+    setContent: function (text, number) {
+      if (doc !== null) {
+        this.flush();
+      }
+      if (syncTimer !== null) {
+        global.clearTimeout(syncTimer);
+        syncTimer = null;
+      }
+      doc = typeof number === 'number' ? number : null;
       suppressChangeEvent = true;
       input.value = text || '';
       input.setSelectionRange(0, 0);
@@ -768,6 +787,15 @@
       surface.scrollLeft = 0;
       gutterInner.style.transform = 'translateY(0px)';
       suppressChangeEvent = false;
+    },
+
+    /** Tells the host now about what was typed, instead of after the pause. */
+    flush: function () {
+      if (syncTimer !== null) {
+        global.clearTimeout(syncTimer);
+        syncTimer = null;
+        notifyHost();
+      }
     },
 
     /** Switches which grammar the highlighter uses, and repaints. */

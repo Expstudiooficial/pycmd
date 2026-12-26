@@ -32,17 +32,17 @@ private const val WEB_BACKGROUND = "#0B0F14"
  * point at whatever the current composable wants.
  */
 class PyBridge {
-    var editorChangedHandler: (String) -> Unit = {}
-    var cursorMovedHandler: (Int, Int) -> Unit = { _, _ -> }
+    var editorChangedHandler: (Long, String) -> Unit = { _, _ -> }
+    var cursorMovedHandler: (Long, Int, Int) -> Unit = { _, _, _ -> }
     var editorReadyHandler: () -> Unit = {}
 
     // Every method below runs on the WebView's JS thread, never the main
     // thread, so the handlers must not touch views directly.
     @JavascriptInterface
-    fun onEditorChanged(text: String) = editorChangedHandler(text)
+    fun onDocChanged(doc: Long, text: String) = editorChangedHandler(doc, text)
 
     @JavascriptInterface
-    fun onCursorMoved(line: Int, column: Int) = cursorMovedHandler(line, column)
+    fun onDocCursor(doc: Long, line: Int, column: Int) = cursorMovedHandler(doc, line, column)
 
     @JavascriptInterface
     fun onEditorReady() = editorReadyHandler()
@@ -74,6 +74,9 @@ class WebHost(val webView: WebView, val bridge: PyBridge) {
      */
     var loadedEpoch: Long = -1L
 
+    /** The last [EditorState.jump] that was carried out. */
+    var doneJump: Long = 0L
+
     fun load(page: String) {
         if (loaded) return
         loaded = true
@@ -99,6 +102,13 @@ class WebHost(val webView: WebView, val bridge: PyBridge) {
         if (script == themeScript) return
         themeScript = script
         if (pageReady) eval(script)
+    }
+
+    /** Runs [then] once the letters typed a moment ago have reached the app: they travel with a short delay. */
+    fun settle(then: () -> Unit) {
+        if (!pageReady) then() else webView.post {
+            webView.evaluateJavascript("window.PyEditor && PyEditor.flush();") { webView.post { then() } }
+        }
     }
 
     /** Fire-and-forget JS; results are never needed and errors are logged by the WebView. */

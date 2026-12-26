@@ -48,6 +48,7 @@ import com.expstudio.pycmd.util.UpdateWorker
 import com.expstudio.pycmd.util.Device
 import com.expstudio.pycmd.util.ReleaseNote
 import com.expstudio.pycmd.util.ReleaseNotes
+import com.expstudio.pycmd.util.TextFile
 import com.expstudio.pycmd.util.Updater
 import com.expstudio.pycmd.util.Workspace
 import com.expstudio.pycmd.util.WorkspaceEntry
@@ -186,25 +187,6 @@ data class LaunchForm(
         kind == ServerKind.STATIC && portNumber == null -> "A folder server needs a port."
         else -> null
     }
-}
-
-data class EditorState(
-    val file: File? = null,
-    val content: String = DEFAULT_SNIPPET,
-    val savedContent: String = DEFAULT_SNIPPET,
-    val line: Int = 1,
-    val column: Int = 1,
-    /**
-     * Bumped whenever a different document is loaded. The editor WebView keys
-     * off this to know when to replace its buffer - the file path alone cannot
-     * tell "new untitled" from "still untitled".
-     */
-    val epoch: Long = 0,
-    /** Where to put the cursor once the text is in, or 0. */
-    val goTo: Int = 0,
-) {
-    val fileName: String get() = file?.name ?: "untitled.py"
-    val isDirty: Boolean get() = content != savedContent
 }
 
 data class FilesState(
@@ -486,8 +468,17 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
     private val _tab = MutableStateFlow(Tab.CONSOLE)
     val tab: StateFlow<Tab> = _tab.asStateFlow()
 
-    private val _editor = MutableStateFlow(EditorState())
-    val editor: StateFlow<EditorState> = _editor.asStateFlow()
+    private var editorCounter = 0L
+    private fun nextEpoch(): Long = ++editorCounter
+    private val _tabs = nextEpoch().let {
+        MutableStateFlow(EditorTabs(listOf(EditorState(content = DEFAULT_SNIPPET, savedContent = DEFAULT_SNIPPET, epoch = it, id = it)), it))
+    }
+    val editorTabs: StateFlow<EditorTabs> = _tabs.asStateFlow()
+
+    private val tabsFile = File(application.filesDir, "editor-tabs.json")
+
+    /** The tab on the screen. */
+    private val editorNow: EditorState get() = _tabs.value.active
 
     private val _files = MutableStateFlow(FilesState())
     val files: StateFlow<FilesState> = _files.asStateFlow()
@@ -613,6 +604,8 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         viewModelScope.launch {
             engine.pluginActions.collect(::handlePluginAction)
         }
+
+        viewModelScope.launch { restoreTabs(); rememberTabs() }
 
         viewModelScope.launch {
             workspace.seedExamples()
@@ -1639,15 +1632,15 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         engine.tool(name, arguments)
 
     /** The text of the file open in the editor, for the tools that offer it. */
-    fun editorContent(): String = _editor.value.content
+    fun editorContent(): String = editorNow.content
 
     fun replaceEditorContent(content: String) {
-        val state = _editor.value
+        val state = editorNow
         if (state.file == null) {
             showToast("Open a file first.")
             return
         }
-        _editor.value = state.copy(content = content, epoch = nextEpoch())
+        changeTab(state.id) { it.copy(content = content, epoch = nextEpoch()) }
         showToast("Editor updated")
     }
 
@@ -2028,52 +2021,54 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
 
     // ------------------------------------------------------------------ editor
 
-    fun onEditorContentChanged(content: String) {
-        _editor.value = _editor.value.copy(content = content)
-        scheduleAutosave()
+    /** Changes one tab, wherever it is by now; a closed one is left alone. */
+    private fun changeTab(id: Long, change: (EditorState) -> EditorState) {
+        _tabs.value.byId(id)?.let { _tabs.value = _tabs.value.put(change(it)) }
     }
 
-    fun onCursorMoved(line: Int, column: Int) {
-        _editor.value = _editor.value.copy(line = line, column = column)
+    fun onEditorContentChanged(doc: Long, content: String) {
+        val tab = _tabs.value.byDoc(doc) ?: return
+        changeTab(tab.id) { it.copy(content = content) }
+        if (tab.id == editorNow.id) scheduleAutosave() else viewModelScope.launch { autosaveTab(tab.id) }
     }
 
-    /**
-     * The editor holds one text at a time. Before another takes its place, what was not saved goes somewhere safe: into
-     * its own file when Autosave is on, else into the folder "unsaved" - never over a file nobody asked to save.
-     */
-    private suspend fun leaveEditor() {
-        val state = _editor.value
-        autosaveJob?.cancel()
-        if (!state.isDirty || state.content.isBlank()) return
-        val file = state.file
-        if (file != null && Plugins.isOn(PluginIds.AUTOSAVE)) {
-            workspace.write(file, state.content).onSuccess { return }
-        }
-        val name = file?.name ?: "untitled.py"
+    fun onCursorMoved(doc: Long, line: Int, column: Int) {
+        val tab = _tabs.value.byDoc(doc) ?: return
+        changeTab(tab.id) { it.copy(line = line, column = column) }
+    }
+
+    /** Text without a file of its own goes into the folder "unsaved", under a name nothing else has. */
+    private suspend fun keepUnsaved(state: EditorState): Boolean {
+        val target = freeFile(File(workspace.root, "unsaved"), state.fileName)
+        return workspace.write(target, state.content)
+            .onSuccess {
+                showToast("Saved in Files › unsaved › ${target.name}")
+                _files.value.directory?.let { refreshFiles(it) }
+            }
+            .onFailure { showToast(it.message ?: "Could not save.") }
+            .isSuccess
+    }
+
+    /** name.py, or "name 2.py" and so on when that is taken. */
+    private suspend fun freeFile(folder: File, name: String): File = withContext(Dispatchers.IO) {
         val stem = name.substringBeforeLast('.')
         val ending = name.substring(stem.length)
-        val folder = File(workspace.root, "unsaved")
-        val target = generateSequence(1) { it + 1 }.map { File(folder, if (it == 1) name else "$stem $it$ending") }.first { !it.exists() }
-        workspace.write(target, state.content)
-            .onSuccess { showToast("Your unsaved text is in Files › unsaved › ${target.name}") }
-            .onFailure { DebugLog.warn(TAG_VIEW, "unsaved text could not be kept", it.message.orEmpty()) }
+        generateSequence(1) { it + 1 }.map { File(folder, if (it == 1) name else "$stem $it$ending") }.first { !it.exists() }
     }
 
     fun newFile() {
-        viewModelScope.launch { leaveEditor(); emptyEditor() }
+        val here = editorNow
+        viewModelScope.launch {
+            autosaveTab(here.id)
+            if (editorNow.file != null || editorNow.content.isNotEmpty()) _tabs.value = _tabs.value.open(emptyTab())
+            _tab.value = Tab.EDITOR
+        }
     }
 
-    private fun emptyEditor() {
-        _editor.value = EditorState(file = null, content = "", savedContent = "", epoch = nextEpoch())
-        _tab.value = Tab.EDITOR
-    }
-
-    private var epochCounter = 0L
+    private fun emptyTab(): EditorState = nextEpoch().let { EditorState(epoch = it, id = it, used = it) }
 
     /** The pending autosave, cancelled and replaced on every keystroke. */
     private var autosaveJob: kotlinx.coroutines.Job? = null
-
-    private fun nextEpoch(): Long = ++epochCounter
 
     /**
      * Opens a file the way that file wants to be opened.
@@ -2100,33 +2095,81 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                 }
                 return@launch
             }
-            val here = _editor.value
-            if (here.file?.absolutePath == file.absolutePath && here.isDirty) {   // already open, with newer words in it
-                if (line > 0) _editor.value = here.copy(epoch = nextEpoch(), goTo = line)
-                _tab.value = Tab.EDITOR
-                return@launch
-            }
-            leaveEditor()
-            workspace.read(file)
-                .onSuccess { text ->
-                    _editor.value = EditorState(
-                        file = file,
-                        content = text,
-                        savedContent = text,
-                        epoch = nextEpoch(),
-                        goTo = line,
-                    )
-                    _tab.value = Tab.EDITOR
-                    firePlugins(
-                        "file_opened",
-                        JSONObject().put("path", file.absolutePath).put("name", file.name),
+            autosaveTab(editorNow.id)
+            val open = _tabs.value.byFile(file)
+            if (open != null) {
+                showTab(open.id, line)
+            } else {
+                val text = workspace.read(file).getOrElse { showToast(it.message ?: "Could not open the file."); return@launch }
+                val twin = _tabs.value.byFile(file)   // tapped twice
+                if (twin != null) {
+                    showTab(twin.id, line)
+                } else {
+                    val number = nextEpoch()
+                    _tabs.value = _tabs.value.open(
+                        EditorState(file = file, content = text, savedContent = text, epoch = number, goTo = line, id = number, used = number),
                     )
                 }
-                .onFailure { showToast(it.message ?: "Could not open the file.") }
+            }
+            _tab.value = Tab.EDITOR
+            firePlugins("file_opened", JSONObject().put("path", file.absolutePath).put("name", file.name))
         }
     }
 
-    /** Saves the open buffer, asking for a name first if it has never been saved. */
+    /** Brings a tab to the front. One with nothing unsaved shows the file as it is now: something else may have changed it. */
+    private suspend fun showTab(id: Long, line: Int = 0) {
+        val tab = _tabs.value.byId(id) ?: return
+        val text = if (tab.file != null && !tab.isDirty) workspace.read(tab.file).getOrNull() else null
+        val switching = editorNow.id != id
+        changeTab(id) {
+            val fresh = if (text != null && !it.isDirty && text != it.content) it.copy(content = text, savedContent = text, epoch = nextEpoch()) else it
+            val goTo = if (line > 0) line else if (switching || fresh.epoch != it.epoch) it.line else it.goTo
+            fresh.copy(goTo = goTo, jump = if (line > 0) nextEpoch() else it.jump, used = nextEpoch())
+        }
+        _tabs.value = _tabs.value.copy(activeId = id)
+    }
+
+    fun selectEditorTab(id: Long) {
+        val here = editorNow.id
+        viewModelScope.launch { autosaveTab(here); showTab(id) }
+    }
+
+    /** Closes a tab; [save] keeps what was not saved, in its file or in the folder "unsaved". */
+    fun closeEditorTab(id: Long, save: Boolean) {
+        viewModelScope.launch {
+            val tab = _tabs.value.byId(id) ?: return@launch
+            if (save && tab.isDirty && !(if (tab.file != null) writeTab(id) else keepUnsaved(tab))) return@launch
+            _tabs.value = _tabs.value.close(id, emptyTab())
+            showTab(editorNow.id)
+        }
+    }
+
+    /**
+     * Writes a tab into its own file. What is typed meanwhile stays "unsaved", and if something else changed the file
+     * since it was opened, that version goes to Time Machine first.
+     */
+    private suspend fun writeTab(id: Long): Boolean {
+        val state = _tabs.value.byId(id) ?: return false
+        val target = state.file ?: return false
+        val onDisk = withContext(Dispatchers.IO) { if (target.isFile) workspace.read(target).getOrNull() else null }
+        if (onDisk != null && onDisk.replace("\r\n", "\n") != state.savedContent.replace("\r\n", "\n")) {
+            keepVersion("before saving")
+            showToast("${target.name} was also changed outside the editor. That version is in Earlier versions.")
+        }
+        workspace.write(target, state.content).onFailure { showToast(it.message ?: "Could not save."); return false }
+        changeTab(id) { it.copy(savedContent = state.content) }
+        viewModelScope.launch { keepVersion("save") }
+        firePlugins("file_saved", JSONObject().put("path", target.absolutePath).put("name", target.name))
+        _files.value.directory?.let { refreshFiles(it) }
+        return true
+    }
+
+    /** With Autosave on, a tab that is left behind is saved at once. */
+    private suspend fun autosaveTab(id: Long) {
+        val tab = _tabs.value.byId(id) ?: return
+        if (tab.isDirty && tab.file != null && Plugins.isOn(PluginIds.AUTOSAVE)) writeTab(id)
+    }
+
     /**
      * Saves a couple of seconds after typing stops, when Autosave is on.
      *
@@ -2138,70 +2181,53 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
      */
     private fun scheduleAutosave() {
         if (!Plugins.isOn(PluginIds.AUTOSAVE)) return
-        val state = _editor.value
+        val state = editorNow
         if (state.file == null || !state.isDirty) return
 
         autosaveJob?.cancel()
         autosaveJob = viewModelScope.launch {
             delay(AUTOSAVE_DELAY_MS)
-            val current = _editor.value
-            val target = current.file ?: return@launch
-            if (!current.isDirty) return@launch
-            runCatching { workspace.write(target, current.content) }
-                .onSuccess {
-                    _editor.value = _editor.value.copy(savedContent = current.content)
-                    DebugLog.debug(TAG_VIEW, "autosaved ${target.name}")
-                    launch { keepVersion("save") }
-                    firePlugins(
-                        "file_saved",
-                        JSONObject().put("path", target.absolutePath).put("name", target.name),
-                    )
-                    _files.value.directory?.let { refreshFiles(it) }
-                }
-                .onFailure { error ->
-                    DebugLog.error(TAG_VIEW, "autosave failed for ${target.name}", error)
-                }
+            autosaveTab(state.id)
+            DebugLog.debug(TAG_VIEW, "autosaved ${state.fileName}")
         }
     }
 
-    fun saveEditor(nameIfUntitled: String? = null, onSaved: (File) -> Unit = {}) {
-        val state = _editor.value
-        val target = state.file ?: run {
-            val name = nameIfUntitled?.trim().orEmpty().ifEmpty { "untitled.py" }
-            File(_files.value.directory ?: workspace.root, if (name.endsWith(".py")) name else "$name.py")
-        }
+    /** Saves the open text. [newName] is "Save as": that file must not be there yet, nothing is ever replaced by it. */
+    fun saveEditor(newName: String? = null, onSaved: (File) -> Unit = {}) {
+        val state = editorNow
         viewModelScope.launch {
-            workspace.write(target, state.content)
-                .onSuccess {
-                    _editor.value = state.copy(file = target, savedContent = state.content)
-                    showToast("Saved ${target.name}")
-                    launch { keepVersion("save") }
-                    refreshFiles(_files.value.directory ?: workspace.root)
-                    firePlugins(
-                        "file_saved",
-                        JSONObject().put("path", target.absolutePath).put("name", target.name),
-                    )
-                    onSaved(target)
+            val target: File
+            if (state.file != null && newName == null) {
+                target = state.file
+            } else {
+                val folder = state.file?.parentFile ?: _files.value.directory ?: workspace.root
+                val name = newName?.trim().orEmpty().let { if (it.isEmpty() || it.contains('.')) it else "$it.py" }
+                target = if (name.isEmpty()) freeFile(folder, state.fileName) else File(folder, name)
+                val taken = target.absolutePath != state.file?.absolutePath && withContext(Dispatchers.IO) { target.exists() }
+                if (taken) {
+                    showToast("There is already a ${target.name} here. Save it under another name.")
+                    return@launch
                 }
-                .onFailure { showToast(it.message ?: "Could not save.") }
+                if (target.absolutePath != state.file?.absolutePath) {
+                    workspace.write(target, state.content).onFailure { showToast(it.message ?: "Could not save."); return@launch }
+                    changeTab(state.id) { it.copy(file = target, savedContent = state.content) }
+                }
+            }
+            if (!writeTab(state.id)) return@launch
+            showToast("Saved ${target.name}")
+            onSaved(target)
         }
     }
 
     /** Saves first when needed, then runs the buffer as a real file. */
     fun runEditor() {
-        val state = _editor.value
+        val state = editorNow
         val previewable = state.file != null &&
             languageForName(state.file.name)?.canPreview == true
 
         viewModelScope.launch {
             val file = state.file
-            if (file != null && state.isDirty) {
-                workspace.write(file, state.content).onFailure {
-                    showToast(it.message ?: "Could not save before running.")
-                    return@launch
-                }
-                _editor.value = _editor.value.copy(savedContent = state.content)
-            }
+            if (file != null && state.isDirty && !writeTab(state.id)) return@launch
             // Save first either way: a preview reads the file from disk, so an
             // unsaved buffer would show the previous version.
             if (previewable && file != null) {
@@ -2228,24 +2254,51 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
 
     /** Saves the buffer if needed, then hands it to the Servers tab as a script. */
     fun runEditorAsServer() {
-        val state = _editor.value
+        val state = editorNow
         val file = state.file
         if (file == null) {
             showToast("Save the file first, then run it as a server.")
             return
         }
         viewModelScope.launch {
-            if (state.isDirty) {
-                workspace.write(file, state.content).onFailure {
-                    showToast(it.message ?: "Could not save before running.")
-                    return@launch
-                }
-                _editor.value = _editor.value.copy(savedContent = state.content)
-            }
+            if (state.isDirty && !writeTab(state.id)) return@launch
             updateLaunchForm { it.copy(kind = ServerKind.SCRIPT, script = file, plan = RunPlan()) }
             _tab.value = Tab.SERVERS
             showToast("Set as the file to run - check the port, then press Run")
             refreshRunPlan(file)
+        }
+    }
+
+    // What was open, and every unsaved text, comes back after Android has closed the app. It lives in the app's own
+    // storage, not in the workspace, so it is never copied, searched or sent.
+    private suspend fun restoreTabs() {
+        val found = withContext(Dispatchers.IO) {
+            runCatching {
+                val json = if (tabsFile.isFile) tabsFile.readText() else return@runCatching null
+                val numbers = java.util.concurrent.atomic.AtomicLong(1_000_000)   // never one that was given out already
+                EditorTabs.fromJson(json, { file -> runCatching { TextFile.read(file) }.getOrNull() }, numbers::incrementAndGet)
+            }.getOrNull()
+        } ?: return
+        editorCounter = maxOf(editorCounter, 2_000_000)
+        val now = _tabs.value
+        val untouched = now.all.size == 1 && now.active.file == null && !now.active.isDirty
+        _tabs.value = if (untouched) found else now.copy(all = found.all.filter { tab -> tab.file?.let(now::byFile) == null } + now.all)
+    }
+
+    private suspend fun rememberTabs() {
+        var last = ""
+        _tabs.collect { tabs ->
+            withContext(Dispatchers.IO) {
+                runCatching {
+                    val json = tabs.toJson()
+                    if (json != last) {
+                        val part = File(tabsFile.path + ".part")
+                        part.writeText(json)
+                        if (part.renameTo(tabsFile)) last = json
+                    }
+                }
+            }
+            delay(1000)
         }
     }
 
@@ -2312,9 +2365,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         viewModelScope.launch {
             workspace.rename(file, newName)
                 .onSuccess { renamed ->
-                    if (_editor.value.file?.absolutePath == file.absolutePath) {
-                        _editor.value = _editor.value.copy(file = renamed)
-                    }
+                    _tabs.value = _tabs.value.renamed(file, renamed)
                     refreshFiles(directory)
                     showToast("Renamed to ${renamed.name}")
                 }
@@ -2347,14 +2398,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
             keepVersion("before deleting")   // so it can be brought back in Time Machine
             workspace.delete(file)
                 .onSuccess {
-                    if (_editor.value.file?.absolutePath == file.absolutePath) {
-                        _editor.value = EditorState(
-                            file = null,
-                            content = "",
-                            savedContent = "",
-                            epoch = nextEpoch(),
-                        )
-                    }
+                    _tabs.value = _tabs.value.deleted(file, emptyTab())
                     refreshFiles(directory)
                     showToast("Deleted ${file.name}")
                 }
@@ -3961,11 +4005,11 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         }
     }
     private fun openSavedOn(page: String) {
-        if (_editor.value.isDirty || _editor.value.file == null) saveEditor { openToolOn(page, it) } else openToolOn(page, _editor.value.file)
+        if (editorNow.isDirty || editorNow.file == null) saveEditor { openToolOn(page, it) } else openToolOn(page, editorNow.file)
     }
     fun openSteps() = openSavedOn("steps")
     fun openCheck() = openSavedOn("check")
-    fun openHistory() = openToolOn("history", _editor.value.file)
+    fun openHistory() = openToolOn("history", editorNow.file)
 
     /** Time Machine: remembers the files as they are now. Quiet, quick, and never in the way of the save itself. */
     private suspend fun keepVersion(reason: String) = withContext(Dispatchers.IO) {
@@ -4067,7 +4111,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
     /** What the MCP bridge needs to read for ui_state. */
     fun mcpScreenState(): JSONObject = JSONObject()
         .put("ok", true).put("tab", _tab.value.name.lowercase())
-        .put("file", editor.value.fileName)
+        .put("file", editorNow.fileName)
 
     // ---------------------------------------------------------------- account
 
