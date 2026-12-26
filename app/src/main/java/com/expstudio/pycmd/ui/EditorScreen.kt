@@ -97,6 +97,8 @@ fun EditorScreen(
     onSteps: (() -> Unit)? = null,
     /** Looks for mistakes without running it. Null for anything but Python. */
     onCheck: (() -> Unit)? = null,
+    /** Runs its saved examples and compares what comes out. Null for anything but Python. */
+    onTests: (() -> Unit)? = null,
     onHistory: () -> Unit = {},
     onCopyAll: (String) -> Unit = {},
     languageId: String = "python",
@@ -245,6 +247,7 @@ fun EditorScreen(
                     EditorCommand("Run", PyIcons.PlayArrow) { menuOpen = false; host.settle(onRun) }
                     EditorCommand("Run as a server", PyIcons.Dns) { menuOpen = false; host.settle(onRunAsServer) }
                     onCheck?.let { look -> EditorCommand("Check my code", PyIcons.Description) { menuOpen = false; host.settle(look) } }
+                    onTests?.let { tests -> EditorCommand("Test my program", PyIcons.PlayArrow) { menuOpen = false; host.settle(tests) } }
                     onSteps?.let { steps -> EditorCommand("Step through", PyIcons.SkipNext) { menuOpen = false; host.settle(steps) } }
                     EditorCommand("Earlier versions", PyIcons.History) { menuOpen = false; onHistory() }
                     EditorCommand("Save", PyIcons.Save) { menuOpen = false; host.settle(onSave) }

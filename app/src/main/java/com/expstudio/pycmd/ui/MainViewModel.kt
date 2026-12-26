@@ -4046,6 +4046,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
     }
     fun openSteps() = openSavedOn("steps")
     fun openCheck() = openSavedOn("check")
+    fun openTests() = openSavedOn("tests")
 
     /** Explains the error on the console: the page finds the text and the script that was run in the store. */
     fun openExplain() {
@@ -4082,7 +4083,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                 tell("store_put", JSONObject().put("items", JSONObject().put("$to.open", JSONObject.quote(id))))
                 viewModelScope.launch { openWebTool(to) }
             }
-            "timer", "calc" -> viewModelScope.launch { openWebTool(to) }
+            "timer", "calc", "explain" -> viewModelScope.launch { openWebTool(to) }
             "board" -> { tell("show_board", target); viewModelScope.launch { selectTab(Tab.NOTES) } }
             "creator" -> viewModelScope.launch { selectTab(Tab.CREATOR) }
             else -> error("PyCmd cannot open that.")
