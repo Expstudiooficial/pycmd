@@ -303,6 +303,7 @@ function drawTabs() {
 }
 
 function go(id) {
+  if (PyCmd.state.tab === 'editor') edTake();      // the editor's page goes away with the screen
   PyCmd.state.tab = id;
   drawTabs();
   // A fresh element for every draw. Screens draw asynchronously, so a second

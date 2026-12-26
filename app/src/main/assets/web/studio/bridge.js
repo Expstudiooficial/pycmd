@@ -41,10 +41,10 @@
       return { ok: true, name: t || n, exists: t === p.mine ? '' : t, bytes: t ? JSON.stringify(games[t]).length : 0 };
     }
     if (name === 'draft_save' || name === 'draft_delete' || name === 'draft_get' || name === 'draft_list') {
-      var drafts = store('drafts') || {};
-      if (name === 'draft_get') return drafts[p.name] ? Object.assign({ ok: true }, drafts[p.name]) : { ok: false };
-      if (name === 'draft_list') return { ok: true, drafts: Object.keys(drafts).map(function (k) { return { name: k, saved: drafts[k].saved }; }).sort(function (a, b) { return b.saved - a.saved; }) };
-      if (name === 'draft_save') drafts[p.name] = { name: p.name, saved: Date.now() / 1000, game: p.game }; else delete drafts[p.name];
+      var drafts = store('drafts') || {}, key = (p.where === 'device' ? 'device/' : '') + p.name;
+      if (name === 'draft_get') return drafts[key] ? Object.assign({ ok: true }, drafts[key]) : { ok: false };
+      if (name === 'draft_list') return { ok: true, drafts: Object.keys(drafts).map(function (k) { return { name: drafts[k].name, where: drafts[k].where || 'cloud', saved: drafts[k].saved }; }).sort(function (a, b) { return b.saved - a.saved; }) };
+      if (name === 'draft_save') drafts[key] = { name: p.name, where: p.where || 'cloud', saved: Date.now() / 1000, game: p.game }; else delete drafts[key];
       try { localStorage.setItem('pc.drafts', JSON.stringify(drafts)); } catch (e) { return { ok: false, error: 'This browser is out of room.' }; }
       return { ok: true };
     }

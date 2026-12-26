@@ -786,6 +786,38 @@
       suppressChangeEvent = false;
     },
 
+    /**
+     * Changes the text the way typing does, so that one undo takes it back.
+     * Only what differs is written: the rest keeps its place on the screen.
+     */
+    replaceText: function (text) {
+      var old = input.value;
+      if (text === old) {
+        return;
+      }
+      var from = 0;
+      var most = Math.min(old.length, text.length);
+      while (from < most && old.charCodeAt(from) === text.charCodeAt(from)) {
+        from += 1;
+      }
+      var tail = 0;
+      while (tail < most - from && old.charCodeAt(old.length - 1 - tail) === text.charCodeAt(text.length - 1 - tail)) {
+        tail += 1;
+      }
+      var top = surface.scrollTop;
+      input.focus();
+      input.setSelectionRange(from, old.length - tail);
+      if (from === text.length - tail) {
+        document.execCommand('delete');
+        if (input.value !== text) {
+          insertText('');
+        }
+      } else {
+        insertText(text.slice(from, text.length - tail));
+      }
+      surface.scrollTop = top;
+    },
+
     /** Tells the host now about what was typed, instead of after the pause. */
     flush: function () {
       if (syncTimer !== null) {

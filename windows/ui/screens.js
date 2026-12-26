@@ -336,6 +336,11 @@ function bringIn(where) {
   setTimeout(() => source.focus(), 60);
 }
 
+/** The path of something after it got another name. */
+function renamedTo(path, name) {
+  return path.slice(0, path.length - path.split(/[\\/]/).pop().length) + name.split(/[\\/]/).pop();
+}
+
 function renameEntry(entry) {
   const name = el('input', { spellcheck: 'false' });
   name.value = entry.name;
@@ -345,7 +350,7 @@ function renameEntry(entry) {
       class: 'small primary', text: 'Rename',
       onclick: async () => {
         const done = await PyCmd.call('file.rename', { path: entry.path, name: name.value.trim() });
-        if (done.ok) { PyCmd.closeSheet(); go('files'); }
+        if (done.ok) { edFollow(entry.path, false, renamedTo(entry.path, name.value.trim())); PyCmd.closeSheet(); go('files'); }
         else PyCmd.toast(done.error || 'that would not rename');
       },
     })));
@@ -354,14 +359,14 @@ function renameEntry(entry) {
 function confirmDelete(entry) {
   PyCmd.sheet('Delete ' + entry.name + '?', el('div', {},
     el('p', { class: 'muted', text: entry.folder
-      ? 'The folder and everything in it. There is no undo.'
-      : 'There is no undo.' }),
+      ? 'The folder and everything in it. Time Machine can bring it back, except very big files.'
+      : 'Time Machine can bring it back, unless it is very big.' }),
     el('div', { class: 'row', style: 'margin-top:12px' },
       el('button', {
         class: 'small danger', text: 'Delete it',
         onclick: async () => {
           const done = await PyCmd.call('file.remove', { path: entry.path });
-          if (done.ok) { PyCmd.closeSheet(); go('files'); }
+          if (done.ok) { edFollow(entry.path, false); PyCmd.closeSheet(); go('files'); }
           else PyCmd.toast(done.error || 'that would not delete');
         },
       }),
@@ -1762,7 +1767,7 @@ function diskRename(entry) {
       class: 'small primary', text: 'Rename',
       onclick: async () => {
         const done = await PyCmd.call('disk.rename', { path: entry.path, name: name.value.trim() });
-        if (done.ok) { PyCmd.closeSheet(); go('files'); }
+        if (done.ok) { edFollow(entry.path, true, renamedTo(entry.path, name.value.trim())); PyCmd.closeSheet(); go('files'); }
         else PyCmd.toast(done.error || 'that would not rename');
       },
     })));
@@ -1788,7 +1793,7 @@ function diskDelete(entry) {
         onclick: async () => {
           const done = await PyCmd.call('disk.remove',
             { path: entry.path, recursive: !!entry.folder && !entry.link });
-          if (done.ok) { PyCmd.closeSheet(); go('files'); }
+          if (done.ok) { edFollow(entry.path, true); PyCmd.closeSheet(); go('files'); }
           else PyCmd.toast(done.error || 'that would not delete');
         },
       }),

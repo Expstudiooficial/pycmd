@@ -28,7 +28,7 @@ from . import eol
 
 # What is shown without asking. A workspace with a node_modules in it would
 # otherwise take a second to list and fill the screen with noise.
-SKIP = {"__pycache__", ".git", ".venv", "node_modules", ".mypy_cache", ".pytest_cache"}
+SKIP = {".pycmd", "__pycache__", ".git", ".venv", "node_modules", ".mypy_cache", ".pytest_cache"}
 
 # Reading a file into an editor is not the same as serving it; something
 # enormous should be refused rather than turned into a megabyte of JSON.

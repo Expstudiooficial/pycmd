@@ -103,6 +103,53 @@ function start() {
   await page.waitForFunction(() => PyCmd.state.tab === 'explain');
   check(true, 'and can go on to Explain');
   await page.evaluate(() => go('editor'));
+  // round 6: what a tester broke
+  const disk = (name) => fs.readFileSync(path.join(work, name), 'utf8');
+  const put = (name, text) => fs.writeFileSync(path.join(work, name), text);
+  await page.waitForFunction(() => Ed.ready && edApi());
+  put('m.py', 'm = 1\n'); await page.evaluate(() => edOpenPath('m.py', false)); await type(page, 'mine');
+  put('m.py', 'm = "AI"\n');
+  await page.evaluate(() => { edSaveAs(); });
+  await page.locator('#sheet').getByText('Save', { exact: true }).click();
+  await page.getByText('m.py was changed').waitFor();
+  check(disk('m.py') === 'm = "AI"\n', 'Save as with the same name asks too');
+  await page.getByText('Not now').click();
+
+  put('r.py', 'aa = 1\nbanana = aa\n'); await page.evaluate(() => edOpenPath('r.py', false)); await type(page, 'typed_a');
+  await page.evaluate(() => edFind());
+  await page.locator('#sheet input').first().fill('a');
+  await page.locator('#sheet').getByText('Replace all').click();
+  const gone = await page.evaluate(() => edText());
+  const box = page.frameLocator('iframe.frame').locator('#input'); await box.focus(); await page.keyboard.press('Control+z');
+  check(gone === ' = 1\nbnn = \ntyped_' && (await page.evaluate(() => edText())) === 'aa = 1\nbanana = aa\ntyped_a', 'one undo takes Replace all back: ' + JSON.stringify([gone, await page.evaluate(() => edText())]));
+  await page.keyboard.press('Control+s');
+  await page.waitForFunction(() => !edCurrent().dirty);
+  check(disk('r.py').endsWith('typed_a'), 'Ctrl+S saves while the caret is in the text');
+
+  put('c.py', 'x = 5\nif x = 5:\n    pass\n'); await page.evaluate(() => edOpenPath('c.py', false));
+  await page.evaluate(() => go('check')); put('c.py', 'x = 5\nif x == 5:\n    pass\n');
+  await page.evaluate(() => go('editor')); await page.waitForFunction(() => Ed.ready && edText().includes('=='));
+  check(!(await page.evaluate(() => edCurrent().dirty)), 'a fix made by Check is in the editor');
+  put('c.py', 'x = 6\n'); await page.evaluate(() => edSave());
+  check(disk('c.py') === 'x = 6\n', 'saving a file with nothing new in it undoes nothing');
+
+  fs.mkdirSync(path.join(work, 'box')); put('box/old.py', 'o = 1\n'); await page.evaluate(() => edOpenPath('box/old.py', false)); await type(page, 'more');
+  const renamed = async (from, to) => { await page.evaluate(([f, t]) => { go('files'); renameEntry({ path: f, name: f.split('/').pop() }); }, [from, to]);
+    await page.locator('#sheet input').fill(to); await page.locator('#sheet button.primary').click(); await page.waitForFunction(() => document.getElementById('sheet').hidden); };
+  await renamed('box/old.py', 'new.py'); await renamed('box', 'case');
+  await page.evaluate(() => go('editor')); await page.waitForFunction(() => Ed.ready); await page.evaluate(() => edSave());
+  check(disk('case/new.py') === 'o = 1\nmore' && !fs.existsSync(path.join(work, 'box')) && !fs.existsSync(path.join(work, 'case/old.py')), 'an open file follows its new name and its folder ' + JSON.stringify([fs.readdirSync(work), await page.evaluate(() => Ed.open.map((f) => [f.path, f.dirty, f.text.slice(0, 12)])), await page.evaluate(() => document.querySelector('#toast,.toast')?.innerText)]));
+  await type(page, '!!');
+  await page.evaluate(() => { go('files'); confirmDelete({ path: 'case', name: 'case', folder: true }); });
+  await page.locator('#sheet').getByText('Delete it').click(); await page.waitForFunction(() => document.getElementById('sheet').hidden);
+  check(await page.evaluate(() => { const f = Ed.open.find((x) => x.name === 'new.py'); return f && f.dirty && !f.path && f.text === 'o = 1\nmore!!'; }), 'unsaved text of a deleted file stays, without a file ' + JSON.stringify(await page.evaluate(() => Ed.open.map((f) => [f.path, f.name, f.dirty, f.text.slice(0, 12)]))));
+
+  await page.evaluate(() => { Ed.active = Ed.open.findIndex((f) => f.name === 'r.py'); });
+  for (let wait = 0; wait < 60; wait += 4) {
+    await page.evaluate(async (ms) => { go('console'); go('editor'); await new Promise((r) => setTimeout(r, ms)); edActivate((Ed.active + 1) % Ed.open.length); }, wait);
+  }
+  await page.waitForFunction(() => Ed.ready);
+  check(await page.evaluate(() => Ed.open.filter((f) => f.path).every((f) => f.text.length > 0)), 'changing tabs while the editor loads empties none');
   if (process.argv[2]) await page.screenshot({ path: process.argv[2] });
   check(errors.length === 0, 'no page errors ' + errors);
   await browser.close();

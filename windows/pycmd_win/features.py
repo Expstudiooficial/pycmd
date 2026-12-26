@@ -347,10 +347,15 @@ def _h_look_set(host, payload):
 
 
 WHATS_NEW = {
-    "version": "11.1.1",
-    "title": "PyCmd 11.1.1",
+    "version": "11.2.0",
+    "title": "PyCmd 11.2.0",
     "items": [
-        ["The voice pet hears your headphones", "It looks for a headset microphone first and tries the next one when it hears nothing. The 🎤 button on the pet switches microphones yourself."],
+        ["Words as you type", "The editor suggests your own names, Python's words and what can come after a dot. Tab takes one."],
+        ["Check, Explain, Test", "Check my code finds mistakes before you run it. Explain this error says what went wrong. Test my program shows whether the right thing comes out."],
+        ["Step Through and Time Machine", "Watch a program run line by line, and bring back earlier versions of your files, also deleted ones."],
+        ["Find Everything and Data", "Search files, notes, documents and chats in one place. Open tables and databases on this PC."],
+        ["Nothing gets lost", "Unsaved text comes back after closing. Nothing is replaced without asking, and one undo takes Replace all back."],
+        ["Safer", "The AI agent can no longer read your saved API keys, and documents from other people can no longer run code."],
     ],
 }
 

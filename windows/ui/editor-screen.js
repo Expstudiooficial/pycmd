@@ -139,7 +139,7 @@ function Editor(screen) {
     edInstallBridge();
     Ed.ready = true;
     // Whatever was open before the tab was switched away comes back.
-    if (edCurrent()) edShow(edCurrent());
+    if (edCurrent()) { edShow(edCurrent()); edRefresh(edCurrent()); }
     else edSetLanguage('text');
     edDrawStatus();
   });
@@ -178,6 +178,8 @@ function edInstallBridge() {
     },
     onEditorReady: function () { Ed.ready = true; },
   };
+  // The keys pressed inside the frame never reach this page: Ctrl+S did nothing while the caret was in the text.
+  if (!win.edKeys) { win.edKeys = true; win.document.addEventListener('keydown', edKey, true); }
 }
 
 function edCall(name) {
@@ -208,12 +210,62 @@ function edStats() {
   The frame is same-origin, so the honest answer is to read the textarea.
 */
 function edText() {
+  const shown = edCurrent();
+  if (!Ed.ready) return shown ? shown.text : '';     // the page is still loading: its box is empty, the file is not
   try {
     const box = Ed.frame.contentWindow.document.getElementById('input');
     if (box) return box.value;
   } catch (error) { /* frame not ready */ }
   const file = edCurrent();
   return file ? file.text : '';
+}
+
+/** Takes what is on the screen into the open file: letters travel here with a short delay, and may still be on their way. */
+function edTake() {
+  const file = edCurrent();
+  if (!file || Ed.loading) return;
+  file.text = edText();
+  file.dirty = file.text !== file.saved;
+  Ed.touched = true;
+}
+
+/**
+ * A tab with nothing unsaved in it shows the file as it is now: Check, the AI or another program may have changed it.
+ * Says whether the file is still there.
+ */
+async function edRefresh(file) {
+  if (!file || !file.path || file.dirty) return true;
+  const was = file.saved;
+  const now = await PyCmd.call(file.disk ? 'disk.read' : 'file.read', { path: file.path });
+  if (!now.ok) return false;
+  if (file === edCurrent()) edTake();
+  if (file.dirty || file.saved !== was || (now.text || '') === file.text) return true;      // typed or saved meanwhile
+  file.text = file.saved = now.text || '';
+  if (file === edCurrent() && Ed.ready) { edShow(file); edDrawStatus(); }
+  return true;
+}
+
+/** Files or folders got another name, or were deleted: the open tabs follow. Unsaved text always stays. */
+function edFollow(path, disk, target) {
+  const same = (p) => p.replace(/\\/g, '/').replace(/^\/+/, disk ? '/' : '');
+  const from = same(path);
+  Ed.open.slice().forEach((file) => {
+    if (!file.path || !!file.disk !== !!disk) return;
+    const here = same(file.path);
+    if (here !== from && !here.startsWith(from + '/')) return;
+    if (file === edCurrent()) edTake();
+    if (target) {
+      file.path = target + file.path.slice(path.length);
+      file.name = file.path.split(/[\\/]/).pop();
+    } else if (file.dirty) {
+      file.path = ''; file.saved = ''; file.disk = false;       // never saved, as far as the disk knows
+    } else {
+      const at = Ed.open.indexOf(file);
+      Ed.open.splice(at, 1);
+      if (Ed.active > at || Ed.active >= Ed.open.length) Ed.active -= 1;
+    }
+  });
+  edDrawTabs();
 }
 
 function edSetLanguage(language) {
@@ -269,9 +321,10 @@ function edActivate(index) {
   // keystroke - the frame holds the only copy between change events.
   const leaving = edCurrent();
   // And whether it is saved: a tab left right after a letter looked saved, and closed without a question.
-  if (leaving) { leaving.text = edText(); leaving.dirty = leaving.text !== leaving.saved; }
+  if (leaving) edTake();
   Ed.active = index;
   edShow(Ed.open[index]);
+  edRefresh(Ed.open[index]);
   edDrawTabs();
   edDrawBar();
   edDrawStatus();
@@ -280,7 +333,7 @@ function edActivate(index) {
 async function edClose(index) {
   const file = Ed.open[index];
   if (!file) return;
-  if (file === edCurrent() && !Ed.loading) { file.text = edText(); file.dirty = file.text !== file.saved; }
+  if (file === edCurrent()) edTake();
   if (file.dirty) {
     const keep = await edAskUnsaved(file);
     if (keep === 'cancel') return;
@@ -446,7 +499,7 @@ function edAdd(file) {
   if (already >= 0) {
     // With nothing unsaved in it, it shows the file as it is now: the AI or another program may have changed it.
     const open = Ed.open[already];
-    if (open === edCurrent()) { open.text = edText(); open.dirty = open.text !== open.saved; }
+    if (open === edCurrent()) edTake();
     if (!open.dirty && open.text !== file.text) {
       open.text = open.saved = file.text;
       if (open === edCurrent()) edShow(open);
@@ -586,8 +639,10 @@ async function edOpenPath(path, onDisk) {
 async function edSave(which, over) {
   const file = which || edCurrent();
   if (!file) { PyCmd.toast('Nothing to save.'); return false; }
-  if (file === edCurrent()) file.text = edText();
+  if (file === edCurrent()) edTake();
   if (!file.path) return edSaveAs(file);
+  // Nothing to write: writing the old text would undo what something else changed.
+  if (!file.dirty && !over && await edRefresh(file)) { PyCmd.toast(file.name + ' is saved'); return true; }
   const text = file.text;
 
   const reply = await PyCmd.call(file.disk ? 'disk.write' : 'file.write',
@@ -622,7 +677,7 @@ function edAskChanged(file) {
 function edSaveAs(which) {
   const file = which || edCurrent();
   if (!file) { PyCmd.toast('Nothing to save.'); return Promise.resolve(false); }
-  if (file === edCurrent()) file.text = edText();
+  if (file === edCurrent()) edTake();
   return new Promise((resolve) => {
     const name = PyCmd.el('input', { value: file.name, spellcheck: 'false' });
     // A file that came from the disk saves back to the disk, in the folder it
@@ -643,7 +698,8 @@ function edSaveAs(which) {
       const path = at ? at.replace(/[\\/]+$/, '') + slash + wanted : wanted;
       if (onDisk && !at) { PyCmd.toast('A file on this PC needs a folder.'); return; }
       const reply = await PyCmd.call(onDisk ? 'disk.write' : 'file.write',
-                                     path === file.path ? { path, text: file.text } : { path, text: file.text, new: true });
+                                     path === file.path ? { path, text: file.text, was: file.saved } : { path, text: file.text, new: true });
+      if (reply.reason === 'changed') { resolve(edAskChanged(file)); return; }
       if (!reply.ok) { PyCmd.toast(reply.error || 'could not save'); return; }
       file.path = path;
       file.name = wanted;
@@ -767,9 +823,7 @@ function edFind() {
     const before = currentText();
     const after = before.split(what).join(swap.value);
     if (after === before) { PyCmd.toast('Nothing to replace.'); return; }
-    Ed.loading = true;
-    edCall('setContent', after);
-    Ed.loading = false;
+    edCall('replaceText', after);       // as typing does: one undo takes it back
     file.text = after;
     file.dirty = after !== file.saved;
     edDrawTabs(); edDrawStatus();
@@ -789,10 +843,13 @@ function edFind() {
 
 /** The shortcuts, wired once at startup rather than per draw. */
 function edShortcuts() {
-  document.addEventListener('keydown', (event) => {
+  document.addEventListener('keydown', edKey);
+}
+
+function edKey(event) {
     if (PyCmd.state.tab !== 'editor') return;
     const ctrl = event.ctrlKey || event.metaKey;
-    if (!ctrl) return;
+    if (!ctrl || event.altKey || event.shiftKey) return;      // AltGr is Ctrl+Alt: it types letters
     const key = event.key.toLowerCase();
     const shortcuts = {
       s: () => edSave(),
@@ -803,6 +860,5 @@ function edShortcuts() {
       enter: edRun,
     };
     const fn = shortcuts[key === 'enter' ? 'enter' : key];
-    if (fn) { event.preventDefault(); fn(); }
-  });
+    if (fn) { event.preventDefault(); event.stopPropagation(); fn(); }
 }
