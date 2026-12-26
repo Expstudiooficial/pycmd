@@ -4,8 +4,10 @@
 // Request/Response objects Cloudflare uses.
 import assert from "node:assert/strict";
 import { test } from "node:test";
+import { deflateRawSync, gzipSync } from "node:zlib";
+import { DICT1_B64 } from "../lib/pycmd-dict.js";
 import { D1 } from "./d1-shim.mjs";
-import { handle, usernameProblem, _resetForTests } from "../lib/pycmd-api.js";
+import { handle, usernameProblem, unpackFile, _resetForTests } from "../lib/pycmd-api.js";
 
 const BASE = "https://pycmd.pages.dev/api/v1/";
 
@@ -294,4 +296,84 @@ test("cloud storage: 2.5 MB each, 500 KB a file, files in and out, quota enforce
   assert.deepEqual(r.body.storage, { used: 1, quota: 2560 * 1024 });
   await call(db, "POST", "account/delete", { key: KEY_A }, { token: t });
   assert.equal(db.db.prepare("SELECT COUNT(*) AS n FROM pycmd_files").get().n, 0);
+});
+
+async function account(name) {
+  const db = freshDb();
+  const t = (await call(db, "POST", "signup", { username: name, key: KEY_A })).body.token;
+  const put = (path, bytes, packed) => call(db, "PUT", "files/" + path,
+    { content_b64: Buffer.from(bytes).toString("base64"),
+      ...(packed ? { packed_b64: Buffer.from(packed).toString("base64") } : {}) }, { token: t });
+  const get = (path) => call(db, "GET", "files/" + path, undefined, { token: t });
+  const bytes = async (path) => Buffer.from((await get(path)).body.content_b64, "base64");
+  const row = (path) => db.db.prepare(
+    "SELECT data, size, typeof(data) AS type FROM pycmd_files WHERE path = ?").get(path);
+  return { db, t, put, get, bytes, row };
+}
+
+const withDictionary = (data) => Buffer.concat([Buffer.from([2]),
+  deflateRawSync(data, { level: 9, dictionary: Buffer.from(DICT1_B64, "base64") })]);
+
+test("files are kept as a BLOB, never more than a byte over their own size", async () => {
+  const { put, bytes, row } = await account("blob");
+  const noise = crypto.getRandomValues(new Uint8Array(60000));
+  for (const [path, data] of [["empty", ""], ["one", "a"], ["text", "print(1)\n".repeat(500)],
+    ["uni", "čćž 漢字 🐍\n".repeat(20)], ["noise", noise], ["full", "x".repeat(500 * 1024)]]) {
+    assert.equal((await put(path, data)).status, 200, path);
+    assert.deepEqual(await bytes(path), Buffer.from(data), path);
+    assert.equal(row(path).type, "blob", path);
+    assert.equal(row(path).size, Buffer.byteLength(data), path);
+    assert.ok(row(path).data.length <= Buffer.byteLength(data) + 1, path);
+  }
+});
+
+test("a packed copy from the app is stored if it is exactly the file", async () => {
+  const { put, bytes, row } = await account("packed");
+  const data = Buffer.from("import random\n\ndef main():\n    print(random.randint(1, 100))\n");
+  const packed = withDictionary(data);
+  assert.ok(packed.length < deflateRawSync(data).length, "the dictionary helps");
+  assert.equal((await put("a.py", data, packed)).status, 200);
+  assert.deepEqual(Buffer.from(row("a.py").data), packed);
+  assert.deepEqual(await bytes("a.py"), data);
+});
+
+test("damaged packed copies and bombs are refused, and the old file survives", async () => {
+  const { put, bytes } = await account("hostile");
+  await put("k", "the good one");
+  const data = Buffer.from("a new one, ".repeat(100));
+  const packed = withDictionary(data);
+  const bomb = Buffer.concat([Buffer.from([1]), deflateRawSync(Buffer.alloc(100 * 1024 * 1024))]);
+  for (const bad of [packed.subarray(0, -4), withDictionary(data.subarray(1)),
+    withDictionary(Buffer.concat([data, data])), Buffer.from([9, 1, 2]),
+    Buffer.concat([Buffer.from([0]), data]), bomb, Buffer.from([2]), Buffer.from([1, 255, 255])]) {
+    const r = await put("k", data, bad);
+    assert.deepEqual([r.status, r.body.bad_packed], [400, true]);
+    assert.equal((await bytes("k")).toString(), "the good one");
+  }
+  const small = await put("k", "x", bomb);
+  assert.equal(small.status, 400);
+});
+
+test("rows from before still read; a damaged row is an error, not a wrong file", async () => {
+  const { db, put, get, bytes, row } = await account("old");
+  const data = Buffer.from("written long ago\n".repeat(40));
+  db.db.prepare("INSERT INTO pycmd_files VALUES (1, 'old.txt', ?, ?, 1)")
+    .run(gzipSync(data).toString("base64"), data.length);
+  assert.deepEqual(await bytes("old.txt"), data);
+  assert.equal(row("old.txt").type, "text");
+  await put("old.txt", data);
+  assert.equal(row("old.txt").type, "blob");
+  db.db.prepare("UPDATE pycmd_files SET data = ?").run(row("old.txt").data.subarray(0, -2));
+  const r = await get("old.txt");
+  assert.equal(r.status, 500);
+  assert.match(r.body.error, /damaged/);
+  assert.equal(r.body.content_b64, undefined);
+});
+
+test("unpacking takes every shape D1 might hand a BLOB back in", async () => {
+  const data = Buffer.from("same in every shape\n".repeat(10));
+  const packed = withDictionary(data);
+  for (const shape of [Array.from(packed), new Uint8Array(packed).buffer, new Uint8Array(packed)]) {
+    assert.deepEqual(Buffer.from(await unpackFile(new Uint8Array(shape), data.length)), data);
+  }
 });

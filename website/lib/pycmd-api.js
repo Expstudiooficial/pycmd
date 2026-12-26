@@ -28,6 +28,8 @@
 // random bytes; only its SHA-256 is stored, so the sessions table cannot be
 // replayed either.
 
+import { DICT1_B64 } from "./pycmd-dict.js";
+
 export const API_VERSION = 1;
 
 const DAY = 24 * 60 * 60 * 1000;
@@ -39,8 +41,6 @@ export const QUOTA = 2560 * 1024;   // 2.5 MB per account (12/2026: was 800 KB)
 const MAX_FILES = 500;
 const MAX_FILE = 500 * 1024;          // one file at most (12/2026)
 const MAX_FILE_BODY = 720 * 1024;   // 500 KB as base64, with room for the JSON
-// A D1 row holds at most 2,000,000 bytes, and a file is kept as base64 of its gzip in one row.
-const MAX_STORED = 1_900_000;
 const FILE_PATH = /^(?!\/)(?!.*\.\.)[A-Za-z0-9 _.\-\/]{1,200}$/;
 const MAX_PROGRESS = 300 * 1024;
 const USERNAME = /^[A-Za-z0-9](?:[A-Za-z0-9_.-]{1,22})[A-Za-z0-9]$/;
@@ -203,6 +203,93 @@ export async function pack(text) {
 export async function unpack(stored) {
   if (!String(stored).startsWith("gz:")) return stored;
   return new TextDecoder().decode(await gunzip(unb64(stored.slice(3))));
+}
+
+// ------------------------------------------------------------ packed files
+//
+// A file is kept as a BLOB: one format byte and a payload, never more than one
+// byte longer than the file. The formats are frozen, because rows depend on
+// them; the apps write the same ones (pycmd_teach/cloudpack.py). Rows written
+// before this are TEXT, base64 of gzip, and are read for ever.
+const RAW = 0;
+const DEFLATE = 1;
+const DEFLATE_DICT1 = 2;
+
+let dict1 = null;
+
+// DecompressionStream takes no preset dictionary, so the dictionary goes in
+// front of the payload as a deflate "stored" block that is not the last one;
+// what follows can point back into it, and its own bytes are dropped.
+function dictionaryBlock() {
+  if (!dict1) {
+    const words = unb64(DICT1_B64);
+    const block = new Uint8Array(words.length + 5);
+    block.set([0, words.length & 255, words.length >> 8,
+      ~words.length & 255, (~words.length >> 8) & 255]);
+    block.set(words, 5);
+    dict1 = { block, length: words.length };
+  }
+  return dict1;
+}
+
+// The file in a BLOB, or null if it is damaged or would not be exactly `size`
+// bytes. Stops as soon as there is too much: a few KB can unpack to gigabytes.
+export async function unpackFile(packed, size) {
+  if (!packed.length) return null;
+  const kind = packed[0];
+  const payload = packed.subarray(1);
+  if (kind === RAW) return payload.length === size ? payload : null;
+  if (kind !== DEFLATE && kind !== DEFLATE_DICT1) return null;
+  const dict = kind === DEFLATE_DICT1 ? dictionaryBlock() : null;
+  const out = new Uint8Array(size);
+  let skip = dict ? dict.length : 0;
+  let filled = 0;
+  try {
+    const reader = new Blob(dict ? [dict.block, payload] : [payload]).stream()
+      .pipeThrough(new DecompressionStream("deflate-raw")).getReader();
+    for (;;) {
+      const { done, value } = await reader.read();
+      if (done) break;
+      const drop = Math.min(skip, value.length);
+      skip -= drop;
+      if (filled + value.length - drop > size) {
+        await reader.cancel();
+        return null;
+      }
+      out.set(value.subarray(drop), filled);
+      filled += value.length - drop;
+    }
+  } catch {
+    return null;
+  }
+  return filled === size && !skip ? out : null;
+}
+
+function sameBytes(a, b) {
+  if (!a || a.length !== b.length) return false;
+  for (let i = 0; i < a.length; i++) if (a[i] !== b[i]) return false;
+  return true;
+}
+
+function asItIs(bytes) {
+  const out = new Uint8Array(bytes.length + 1);
+  out[0] = RAW;
+  out.set(bytes, 1);
+  return out;
+}
+
+// What this server can do on its own, for apps that send no packed copy.
+async function packFile(bytes) {
+  const stream = new Blob([bytes]).stream()
+    .pipeThrough(new CompressionStream("deflate-raw"));
+  const squeezed = new Uint8Array(await new Response(stream).arrayBuffer());
+  if (squeezed.length < bytes.length) {
+    const out = new Uint8Array(squeezed.length + 1);
+    out[0] = DEFLATE;
+    out.set(squeezed, 1);
+    if (sameBytes(await unpackFile(out, bytes.length), bytes)) return out;
+  }
+  return asItIs(bytes);
 }
 
 async function readJson(request, max = MAX_BODY) {
@@ -528,7 +615,14 @@ async function getFile(db, who, path) {
     "SELECT data, size, updated_at FROM pycmd_files WHERE user_id = ? AND path = ?")
     .bind(who.id, path).first();
   if (!row) return fail(404, "There is no such file in your cloud storage.");
-  const bytes = await gunzip(unb64(row.data));
+  let bytes;
+  if (typeof row.data === "string") {
+    bytes = await gunzip(unb64(row.data));
+  } else {
+    // D1 hands a BLOB back as an array of numbers.
+    bytes = await unpackFile(new Uint8Array(row.data), row.size);
+    if (!bytes) return fail(500, "That file is damaged in cloud storage.");
+  }
   return reply(200, { ok: true, path, size: row.size, updated_at: row.updated_at,
     content_b64: b64(bytes) });
 }
@@ -558,15 +652,30 @@ async function putFile(db, request, who, path, now) {
       + `${QUOTA / 1024} KB is free, and the file is ${Math.ceil(bytes.length / 1024)} KB.`,
     { used, quota: QUOTA });
   }
-  const stored = b64(await gzip(bytes));
-  if (stored.length > MAX_STORED) {
-    return fail(413, "That file does not fit in one cloud file.", { used, quota: QUOTA });
+  let stored;
+  if (value.packed_b64) {
+    // The app packed it better than this server can. It is only believed if it
+    // unpacks to exactly the file that came with it.
+    let packed = null;
+    try {
+      packed = unb64(String(value.packed_b64));
+    } catch {
+      // Not base64: refused below.
+    }
+    if (!packed || (packed[0] !== DEFLATE && packed[0] !== DEFLATE_DICT1) ||
+        packed.length > bytes.length + 1 ||
+        !sameBytes(await unpackFile(packed, bytes.length), bytes)) {
+      return fail(400, "The packed copy does not match the file.", { bad_packed: true });
+    }
+    stored = packed;
+  } else {
+    stored = await packFile(bytes);
   }
   await db.prepare(
     `INSERT INTO pycmd_files (user_id, path, data, size, updated_at) VALUES (?, ?, ?, ?, ?)
      ON CONFLICT(user_id, path) DO UPDATE SET data = excluded.data, size = excluded.size,
        updated_at = excluded.updated_at`)
-    .bind(who.id, path, stored, bytes.length, now).run();
+    .bind(who.id, path, stored.buffer, bytes.length, now).run();
   return reply(200, { ok: true, path, size: bytes.length, used: used + bytes.length,
     quota: QUOTA });
 }

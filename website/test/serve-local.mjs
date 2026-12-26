@@ -7,7 +7,7 @@ import http from "node:http";
 import { D1 } from "./d1-shim.mjs";
 import { handle } from "../lib/pycmd-api.js";
 
-const db = new D1();
+const db = new D1(process.env.PYCMD_TEST_DB || ":memory:"); // a file, to look inside
 const server = http.createServer(async (req, res) => {
   const chunks = [];
   for await (const chunk of req) chunks.push(chunk);

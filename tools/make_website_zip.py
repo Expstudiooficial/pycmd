@@ -63,6 +63,12 @@ export default {
 
 def build() -> str:
     api = open(os.path.join(WEB, "lib", "pycmd-api.js"), encoding="utf-8").read()
+    # The dictionary for packed files goes inline, where the import was.
+    words = open(os.path.join(WEB, "lib", "pycmd-dict.js"), encoding="utf-8").read()
+    line = 'import { DICT1_B64 } from "./pycmd-dict.js";\n'
+    if line not in api:
+        raise SystemExit("pycmd-api.js no longer imports its dictionary the way the bundler expects")
+    api = api.replace(line, words)
     # One module: the API's own exports become plain declarations (only the router is exported).
     api = re.sub(r"^export (async function|function|const) ", r"\1 ", api, flags=re.M)
     if re.search(r"^\s*(import|export)\b", api, flags=re.M):
