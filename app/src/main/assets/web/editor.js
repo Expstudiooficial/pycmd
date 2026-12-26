@@ -645,6 +645,13 @@
     if (next && /[A-Za-z0-9_"']/.test(next)) {
       return false;
     }
+    // Nor after one: don't, it's. A string prefix (f", rb') is not a word.
+    if (char === '"' || char === "'") {
+      var before = (/[A-Za-z0-9_\u00C0-\uFFFF]+$/.exec(input.value.slice(Math.max(0, start - 40), start)) || [''])[0];
+      if (before && !/^(?:[fFrRbBuU]|[fF][rR]|[rR][fF]|[bB][rR]|[rR][bB])$/.test(before)) {
+        return false;
+      }
+    }
 
     event.preventDefault();
     insertText(char + PAIRS[char]);

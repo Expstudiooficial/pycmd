@@ -81,7 +81,7 @@ class Workspace(context: Context) {
 
     suspend fun read(file: File): Result<String> = withContext(Dispatchers.IO) {
         if (!isInsideWorkspace(file)) return@withContext Result.failure(IOException("Outside the workspace."))
-        runCatching { file.readText() }
+        runCatching { TextFile.read(file) }
     }
 
     /**
@@ -107,8 +107,7 @@ class Workspace(context: Context) {
     suspend fun write(file: File, content: String): Result<Unit> = withContext(Dispatchers.IO) {
         if (!isInsideWorkspace(file)) return@withContext Result.failure(IOException("Outside the workspace."))
         runCatching {
-            file.parentFile?.mkdirs()
-            file.writeText(content)
+            TextFile.write(file, content)
         }
     }
 

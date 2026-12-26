@@ -2034,7 +2034,33 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         _editor.value = _editor.value.copy(line = line, column = column)
     }
 
+    /**
+     * The editor holds one text at a time. Before another takes its place, what was not saved goes somewhere safe: into
+     * its own file when Autosave is on, else into the folder "unsaved" - never over a file nobody asked to save.
+     */
+    private suspend fun leaveEditor() {
+        val state = _editor.value
+        autosaveJob?.cancel()
+        if (!state.isDirty || state.content.isBlank()) return
+        val file = state.file
+        if (file != null && Plugins.isOn(PluginIds.AUTOSAVE)) {
+            workspace.write(file, state.content).onSuccess { return }
+        }
+        val name = file?.name ?: "untitled.py"
+        val stem = name.substringBeforeLast('.')
+        val ending = name.substring(stem.length)
+        val folder = File(workspace.root, "unsaved")
+        val target = generateSequence(1) { it + 1 }.map { File(folder, if (it == 1) name else "$stem $it$ending") }.first { !it.exists() }
+        workspace.write(target, state.content)
+            .onSuccess { showToast("Your unsaved text is in Files › unsaved › ${target.name}") }
+            .onFailure { DebugLog.warn(TAG_VIEW, "unsaved text could not be kept", it.message.orEmpty()) }
+    }
+
     fun newFile() {
+        viewModelScope.launch { leaveEditor(); emptyEditor() }
+    }
+
+    private fun emptyEditor() {
         _editor.value = EditorState(file = null, content = "", savedContent = "", epoch = nextEpoch())
         _tab.value = Tab.EDITOR
     }
@@ -2070,6 +2096,13 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                 }
                 return@launch
             }
+            val here = _editor.value
+            if (here.file?.absolutePath == file.absolutePath && here.isDirty) {   // already open, with newer words in it
+                if (line > 0) _editor.value = here.copy(epoch = nextEpoch(), goTo = line)
+                _tab.value = Tab.EDITOR
+                return@launch
+            }
+            leaveEditor()
             workspace.read(file)
                 .onSuccess { text ->
                     _editor.value = EditorState(
