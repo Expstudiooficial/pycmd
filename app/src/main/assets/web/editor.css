@@ -115,6 +115,21 @@ body {
   min-height: 100%;
 }
 
+/* A browser gives <code> a font of its own. Even one of the same size can sit
+   a little higher, which makes every line a pixel taller than in the textarea:
+   twenty lines down, the caret was a whole line away from its letter. */
+#highlight code {
+  display: block;
+  font: inherit;
+  line-height: inherit;
+}
+
+/* Bold and italic letters may come from another font file: they take part in
+   the line, they do not stretch it. */
+#highlight code span {
+  line-height: 0;
+}
+
 /* Measures one character of the real font, so the width of a line can be
    computed rather than asked for. Kept in the flow but invisible and
    unclickable; `visibility: hidden` still lays out, which is the point. */

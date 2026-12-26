@@ -262,6 +262,10 @@ fun EditorScreen(
                         wrapping = !wrapping
                         host.eval("PyEditor.setWrap($wrapping);")
                     }
+                    EditorCommand("Word suggestions on or off", PyIcons.Star) {
+                        menuOpen = false
+                        host.eval("PyEditor.setSuggest(!PyEditor.getSuggest());")
+                    }
                     EditorCommand("Go to line...", PyIcons.FormatIndentIncrease) {
                         menuOpen = false
                         goToLineOpen = true

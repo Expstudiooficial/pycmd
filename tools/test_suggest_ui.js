@@ -1,10 +1,10 @@
 /* Word suggestions in the code editor, typed the way an impatient person types.
-   Run: cd app/src/main/assets && python3 -m http.server 8792 &
+   Run: cd app/src/main/assets && python3 -m http.server 8765 &
         NODE_PATH=$(npm root -g) node tools/test_suggest_ui.js
    SHOTS=<folder> saves screenshots. */
 'use strict';
 const { chromium } = require('playwright');
-const BASE = process.env.BASE || 'http://localhost:8792';
+const BASE = process.env.BASE || 'http://localhost:8765';
 const SHOTS = process.env.SHOTS;
 let failed = 0;
 const ok = (cond, what, detail) => {

@@ -50,6 +50,36 @@ const check = (ok, what) => { console.log((ok ? 'PASS ' : 'FAIL ') + what); if (
   await page.keyboard.type('!');
   await page.waitForTimeout(300);
   check((await page.evaluate(() => window.old.join())) === 'pc!' && JSON.stringify(await docs()) === '{}', 'without a number it works as before');
+  // a phone keyboard holds a word open while it is typed: it has to be seen, and not be disturbed
+  await page.evaluate(() => { PyEditor.setContent('x = 1\n', 9); window.composed = []; const i = document.getElementById('input');
+    ['compositionstart', 'compositionend'].forEach((n) => i.addEventListener(n, () => window.composed.push(n))); });
+  await page.locator('#input').focus();
+  await page.keyboard.press('Control+End');
+  const phone = await page.context().newCDPSession(page);
+  for (const part of ['p', 'pr', 'pri', 'prin', 'print']) {
+    await phone.send('Input.imeSetComposition', { text: part, selectionStart: part.length, selectionEnd: part.length });
+    check((await page.locator('#highlight').innerText()).trimEnd() === 'x = 1\n' + part, 'seen while composing: ' + part);
+  }
+  check((await page.evaluate(() => window.composed.join())) === 'compositionstart', 'the keyboard keeps its word open');
+  await phone.send('Input.insertText', { text: 'print' });
+  await page.waitForTimeout(300);
+  check((await docs())[9] === 'x = 1\nprint' && (await page.evaluate(() => window.composed.join())) === 'compositionstart,compositionend', 'and finishes it once: ' + JSON.stringify((await docs())[9]));
+  // the three layers (numbers, coloured text, the text box with the caret) keep step on every screen
+  for (const [width, scale] of [[360, 1], [360, 2], [360, 3], [412, 2.625], [1200, 1.25], [1200, 1.5]]) {
+    const other = await (await browser.newContext({ viewport: { width, height: 700 }, deviceScaleFactor: scale })).newPage();
+    await other.goto('http://localhost:8765/web/editor.html');
+    const far = await other.evaluate(() => {
+      PyEditor.setContent(Array.from({ length: 300 }, (_, i) => (i % 3 ? '    self.x = "é" + str(1)  # note' : 'def f' + i + '(self):')).join('\n'), 1);
+      const input = document.getElementById('input'); const last = document.querySelector('#highlight code').getBoundingClientRect();
+      const nums = document.querySelectorAll('#gutter-inner .num');
+      const line = parseFloat(getComputedStyle(input).lineHeight);
+      return { text: Math.abs(last.height - 300 * line), wide: Math.abs(parseFloat(getComputedStyle(document.querySelector('#highlight code')).fontSize) - parseFloat(getComputedStyle(input).fontSize)),
+        font: getComputedStyle(document.querySelector('#highlight code')).fontFamily === getComputedStyle(input).fontFamily,
+        nums: Math.abs(nums[299].getBoundingClientRect().top - nums[0].getBoundingClientRect().top - 299 * line) };
+    });
+    check(far.text < 2 && far.nums < 2 && far.font && far.wide === 0, 'line 300 is where its number and the caret are, at ' + width + ' x' + scale + ' ' + JSON.stringify(far));
+    await other.context().close();
+  }
   check(errors.length === 0, 'no page errors ' + errors);
   await browser.close();
   console.log(failed ? failed + ' FAILED' : 'all passed');

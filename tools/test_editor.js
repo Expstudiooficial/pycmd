@@ -333,8 +333,9 @@ console.log('\n== the keyboard is left alone mid-word ==');
   sandbox.startComposition();
   nodes.input.value = 'print(hel';
   sandbox.PyEditor.insert('');
-  check('nothing is repainted while composing', counters.paints === 0, counters.paints);
+  check('the word is drawn while it is composed', counters.paints > 0, counters.paints);
 
+  counters.paints = 0;
   sandbox.endComposition();
   check('and it catches up when the word is finished', counters.paints > 0, counters.paints);
 }

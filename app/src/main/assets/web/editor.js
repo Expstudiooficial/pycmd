@@ -38,8 +38,10 @@
   var lastPainted = null;
   var wrapping = false;
   // Set while the keyboard is mid-word: swipe typing and autocorrect on
-  // Android hold an open composition, and rewriting the layer underneath it
-  // makes the keyboard lose track of what it was suggesting.
+  // Android hold an open composition. The text box itself must not be written
+  // to then. The coloured layer is another element and is drawn as always:
+  // the letters in the text box are transparent, so without it a word being
+  // typed could not be seen until it was finished.
   var composing = false;
   var gutterCount = 0;
   var gutterWrapping = false;
@@ -664,12 +666,6 @@
   // -------------------------------------------------------------------- events
 
   function onInput() {
-    if (composing) {
-      // The colours can wait a fraction of a second; a keyboard that has lost
-      // its composition cannot be given it back.
-      scheduleSync();
-      return;
-    }
     render();
     scheduleSync();
   }
