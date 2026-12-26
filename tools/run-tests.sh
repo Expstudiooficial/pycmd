@@ -32,6 +32,10 @@ echo "== The console's commands =="
 "$PYTHON" tools/test_shell.py
 
 echo
+echo "== Test my program =="
+"$PYTHON" tools/test_tests.py
+
+echo
 echo "== Pages, the tunnel and Cloudflare =="
 "$PYTHON" tools/test_pages.py
 
