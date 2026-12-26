@@ -3,6 +3,13 @@
 // and db.batch() as one transaction. Tests only.
 import { DatabaseSync } from "node:sqlite";
 
+function asD1(row) {
+  for (const [name, value] of Object.entries(row)) {
+    if (value instanceof Uint8Array) row[name] = Array.from(value);
+  }
+  return row;
+}
+
 class Statement {
   constructor(db, sql, args = []) {
     this.db = db;
@@ -11,15 +18,19 @@ class Statement {
   }
 
   bind(...args) {
-    return new Statement(this.db, this.sql, args);
+    // Like D1: a BLOB goes in as an ArrayBuffer and comes back as an array.
+    return new Statement(this.db, this.sql,
+      args.map((a) => (a instanceof ArrayBuffer ? new Uint8Array(a) : a)));
   }
 
   async first() {
-    return this.db.prepare(this.sql).get(...this.args) ?? null;
+    const row = this.db.prepare(this.sql).get(...this.args);
+    return row ? asD1(row) : null;
   }
 
   async all() {
-    return { results: this.db.prepare(this.sql).all(...this.args), success: true, meta: {} };
+    return { results: this.db.prepare(this.sql).all(...this.args).map(asD1), success: true,
+      meta: {} };
   }
 
   async run() {
