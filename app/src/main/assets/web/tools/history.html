@@ -1,0 +1,339 @@
+<!doctype html>
+<html><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Time Machine</title>
+<script src="kit.js"></script>
+<style>
+html,body{height:100%;overflow:hidden}
+body{display:flex;flex-direction:column}
+button{min-height:40px;min-width:40px}
+header{display:flex;gap:8px;align-items:center;padding:8px 12px;border-bottom:1px solid var(--k-line);background:var(--k-sur);flex:none}
+header h1{margin:0;font-size:17px;flex:1;min-width:0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+#naming{display:flex;gap:8px;padding:8px 12px;border-bottom:1px solid var(--k-line);background:var(--k-sur);flex:none}
+#naming input{flex:1}
+main{flex:1;min-height:0;display:flex}
+.col{overflow-y:auto;padding:12px;min-width:0;overscroll-behavior:contain}
+#left{width:380px;flex:none;border-right:1px solid var(--k-line)}
+#right{flex:1}
+@media (max-width:760px){#left{width:100%;border:0}#right{display:none}body.open #left{display:none}body.open #right{display:block}}
+@media (min-width:761px){.back.top{display:none}}
+.tabs button{flex:1}
+.day{margin:14px 2px 6px;font-size:12px;font-weight:700;color:var(--k-mut);text-transform:uppercase;letter-spacing:.06em}
+.day:first-child{margin-top:0}
+.item{display:block;width:100%;text-align:left;background:var(--k-sur);border-radius:12px;padding:10px 12px;margin-bottom:8px;overflow-wrap:anywhere}
+.item.sel{border-color:var(--k-acc);box-shadow:inset 3px 0 0 var(--k-acc)}
+.item.named{background:color-mix(in srgb,var(--k-acc) 12%,var(--k-sur))}
+.head{display:flex;gap:8px;align-items:baseline}.head b{flex:1;min-width:0}
+.sub{color:var(--k-mut);font-size:12px;margin-top:2px}
+.chip{display:inline-block;font-size:11px;font-weight:600;padding:1px 8px;border-radius:99px;margin:4px 4px 0 0;border:1px solid var(--k-line);white-space:nowrap}
+.chip.added{background:rgba(46,160,67,.18);border-color:rgba(46,160,67,.6)}
+.chip.deleted{background:rgba(218,54,51,.16);border-color:rgba(218,54,51,.6);border-style:dashed}
+.chip.changed{background:rgba(187,128,9,.16);border-color:rgba(187,128,9,.6)}
+.foot{margin-top:14px;text-align:center}
+.foot .row{justify-content:center;margin-top:8px}
+h2{overflow-wrap:anywhere}
+.acts{display:flex;gap:8px;flex-wrap:wrap;margin:10px 0}
+.seg{display:flex;margin:10px 0 0}.seg button{flex:1;border-radius:0}.seg button:first-child{border-radius:10px 0 0 10px}.seg button:last-child{border-radius:0 10px 10px 0}
+.diff{font:12px/1.55 ui-monospace,"Cascadia Mono",Consolas,monospace;border:1px solid var(--k-line);border-radius:12px;overflow:hidden;background:var(--k-sur);tab-size:4}
+.ln{display:flex;border-left:4px solid transparent;content-visibility:auto;contain-intrinsic-size:auto 19px}
+.ln i{font-style:normal;color:var(--k-mut);width:4.2ch;text-align:right;flex:none;user-select:none}
+.ln s{text-decoration:none;width:2.4ch;text-align:center;font-weight:700;flex:none;user-select:none}
+.ln span{flex:1;min-width:0;white-space:pre-wrap;overflow-wrap:anywhere;padding-right:8px}
+.ln.add{background:rgba(46,160,67,.2);border-left:4px solid #2ea043}
+.ln.del{background:rgba(218,54,51,.17);border-left:4px dashed #da3633}
+.ln.gap{color:var(--k-mut);background:var(--k-hi);padding:2px 8px}
+.empty{text-align:center;padding:36px 16px;color:var(--k-mut)}
+.empty .big{font-size:44px}.empty b{display:block;color:var(--k-fg);font-size:16px;margin:8px 0}
+#undo{display:flex;gap:10px;align-items:center;padding:8px 12px;border-top:2px solid var(--k-acc);background:var(--k-hi);flex:none}
+#undo span{flex:1;min-width:0;overflow-wrap:anywhere}
+.toast{bottom:76px;max-width:90vw}
+</style></head>
+<body>
+<header><h1>🕰️ Time Machine</h1><button id="refresh" title="Look again" aria-label="Refresh">↻</button><button class="p" id="moment">Save a moment</button></header>
+<form id="naming" hidden><input id="name" maxlength="80" placeholder="Name it, e.g. “It works!”" autocomplete="off"><button class="p" type="submit">Save</button><button type="button" id="cancel">Cancel</button></form>
+<main>
+  <div class="col" id="left">
+    <div class="tabs"><button id="t-time" class="on">Timeline</button><button id="t-files">Files</button></div>
+    <div id="list"></div>
+    <div class="foot" id="foot"></div>
+  </div>
+  <div class="col" id="right"></div>
+</main>
+<div id="undo" hidden><span id="undotext"></span><button class="p" id="undobtn">Undo</button><button id="undoclose" aria-label="Close">✕</button></div>
+<script>
+PT.boot(function () {
+  var $ = function (i) { return document.getElementById(i); };
+  var S = { tab: 'time', items: [], more: false, files: [], filter: '', sel: null, seq: 0, undo: null };
+  function call(op, body) {
+    body = body || {};
+    try {
+      if (window.PyToolNative) return Promise.resolve(JSON.parse(window.PyToolNative.agent('history', JSON.stringify({ op: op, body: body }))));
+      if (window.PyTool) return window.PyTool.agent('history', { op: op, body: body });
+    } catch (e) { return Promise.resolve({ ok: false, error: String(e) }); }
+    return Promise.resolve({ ok: false, error: 'Open Time Machine in the PyCmd app.' });
+  }
+  function ask(op, body) {
+    return call(op, body).then(function (r) { return r || { ok: false, error: 'No answer from the app.' }; }, function (e) { return { ok: false, error: String(e) }; });
+  }
+  /* File names and contents only ever go in as text. */
+  function el(tag, attrs, kids) {
+    var e = document.createElement(tag); attrs = attrs || {};
+    Object.keys(attrs).forEach(function (k) { if (k === 'text') e.textContent = attrs[k]; else if (k.slice(0, 2) === 'on') e.addEventListener(k.slice(2), attrs[k]); else e.setAttribute(k, attrs[k]); });
+    (kids || []).forEach(function (c) { if (c) e.appendChild(c); }); return e;
+  }
+  function put(box, kids) { box.textContent = ''; kids.forEach(function (k) { if (k) box.appendChild(k); }); }
+  function empty(icon, title, text, button) {
+    return el('div', { class: 'empty' }, [el('div', { class: 'big', text: icon }), el('b', { text: title }), el('div', { text: text }), button ? el('div', { class: 'foot' }, [button]) : null]);
+  }
+  /* confirm() does not work in every WebView: press again instead */
+  function sure(text, again, fn, cls) {
+    var t = 0, b = el('button', { class: cls || '', text: text, onclick: function () {
+      if (t) { clearTimeout(t); t = 0; b.textContent = text; fn(); return; }
+      b.textContent = again; t = setTimeout(function () { t = 0; b.textContent = text; }, 4000);
+    } });
+    return b;
+  }
+
+  /* ---------------------------------------------------------------- words */
+  function clock(t) { return new Date(t * 1000).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }); }
+  function day(t) {
+    var d = new Date(t * 1000), n = new Date();
+    var days = Math.round((new Date(n.getFullYear(), n.getMonth(), n.getDate()) - new Date(d.getFullYear(), d.getMonth(), d.getDate())) / 86400000);
+    if (days === 0) return 'Today';
+    if (days === 1) return 'Yesterday';
+    return d.toLocaleDateString([], { weekday: 'long', day: 'numeric', month: 'long', year: d.getFullYear() === n.getFullYear() ? undefined : 'numeric' });
+  }
+  function when(t) {
+    var s = Date.now() / 1000 - t;
+    if (s < 60) return 'just now';
+    if (s < 3600) return Math.floor(s / 60) + ' min ago';
+    return day(t) === 'Today' ? clock(t) : day(t) + ', ' + clock(t);
+  }
+  var REASON = { save: 'Saved', run: 'Ran your code', moment: 'Saved moment', 'before restore': 'Before bringing back', restore: 'Brought back' };
+  var WORD = { added: '＋ new', changed: '~ changed', deleted: '− deleted' };
+  function title(p) { return p.label ? '⭐ ' + p.label : REASON[p.reason] || 'Changes'; }
+  function base(path) { return path.slice(path.lastIndexOf('/') + 1); }
+  function folder(path) { return path.indexOf('/') < 0 ? '' : path.slice(0, path.lastIndexOf('/') + 1); }
+  function size(n) { return n < 1024 ? n + ' B' : n < 1048576 ? Math.round(n / 1024) + ' KB' : +(n / 1048576).toFixed(1) + ' MB'; }
+  function plural(n, w) { return n + ' ' + w + (n === 1 ? '' : 's'); }
+  function chip(status, text) { return el('span', { class: 'chip ' + status, text: text || WORD[status] }); }
+  function summary(p) {
+    if (!p.total) return 'Nothing changed since the moment before';
+    var names = p.files.slice(0, 3).map(function (f) { return base(f.path); }).join(', ');
+    return names + (p.total > 3 ? ' + ' + (p.total - 3) + ' more' : '');
+  }
+
+  /* ---------------------------------------------------------------- the left side */
+  function load(append) {
+    if (S.tab === 'files') return ask('files').then(function (r) { if (!r.ok) return fail(r); S.files = r.files; drawFiles(); usage(); });
+    var offset = append ? S.items.length : 0, limit = append ? 50 : Math.min(200, Math.max(50, S.items.length));
+    return ask('list', { offset: offset, limit: limit }).then(function (r) {
+      if (!r.ok) return fail(r);
+      S.items = append ? S.items.concat(r.items) : r.items; S.more = r.more; drawTimeline(); usage();
+    });
+  }
+  function fail(r) { put($('list'), [empty('⚠️', 'Time Machine cannot look right now', r.error)]); }
+  function drawTimeline() {
+    if (S.tab !== 'time') return;
+    if (!S.items.length) return put($('list'), [empty('🕰️', 'Nothing to go back to yet', 'PyCmd quietly keeps a version every time you save or run. Then you can see what changed and bring anything back.', el('button', { class: 'p', text: 'Save a moment now', onclick: naming }))]);
+    var out = [], last = '';
+    S.items.forEach(function (p) {
+      if (day(p.t) !== last) { last = day(p.t); out.push(el('div', { class: 'day', text: last })); }
+      out.push(el('button', { class: 'item' + (p.label ? ' named' : '') + (S.sel === 'p' + p.id ? ' sel' : ''), 'data-key': 'p' + p.id, onclick: function () { showPoint(p.id); } }, [
+        el('div', { class: 'head' }, [el('b', { text: title(p) }), el('span', { class: 'mut', text: Date.now() / 1000 - p.t < 3600 ? when(p.t) : clock(p.t) })]),
+        el('div', { class: 'sub', text: summary(p) }),
+        el('div', {}, ['added', 'changed', 'deleted'].map(function (k) { return p[k] ? chip(k, WORD[k].slice(0, 1) + ' ' + p[k] + ' ' + (k === 'added' ? 'new' : k)) : null; }))]));
+    });
+    if (S.more) out.push(el('button', { class: 'item', text: 'Show older…', onclick: function () { load(true); } }));
+    put($('list'), out);
+  }
+  function drawFiles() {
+    if (S.tab !== 'files') return;
+    if (!S.files.length) return put($('list'), [empty('📄', 'No files yet', 'Files show up here after your first save or run.')]);
+    var box = el('div'), search = el('input', { type: 'search', placeholder: 'Find a file', value: S.filter, style: 'width:100%;margin-bottom:8px;min-height:40px', oninput: function () { S.filter = search.value; rows(); } });
+    function rows() {
+      var want = S.filter.toLowerCase(), hit = S.files.filter(function (f) { return f.path.toLowerCase().indexOf(want) >= 0; });
+      put(box, hit.slice(0, 300).map(function (f) {
+        return el('button', { class: 'item' + (S.sel === 'f' + f.path ? ' sel' : ''), 'data-key': 'f' + f.path, onclick: function () { showFile(f.path); } }, [
+          el('div', { class: 'head' }, [el('b', { text: base(f.path) }), f.deleted ? chip('deleted') : null]),
+          el('div', { class: 'sub', text: (folder(f.path) ? folder(f.path) + ' · ' : '') + plural(f.versions, 'version') + ' · ' + when(f.t) })]);
+      }).concat([hit.length > 300 ? el('div', { class: 'mut', text: 'Type more of the name to see the rest.' }) : null, hit.length ? null : el('div', { class: 'empty', text: 'No file has that name.' })]));
+    }
+    rows(); put($('list'), [search, box]);
+  }
+  function usage() {
+    ask('usage').then(function (r) {
+      if (!r.ok || !r.checkpoints) return put($('foot'), []);
+      var more = el('div', { class: 'row', hidden: '' }, [[30, 'Older than 30 days'], [7, 'Older than 7 days'], [0, 'All unnamed']].map(function (c) {
+        return sure(c[1], 'Press again to delete', function () { clean(c[0]); }, 'bad');
+      }));
+      put($('foot'), [el('div', { class: 'mut', text: 'History uses ' + size(r.bytes) + ' of ' + size(r.limit) + ' · ' + plural(r.checkpoints, 'moment') }),
+        el('button', { text: 'Clean up…', id: 'clean', onclick: function () { more.hidden = !more.hidden; if (!more.hidden) more.scrollIntoView({ block: 'nearest' }); } }), more,
+        el('div', { class: 'mut', text: 'Named moments and the newest one are always kept.' })]);
+    });
+  }
+  function clean(days) {
+    ask('clean', { keep_days: days }).then(function (r) {
+      PT.toast(!r.ok ? r.error : r.removed ? 'Removed ' + plural(r.removed, 'old moment') : 'Nothing that old to remove');
+      if (r.ok) { hideUndo(); close(); S.items = []; load(); }
+    });
+  }
+  function select(key) {
+    S.sel = key;
+    Array.prototype.forEach.call(document.querySelectorAll('#list .item'), function (b) { b.classList.toggle('sel', b.getAttribute('data-key') === key); });
+  }
+
+  /* ---------------------------------------------------------------- the right side */
+  function close() {
+    S.seq++; document.body.classList.remove('open'); select(null);
+    put($('right'), [empty('👈', 'Pick a moment or a file', 'You will see what changed here, line by line, and can bring it back.')]);
+  }
+  function page(backText, back, kids) {
+    document.body.classList.add('open');
+    put($('right'), [el('button', { class: 'back' + (backText ? '' : ' top'), text: '‹ ' + (backText || 'Back'), onclick: back || close })].concat(kids));
+    $('right').scrollTop = 0;
+  }
+  function problem(r) { page('', null, [empty('⚠️', 'That did not work', r.error)]); }
+  function showPoint(id) {
+    var seq = ++S.seq; select('p' + id);
+    ask('list', { id: id }).then(function (r) {
+      if (seq !== S.seq) return;
+      if (!r.ok) return problem(r);
+      var p = r.checkpoint, shown = 0, rows = el('div');
+      function more() {
+        p.files.slice(shown, shown += 200).forEach(function (f) {
+          rows.appendChild(el('button', { class: 'item', onclick: function () { showDiff({ path: f.path, id: p.id, prev: p.prev, status: f.status, back: function () { showPoint(p.id); }, backText: 'All files here' }); } }, [
+            el('div', { class: 'head' }, [el('b', { text: base(f.path) }), chip(f.status)]), folder(f.path) ? el('div', { class: 'sub', text: folder(f.path) }) : null]));
+        });
+        if (shown < p.files.length) rows.appendChild(el('button', { class: 'item', text: 'Show more files…', onclick: function (e) { e.currentTarget.remove(); more(); } }));
+      }
+      more();
+      page('', null, [el('h2', { text: title(p) }), el('div', { class: 'mut', text: day(p.t) + ' at ' + clock(p.t) }),
+        el('div', { class: 'acts' }, [sure('Bring everything back to here', 'Press again to bring it all back', function () { restore('restore_all', { id: p.id }); }, 'p')]),
+        el('div', { class: 'mut', text: 'Your files as they are now are kept first, so you can undo. Files made after this moment are taken away.', style: 'margin-bottom:12px' }),
+        p.total ? rows : el('div', { class: 'empty', text: 'No file changed here. It is a marker you can come back to.' })]);
+    });
+  }
+  function showFile(path) {
+    var seq = ++S.seq; select('f' + path);
+    ask('versions', { path: path }).then(function (r) {
+      if (seq !== S.seq) return;
+      if (!r.ok) return problem(r);
+      page('', null, [el('h2', { text: base(path) }), el('div', { class: 'mut', text: (folder(path) ? 'in ' + folder(path) + ' · ' : '') + (r.exists ? plural(r.versions.length, 'version') : 'deleted - pick a version to bring it back'), style: 'margin-bottom:12px' })]
+        .concat(r.versions.map(function (v) {
+          return el('button', { class: 'item' + (v.label ? ' named' : ''), onclick: function () { showDiff({ path: path, id: v.id, prev: v.prev, status: v.status, back: function () { showFile(path); }, backText: 'All versions' }); } }, [
+            el('div', { class: 'head' }, [el('b', { text: title(v) }), v.id === r.same_as ? el('span', { class: 'chip', text: 'same as now' }) : chip(v.status)]),
+            el('div', { class: 'sub', text: day(v.t) + ' at ' + clock(v.t) + (v.status === 'deleted' ? '' : ' · ' + size(v.size)) })]);
+        })));
+    });
+  }
+  /* f: {path, id, prev, status, mode: 'then' | 'now', back, backText} */
+  function showDiff(f) {
+    var seq = ++S.seq, deleted = f.status === 'deleted';
+    var mode = f.mode || 'then', wanted = deleted ? f.prev : f.id;
+    var body = mode === 'then' ? { path: f.path, from: f.prev, to: f.id } : { path: f.path, from: wanted, to: 'now' };
+    ask('diff', body).then(function (r) {
+      if (seq !== S.seq) return;
+      if (!r.ok) return problem(r);
+      function tab(m, text) { return el('button', { class: mode === m ? 'on' : '', 'data-mode': m, text: text, onclick: function () { showDiff(Object.assign({}, f, { mode: m })); } }); }
+      var note = r.note || (r.same ? (mode === 'now' ? 'It is the same as the file now.' : 'Nothing changed in this file.') : '');
+      var head = mode === 'now' ? 'Lines marked − are in this version only, lines marked + are in the file now.'
+        : deleted ? 'The file was deleted here.' : !r.old_exists ? 'The file was new here.' : '';
+      if (mode === 'now' && !r.new_exists) head = 'The file is deleted now.';
+      page(f.backText, f.back, [el('h2', { text: base(f.path) }), folder(f.path) ? el('div', { class: 'mut', text: 'in ' + folder(f.path) }) : null,
+        el('div', { class: 'seg' }, [tab('then', 'What changed then'), tab('now', 'Compare with now')]),
+        el('div', { class: 'acts' }, [sure(deleted ? 'Bring back as it was before' : 'Bring this version back', 'Press again to bring it back', function () { restore('restore', { path: f.path, id: wanted }, f); }, 'p')]),
+        head ? el('div', { class: 'mut', text: head, style: 'margin-bottom:8px' }) : null,
+        r.added || r.removed ? el('div', {}, [chip('added', '+ ' + plural(r.added, 'line')), chip('deleted', '− ' + plural(r.removed, 'line'))]) : null,
+        note ? el('div', { class: 'card', text: note + (r.binary || r.big ? ' (' + size(r.old_size) + ' → ' + size(r.new_size) + ')' : ''), style: 'margin-top:8px' }) : null,
+        r.lines.length ? lines(r.lines) : null]);
+    });
+  }
+  var watcher = null;
+  function lines(all) {
+    var narrow = matchMedia('(max-width:760px)').matches;   // a phone has room for one column of line numbers
+    var box = el('div', { class: 'diff', style: 'margin-top:8px' }), shown = 0, end = el('div', { class: 'ln gap', text: '…' });
+    if (watcher) watcher.disconnect();
+    function chunk() {
+      var frag = document.createDocumentFragment();
+      all.slice(shown, shown += 300).forEach(function (l) {
+        if (l[0] === '@') { frag.appendChild(el('div', { class: 'ln gap', text: 'from line ' + l[2] })); return; }
+        var kind = l[0] === '+' ? 'add' : l[0] === '-' ? 'del' : 'same';
+        frag.appendChild(el('div', { class: 'ln ' + kind, title: kind === 'add' ? 'added' : kind === 'del' ? 'removed' : '' }, [
+          narrow ? null : el('i', { text: l[1] || '' }), el('i', { text: l[2] || (narrow ? l[1] : '') }),
+          el('s', { text: l[0] === '-' ? '−' : l[0] }), el('span', { text: l[3] })]));
+      });
+      box.insertBefore(frag, end.parentNode === box ? end : null);
+      if (shown >= all.length) { end.remove(); if (watcher) watcher.disconnect(); }
+    }
+    box.appendChild(end); chunk();
+    if (shown < all.length) {
+      watcher = new IntersectionObserver(function (seen) {
+        if (!seen[0].isIntersecting) return;
+        chunk();
+        if (shown < all.length) { watcher.unobserve(end); watcher.observe(end); }   // still in view: ask again
+      }, { root: $('right'), rootMargin: '600px' });
+      watcher.observe(end);
+    }
+    return box;
+  }
+
+  /* ---------------------------------------------------------------- bringing back, undo, moments */
+  function hideUndo() { S.undo = null; $('undo').hidden = true; }
+  function restore(op, body, file) {
+    ask(op, body).then(function (r) {
+      if (!r.ok) return PT.toast(r.error);
+      var done = r.restored + r.removed, text;
+      if (!done) text = r.skipped_count ? '' : 'Already the same - nothing to change.';
+      else if (op === 'restore') text = (r.removed ? 'Removed ' : 'Brought back ') + base(body.path) + '.';
+      else text = 'Brought back ' + plural(r.restored, 'file') + (r.removed ? ' and took away ' + plural(r.removed, 'newer file') : '') + '.';
+      if (r.skipped_count) text += ' Left alone: ' + plural(r.skipped_count, 'file') + ' (' + r.skipped[0].path + ': ' + r.skipped[0].error + ')';
+      if (done) { S.undo = { op: op, body: { path: body.path, id: r.undo } }; $('undotext').textContent = text; $('undobtn').hidden = false; $('undo').hidden = false; }
+      else PT.toast(text);
+      load();
+      if (file) showDiff(Object.assign({}, file, { mode: 'now' })); else showPoint(body.id);
+    });
+  }
+  $('undobtn').onclick = function () {
+    var u = S.undo; if (!u) return; hideUndo();
+    ask(u.op, u.body).then(function (r) {
+      PT.toast(r.ok ? 'Undone' + (r.skipped_count ? ' - ' + plural(r.skipped_count, 'file') + ' left alone' : '') : r.error);
+      close(); load();
+    });
+  };
+  $('undoclose').onclick = hideUndo;
+  function naming() { $('naming').hidden = false; $('name').focus(); }
+  $('moment').onclick = naming;
+  $('cancel').onclick = function () { $('naming').hidden = true; $('name').value = ''; };
+  $('naming').onsubmit = function (e) {
+    e.preventDefault();
+    var label = $('name').value.trim(); if (!label) return PT.toast('Give this moment a name.');
+    ask('save', { label: label }).then(function (r) {
+      if (!r.ok) return PT.toast(r.error);
+      PT.toast('Moment saved'); $('cancel').onclick(); tab('time');
+    });
+  };
+  function tab(name) {
+    S.tab = name; close();
+    $('t-time').classList.toggle('on', name === 'time'); $('t-files').classList.toggle('on', name === 'files');
+    put($('list'), []); return load();
+  }
+  $('t-time').onclick = function () { tab('time'); };
+  $('t-files').onclick = function () { tab('files'); };
+  $('refresh').onclick = function () { load(); };
+
+  /* The editor's "earlier versions" asks for one file through the store. */
+  function wanted(path) {
+    if (!path) return false;
+    PT.set('history.open', null); PT.flush();
+    tab('files'); showFile(String(path).replace(/\\/g, '/'));
+    return true;
+  }
+  function raw(v) { try { return JSON.parse(v); } catch (e) { return v; } }
+  function again() {
+    PT.fresh(['history.open'], function (d) { if (!wanted(d && d['history.open'] && raw(d['history.open']))) load(); });
+  }
+  document.addEventListener('visibilitychange', function () { if (!document.hidden) again(); });
+  close();
+  if (!wanted(PT.get('history.open', ''))) load();
+});
+</script>
+</body></html>
