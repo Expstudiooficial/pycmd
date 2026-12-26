@@ -347,13 +347,10 @@ def _h_look_set(host, payload):
 
 
 WHATS_NEW = {
-    "version": "11.1.0",
-    "title": "PyCmd 11.1",
+    "version": "11.1.1",
+    "title": "PyCmd 11.1.1",
     "items": [
-        ["Meet your voice pet", "In the AI agent, pick a voice model (🎙 Gemini Live or OpenAI Realtime). A pet floats over every screen: talk to it, interrupt it, let it look at the PyCmd window and change things live. Hover it for Mute, Look and End."],
-        ["Attach files in the AI agent", "Up to 3 files or pictures a message (100 KB together), or paste a screenshot."],
-        ["2.5 MB of cloud storage", "Per account, 500 KB a file."],
-        ["Fixes", "The Terminal no longer opens a shell by itself or garbles when you switch sides."],
+        ["The voice pet hears your headphones", "It looks for a headset microphone first and tries the next one when it hears nothing. The 🎤 button on the pet switches microphones yourself."],
     ],
 }
 
