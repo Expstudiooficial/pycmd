@@ -365,21 +365,22 @@
    */
   function scrollCaretIntoView() {
     var where = caretPosition();
-    var line = where.line - 1;
-    var column = where.column - 1;
+    keepVisible(rowOf(where), wrapping ? 0 : where.column - 1);
+  }
 
-    if (wrapping) {
-      var columns = columnsPerRow();
-      var lines = documentLines();
-      var row = 0;
-      for (var i = 0; i < line && i < lines.length; i += 1) {
-        row += Math.max(1, Math.ceil(lines[i].length / columns));
-      }
-      row += Math.floor(column / columns);
-      keepVisible(row, 0);
-      return;
+  /** Which row on the screen the caret is on, counting wrapped ones. */
+  function rowOf(where) {
+    var line = where.line - 1;
+    if (!wrapping) {
+      return line;
     }
-    keepVisible(line, column);
+    var columns = columnsPerRow();
+    var lines = documentLines();
+    var row = 0;
+    for (var i = 0; i < line && i < lines.length; i += 1) {
+      row += Math.max(1, Math.ceil(lines[i].length / columns));
+    }
+    return row + Math.floor((where.column - 1) / columns);
   }
 
   function keepVisible(row, column) {
@@ -919,6 +920,27 @@
         wrapping: wrapping,
       });
     }
+  };
+
+  // What suggest.js needs of this file; not for the host.
+  global.PyEditorCore = {
+    insertText: insertText,
+    notifyCursor: notifyCursor,
+    scrollCaretIntoView: scrollCaretIntoView,
+    /** The bottom of the caret's row, measured from the top of the text. */
+    caretBottom: function () {
+      return metrics.padTop + (rowOf(caretPosition()) + 1) * metrics.line;
+    },
+    composing: function () {
+      return composing;
+    },
+    /** For a word the page replaced while the keyboard still had it open. */
+    endComposing: function () {
+      if (composing) {
+        composing = false;
+        render();
+      }
+    },
   };
 
   measure();

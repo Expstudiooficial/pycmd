@@ -178,3 +178,63 @@ body {
 .tok-def { color: var(--def); }
 .tok-self { color: var(--self); font-style: italic; }
 .tok-op { color: #9db2c9; }
+
+/* The row of suggestions. It lies over the bottom of the text rather than
+   taking room from it, so nothing moves when it comes and goes; suggest.js
+   scrolls the caret's line out from under it. `--surface`, `--outline` and
+   `--accent` are the host's, with this file's own colours where it sends none. */
+#suggest {
+  position: fixed;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  z-index: 5;
+  display: flex;
+  gap: 6px;
+  padding: 2px 6px;
+  height: 45px;
+  overflow-x: auto;
+  overflow-y: hidden;
+  background: var(--surface, var(--gutter-bg));
+  border-top: 1px solid var(--outline, var(--gutter-fg));
+  touch-action: pan-x;
+  overscroll-behavior: contain;
+  scrollbar-width: none;
+  user-select: none;
+  -webkit-user-select: none;
+}
+
+#suggest[hidden] {
+  display: none;
+}
+
+#suggest::-webkit-scrollbar {
+  display: none;
+}
+
+#suggest button {
+  flex: 0 0 auto;
+  min-width: 44px;
+  max-width: 75%;
+  height: 40px;
+  padding: 0 12px;
+  border: 1px solid var(--outline, var(--gutter-fg));
+  border-radius: 8px;
+  background: var(--bg);
+  color: var(--fg);
+  font-family: "JetBrains Mono", "Roboto Mono", ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+  font-size: var(--font-size);
+  white-space: pre;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  cursor: pointer;
+}
+
+#suggest button.chosen {
+  border-color: var(--caret);
+  box-shadow: inset 0 0 0 1px var(--caret);
+}
+
+#suggest button.kw { color: var(--kw); }
+#suggest button.builtin { color: var(--builtin); }
+#suggest button.fn::after { content: "()"; color: var(--comment); }
