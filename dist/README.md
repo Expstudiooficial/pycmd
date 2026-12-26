@@ -1,17 +1,21 @@
 # Prebuilt APK
 
-`PyCmd-11.2.0.apk` — ready to install, nothing else needed.
+`PyCmd-11.2.1.apk` — ready to install, nothing else needed.
 
 | | |
 |---|---|
 | Package | `com.expstudio.pycmd.debug` |
-| Version | 11.2.0 |
+| Version | 11.2.1 |
 | Size | 27 MB |
 | Signed with | the key in [`keystore/`](../keystore/), committed so updates can install over it |
 | Works on | Android 7.0 (API 24) and newer, **arm64-v8a and x86_64** — every phone since about 2016, and emulators |
 | SHA-256 | see [SHA256SUMS.txt](SHA256SUMS.txt) |
 
 The universal APK, as in 2.7.0: one file for a phone and for an emulator.
+
+## What is new in 11.2.1
+
+- **Fixed:** the Terminal did not open on Android, neither the Android shell nor Linux.
 
 ## What is new in 11.2.0
 
