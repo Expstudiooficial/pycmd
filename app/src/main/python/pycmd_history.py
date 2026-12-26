@@ -19,6 +19,10 @@ import time
 import zlib
 
 MAX_FILE = 5 * 1024 * 1024
+# Pictures, music and archives hardly ever change and do not compress: keeping the big ones would double the space they take.
+MAX_MEDIA = 512 * 1024
+MEDIA = {"png", "jpg", "jpeg", "gif", "webp", "heic", "mp3", "m4a", "ogg", "opus", "flac", "wav", "mp4", "mkv", "webm", "mov",
+         "zip", "gz", "xz", "7z", "rar", "apk", "exe", "dll", "so", "whl", "jar", "iso"}
 LIMIT = 100 * 1024 * 1024
 MAX_POINTS = 2000
 MERGE_SECONDS = 60
@@ -113,7 +117,7 @@ def _scan(root: str):
             except OSError:
                 big.add(rel)
                 continue
-            if info.st_size > MAX_FILE:
+            if info.st_size > (MAX_MEDIA if name.rpartition(".")[2].lower() in MEDIA else MAX_FILE):
                 big.add(rel)
             else:
                 found[rel] = (info.st_size, info.st_mtime_ns)

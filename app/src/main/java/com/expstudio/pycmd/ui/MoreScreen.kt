@@ -101,6 +101,12 @@ fun MoreScreen(
             DestinationRow(icon = PyIcons.Terminal, title = "Terminal", subtitle = "In the Console tab: a real Linux on your phone - Alpine or Ubuntu, apt/apk install anything", badge = "new", onClick = { onWebTool("terminal") })
         }
         item {
+            DestinationRow(icon = PyIcons.SkipNext, title = "Step Through", subtitle = "Run Python line by line, forwards and backwards, and watch the variables", badge = "new", onClick = { onWebTool("steps") })
+        }
+        item {
+            DestinationRow(icon = PyIcons.History, title = "Time Machine", subtitle = "Earlier versions of your files - compare them and bring them back", badge = "new", onClick = { onWebTool("history") })
+        }
+        item {
             DestinationRow(icon = PyIcons.Tune, title = "Optimize", subtitle = "Find big, old, duplicate and junk files and free up space", badge = "new", onClick = { onWebTool("optimize") })
         }
         item {

@@ -1,9 +1,9 @@
-/* Run: cd app/src/main/assets && python3 -m http.server 8791 & ; NODE_PATH=$(npm root -g) node tools/test_steps_ui.js
+/* Run: cd app/src/main/assets && python3 -m http.server 8765 & ; NODE_PATH=$(npm root -g) node tools/test_steps_ui.js
    The Step Through page at a phone's and a PC's size, backed by the real pycmd_steps. SHOTS=<folder> for pictures. */
 const { chromium } = require('playwright');
 const { execFileSync } = require('child_process');
 const fs = require('fs'), os = require('os'), path = require('path');
-const URL = process.env.URL || 'http://localhost:8791/web/tools/steps.html', SHOTS = process.env.SHOTS;
+const URL = process.env.URL || 'http://localhost:8765/web/tools/steps.html', SHOTS = process.env.SHOTS;
 const PY = process.env.PYTHON || 'python3', SRC = path.join(__dirname, '..', 'app', 'src', 'main', 'python');
 let fails = 0; const ok = (c, m) => { console.log((c ? 'PASS ' : 'FAIL ') + m); if (!c) fails++; };
 

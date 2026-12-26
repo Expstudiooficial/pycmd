@@ -614,6 +614,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
             _files.value = FilesState(directory = workspace.root, loading = true)
             engine.start(getApplication())
             refreshFiles(workspace.root)
+            launch { keepVersion("start") }
             refreshPackages()
             refreshServers()
             refreshDownloads()
@@ -2108,6 +2109,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                 .onSuccess {
                     _editor.value = _editor.value.copy(savedContent = current.content)
                     DebugLog.debug(TAG_VIEW, "autosaved ${target.name}")
+                    launch { keepVersion("save") }
                     firePlugins(
                         "file_saved",
                         JSONObject().put("path", target.absolutePath).put("name", target.name),
@@ -2131,6 +2133,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                 .onSuccess {
                     _editor.value = state.copy(file = target, savedContent = state.content)
                     showToast("Saved ${target.name}")
+                    launch { keepVersion("save") }
                     refreshFiles(_files.value.directory ?: workspace.root)
                     firePlugins(
                         "file_saved",
@@ -2299,6 +2302,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
     fun deleteEntry(file: File) {
         val directory = _files.value.directory ?: workspace.root
         viewModelScope.launch {
+            keepVersion("before deleting")   // so it can be brought back in Time Machine
             workspace.delete(file)
                 .onSuccess {
                     if (_editor.value.file?.absolutePath == file.absolutePath) {
@@ -2534,6 +2538,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                 "run_finished",
                 JSONObject().put("path", file.absolutePath).put("status", status),
             )
+            launch { keepVersion("run") }
             // A program in Forge can bring new files back.
             if (Engines.forgeOn.value) refreshFiles(_files.value.directory ?: workspace.root)
             refreshServers()
@@ -3903,11 +3908,32 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         _webTool.value = page; selectTab(Tab.WEBTOOL)
     }
 
+    /** Opens Step Through or Time Machine on a file: the page reads its path from the store when it starts. */
+    private fun openToolOn(page: String, file: File?) {
+        viewModelScope.launch {
+            if (file != null && workspace.isInsideWorkspace(file)) {
+                val items = JSONObject().put("$page.open", workspace.relativePath(file).trimStart('/'))
+                withContext(Dispatchers.IO) { engine.agentCallBlocking("store_put", JSONObject().put("items", items).toString(), workspaceRootPath()) }
+            }
+            openWebTool(page)
+        }
+    }
+    fun openSteps() {
+        if (_editor.value.isDirty || _editor.value.file == null) saveEditor { openToolOn("steps", it) } else openToolOn("steps", _editor.value.file)
+    }
+    fun openHistory() = openToolOn("history", _editor.value.file)
+
+    /** Time Machine: remembers the files as they are now. Quiet, quick, and never in the way of the save itself. */
+    private suspend fun keepVersion(reason: String) = withContext(Dispatchers.IO) {
+        engine.agentCallBlocking("checkpoint", JSONObject().put("reason", reason).toString(), workspaceRootPath())
+        Unit
+    }
+
     /** A file from a tool page into <workspace>/tools. */
     fun agentCall(name: String, json: String): String {
         if (name == "pet" || name == "pet_say" || name == "pet_caption") return petCall(name, json)
         val reply = engine.agentCallBlocking(name, json, workspaceRootPath())
-        if (name == "tool") viewModelScope.launch { refreshFiles(_files.value.directory ?: workspace.root) }
+        if (name == "tool" || name == "history") viewModelScope.launch { refreshFiles(_files.value.directory ?: workspace.root) }
         return reply
     }
 
