@@ -162,6 +162,8 @@ PT.boot(function () {
   /* ---------------------------------------------------------------- opening */
   function go(it) {
     remember(); PT.flush();
+    // Creator opens the game named here when it starts
+    if (it.open.to === 'creator') try { localStorage.setItem('pc.mode', it.open.game ? 'advanced' : 'basic'); if (it.open.game) localStorage.setItem('pc.last', JSON.stringify({ name: it.open.game, where: 'device' })); } catch (e) {}
     agent('open', it.open).then(function (r) { if (r && r.ok === false) PT.toast(r.error || 'That could not be opened.'); });
   }
   function select() {

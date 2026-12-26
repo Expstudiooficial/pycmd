@@ -704,6 +704,7 @@ PT.boot(function () {
   $('mode').value = S.mode; $('mode').onchange = function () { S.mode = $('mode').value; saveSet(); PT.toast({ ask: 'It asks before changing anything', auto: 'It acts without asking', read: 'It only reads' }[S.mode]); };
   $('newc').onclick = function () { if (!busy) newChat(); };
   chats = chats.slice(0, MAX_CHATS); chats.forEach(slim);
-  cur = chats[0] || null; draw(); refresh(); setTimeout(tick, 1500); setTimeout(download, 800);
+  var asked = PT.get('agent.open', ''); if (asked) PT.set('agent.open', null);   // from Find Everything
+  cur = chats.filter(function (c) { return c.id === asked; })[0] || chats[0] || null; draw(); refresh(); setTimeout(tick, 1500); setTimeout(download, 800);
 });
 </script></body></html>

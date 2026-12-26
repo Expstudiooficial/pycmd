@@ -120,6 +120,7 @@ private class ToolBridge(private val holder: ToolHolder, private val page: Strin
         "optimize" -> name in setOf("store_get", "store_put", "optimize", "job_start", "job_poll")
         "terminal" -> name in setOf("store_get", "store_put", "term")
         "steps" -> name in setOf("store_get", "store_put", "steps")
+        "find" -> name in setOf("store_get", "store_put", "find", "open")
         "history" -> name in setOf("store_get", "store_put", "history")
         "pet" -> name in setOf("store_get", "store_put", "pet_setup", "tool", "pet", "pet_screen", "pet_caption")
         else -> name == "store_get" || name == "store_put"

@@ -88,6 +88,7 @@ fun EditorScreen(
     var wrapping by remember { mutableStateOf(false) }
     val currentContent by rememberUpdatedState(state.content)
     val currentEpoch by rememberUpdatedState(state.epoch)
+    val currentGoTo by rememberUpdatedState(state.goTo)
     val currentWrapping by rememberUpdatedState(wrapping)
     val currentHighlight by rememberUpdatedState(highlightAs)
 
@@ -108,6 +109,7 @@ fun EditorScreen(
             host.eval("PyEditor.setLanguage(${jsString(currentHighlight)});")
             host.eval("PyEditor.setContent(${jsString(currentContent)});")
             host.eval("PyEditor.setWrap($currentWrapping);")
+            if (currentGoTo > 1) host.eval("PyEditor.goToLine($currentGoTo);")
         }
         onDispose {
             host.bridge.editorChangedHandler = {}
@@ -123,6 +125,7 @@ fun EditorScreen(
         if (host.loadedEpoch == state.epoch) return@LaunchedEffect
         host.loadedEpoch = state.epoch
         host.eval("if (window.PyEditor) { PyEditor.setContent(${jsString(currentContent)}); }")
+        if (state.goTo > 1) host.eval("if (window.PyEditor) { PyEditor.goToLine(${state.goTo}); }")
     }
 
     // The grammar follows the file, not the document: switching from a .py to

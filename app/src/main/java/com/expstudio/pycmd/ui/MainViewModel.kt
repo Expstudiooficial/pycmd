@@ -200,6 +200,8 @@ data class EditorState(
      * tell "new untitled" from "still untitled".
      */
     val epoch: Long = 0,
+    /** Where to put the cursor once the text is in, or 0. */
+    val goTo: Int = 0,
 ) {
     val fileName: String get() = file?.name ?: "untitled.py"
     val isDirty: Boolean get() = content != savedContent
@@ -2052,7 +2054,9 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
      * mojibake and - worse - saving that back would write the mojibake over
      * the real file, so it is not offered as a choice.
      */
-    fun openInEditor(file: File) {
+    fun openInEditor(file: File) = openAt(file, 0)
+
+    fun openAt(file: File, line: Int) {
         viewModelScope.launch {
             val extension = "." + file.name.substringAfterLast('.', "").lowercase()
             val isMedia = languageForName(file.name)?.mode == "media"
@@ -2073,6 +2077,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                         content = text,
                         savedContent = text,
                         epoch = nextEpoch(),
+                        goTo = line,
                     )
                     _tab.value = Tab.EDITOR
                     firePlugins(
@@ -3929,9 +3934,34 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         Unit
     }
 
+    /** Find Everything: goes to what was found. Called from the page's bridge thread. */
+    private fun openFound(json: String): String = runCatching {
+        val target = JSONObject(json)
+        val to = target.optString("to")
+        fun tell(call: String, body: JSONObject) = engine.agentCallBlocking(call, body.toString(), workspaceRootPath())
+        when (to) {
+            "file" -> {
+                val file = File(workspaceRootPath(), target.optString("path"))
+                require(workspace.isInsideWorkspace(file) && file.isFile) { "That file is not there any more." }
+                viewModelScope.launch { openAt(file, target.optInt("line")) }
+            }
+            "journal", "office", "agent" -> {
+                val id = target.optString(if (to == "agent") "chat" else "id")
+                tell("store_put", JSONObject().put("items", JSONObject().put("$to.open", JSONObject.quote(id))))
+                viewModelScope.launch { openWebTool(to) }
+            }
+            "timer", "calc" -> viewModelScope.launch { openWebTool(to) }
+            "board" -> { tell("show_board", target); viewModelScope.launch { selectTab(Tab.NOTES) } }
+            "creator" -> viewModelScope.launch { selectTab(Tab.CREATOR) }
+            else -> error("PyCmd cannot open that.")
+        }
+        "{\"ok\":true}"
+    }.getOrElse { "{\"ok\":false,\"error\":" + JSONObject.quote(it.message ?: "That could not be opened.") + "}" }
+
     /** A file from a tool page into <workspace>/tools. */
     fun agentCall(name: String, json: String): String {
         if (name == "pet" || name == "pet_say" || name == "pet_caption") return petCall(name, json)
+        if (name == "open") return openFound(json)
         val reply = engine.agentCallBlocking(name, json, workspaceRootPath())
         if (name == "tool" || name == "history") viewModelScope.launch { refreshFiles(_files.value.directory ?: workspace.root) }
         return reply
