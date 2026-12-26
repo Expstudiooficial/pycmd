@@ -428,6 +428,11 @@
                          name === 'markdown' || GRAMMARS[name]) ? name : 'text';
     },
     language: function () { return current; },
+    /* The word lists of a language, for the editor's suggestions. */
+    words: function (name) {
+      if (name === 'python') return { keywords: KEYWORDS, constants: CONSTANTS, builtins: BUILTINS };
+      return GRAMMARS[name] || null;
+    },
     keywords: KEYWORDS,
     builtins: BUILTINS
   };

@@ -384,6 +384,10 @@ function edDrawBar() {
       edCall('setWrap', Ed.wrap);
       edDrawBar();
     }, Ed.wrap ? ' on' : ''),
+    b(edCall('getSuggest') === false ? 'Words off' : 'Words on', 'Suggest words while you type (Ctrl+Space)', () => {
+      edCall('setSuggest', !edCall('getSuggest'));
+      edDrawBar();
+    }, edCall('getSuggest') === false ? '' : ' on'),
   ));
 
   // The language is a control, not a label: a file with no extension, or one
