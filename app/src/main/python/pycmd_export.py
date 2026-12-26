@@ -21,6 +21,7 @@ import secrets
 import struct
 import sys
 import time
+import unicodedata
 import zlib
 
 MAGIC = b"PYCMDGM1"
@@ -389,7 +390,8 @@ def sign_v2(local: bytes, central: bytes, eocd: bytes, key: dict) -> bytes:
 # ---------------------------------------------------------------------------------------------- Android: putting it together
 
 def package_name(title: str) -> str:
-    seg = re.sub(r"[^a-z0-9]", "", (title or "").lower())[:40] or "game"
+    plain = unicodedata.normalize("NFKD", title or "").encode("ascii", "ignore").decode("ascii")   # as before: an update keeps its id
+    seg = re.sub(r"[^a-z0-9]", "", plain.lower())[:40] or "game"
     if seg[0].isdigit():
         seg = "g" + seg
     return "com.pycmd.game." + seg
@@ -423,7 +425,9 @@ def export(html: str, title: str, kind: str, folder: str) -> dict:
     """Writes `title`.exe or .apk into folder; returns where and how big."""
     if "<html" not in (html or "")[:400].lower():
         return {"ok": False, "error": "nothing to export"}
-    clean = re.sub(r"[^A-Za-z0-9 _.-]", "", title or "game").strip(" .") or "game"
+    import pycmd_creator
+
+    clean = pycmd_creator._clean_name(title, "game")
     try:
         if kind == "exe":
             data, ext = exe(html, title or clean), ".exe"
