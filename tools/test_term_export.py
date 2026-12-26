@@ -183,43 +183,89 @@ check(os.path.isfile(os.path.join(root, ".pycmd-ready")) and "8.8.8.8" in open(o
 check("PS1" in open(os.path.join(root, "etc", "profile.d", "pycmd.sh")).read(), "and the PyCmd prompt")
 
 # a real shell in a real pty
-if os.name != "nt":
-    r = T.api("open", {"kind": "sh", "cols": 90, "rows": 30}, "Windows", ws)
-    check(r.get("ok"), f"a shell opens: {r}")
-    sid = r["session"]["id"]
 
-    def drain(seconds=2.0, until=None):
-        out, end = "", time.time() + seconds
-        while time.time() < end:
-            out += T.api("read", {"id": sid, "wait": 0.2}, "Windows")["data"]
-            if until and until in out:
-                break
-        return out
-    drain(1.0)
-    T.api("write", {"id": sid, "data": "echo ready-$((40+2)); stty size\n"}, "Windows")
-    out = drain(3, "30 90")
-    check("ready-42" in out and "30 90" in out, "typing runs and the shell knows its size: " + repr(out[-120:]))
-    T.api("resize", {"id": sid, "cols": 120, "rows": 40}, "Windows")
-    T.api("write", {"id": sid, "data": "stty size\n"}, "Windows")
-    check("40 120" in drain(3, "40 120"), "resizing reaches the shell")
-    T.api("write", {"id": sid, "data": "sleep 30\n"}, "Windows")
-    time.sleep(0.6)
-    T.api("write", {"id": sid, "data": "\x03"}, "Windows")
-    T.api("write", {"id": sid, "data": "echo back-$((1+1))\n"}, "Windows")
-    check("back-2" in drain(4, "back-2"), "Ctrl+C stops a running program")
-    check("back-2" in T.api("attach", {"id": sid}, "Windows")["history"], "a reopened page gets the scrollback")
-    check(T.api("read", {"id": sid, "wait": 5}, "Android")["ok"], "the phone's read never waits")
-    T.api("write", {"id": sid, "data": "exit\n"}, "Windows")
-    deadline = time.time() + 5
-    while time.time() < deadline and not T.api("read", {"id": sid}, "Windows").get("done"):
-        time.sleep(0.1)
-    check(T.api("read", {"id": sid}, "Windows").get("done"), "exit ends the shell")
-    check(T.api("close", {"id": sid}, "Windows")["ok"] and T.api("read", {"id": sid}, "Windows").get("gone"), "a closed tab is gone")
-    out = T.run("echo one-shot && pwd", 20, "sh", ws)
-    check(out.get("ok") and "one-shot" in out["output"] and out["code"] == 0, f"run() runs one command: {out}")
-    check(T.run("sleep 5", 1, "sh", ws).get("ok") is False, "run() stops at its timeout")
+# Android's Python has no os.openpty (seen on a real phone), and other builds lack its parts as well: each way in turn.
+ALL_WAYS = {n: getattr(os, n) for n in ("openpty", "posix_openpt", "ptsname", "grantpt", "unlockpt") if hasattr(os, n)}
+for way, gone in (("as on a PC", ()), ("as on Android", ("openpty",)), ("with the bare kernel", tuple(ALL_WAYS))):
+    for name in gone:
+        if hasattr(os, name):
+            delattr(os, name)
+    print("terminal", way)
+    if os.name != "nt":
+        r = T.api("open", {"kind": "sh", "cols": 90, "rows": 30}, "Windows", ws)
+        check(r.get("ok"), f"a shell opens: {r}")
+        sid = r["session"]["id"]
+
+        def drain(seconds=2.0, until=None):
+            out, end = "", time.time() + seconds
+            while time.time() < end:
+                out += T.api("read", {"id": sid, "wait": 0.2}, "Windows")["data"]
+                if until and until in out:
+                    break
+            return out
+        drain(1.0)
+        T.api("write", {"id": sid, "data": "echo ready-$((40+2)); stty size\n"}, "Windows")
+        out = drain(3, "30 90")
+        check("ready-42" in out and "30 90" in out, "typing runs and the shell knows its size: " + repr(out[-120:]))
+        T.api("resize", {"id": sid, "cols": 120, "rows": 40}, "Windows")
+        T.api("write", {"id": sid, "data": "stty size\n"}, "Windows")
+        check("40 120" in drain(3, "40 120"), "resizing reaches the shell")
+        T.api("write", {"id": sid, "data": "sleep 30\n"}, "Windows")
+        time.sleep(0.6)
+        T.api("write", {"id": sid, "data": "\x03"}, "Windows")
+        T.api("write", {"id": sid, "data": "echo back-$((1+1))\n"}, "Windows")
+        check("back-2" in drain(4, "back-2"), "Ctrl+C stops a running program")
+        check("back-2" in T.api("attach", {"id": sid}, "Windows")["history"], "a reopened page gets the scrollback")
+        check(T.api("read", {"id": sid, "wait": 5}, "Android")["ok"], "the phone's read never waits")
+        T.api("write", {"id": sid, "data": "exit\n"}, "Windows")
+        deadline = time.time() + 5
+        while time.time() < deadline and not T.api("read", {"id": sid}, "Windows").get("done"):
+            time.sleep(0.1)
+        check(T.api("read", {"id": sid}, "Windows").get("done"), "exit ends the shell")
+        check(T.api("close", {"id": sid}, "Windows")["ok"] and T.api("read", {"id": sid}, "Windows").get("gone"), "a closed tab is gone")
+        out = T.run("echo one-shot && pwd", 20, "sh", ws)
+        check(out.get("ok") and "one-shot" in out["output"] and out["code"] == 0, f"run() runs one command: {out}")
+        check(T.run("sleep 5", 1, "sh", ws).get("ok") is False, "run() stops at its timeout")
+    for name, function in ALL_WAYS.items():
+        setattr(os, name, function)
 check(T.api("open", {"kind": "linux:alpine"}, "Windows", ws).get("ok") is False, "Linux that is not installed does not open")
 check(T.api("nope", {}, "Windows").get("ok") is False, "an unknown call is refused")
+
+
+# ------------------------------------------------------------------ Forge, on Atlarilic OS (its app side is ForgeTerminals.kt)
+class Host:
+    """Stands in for the Kotlin side: remembers what it was asked."""
+
+    def __init__(self):
+        self.on, self.asked = True, []
+
+    def call(self, op, body):
+        self.asked.append((op, json.loads(body)))
+        if op == "kinds":
+            return json.dumps({"ok": True, "kinds": [{"id": "forge", "title": "Forge", "ready": True}] if self.on else [],
+                               "sessions": [{"id": "f1", "kind": "forge", "title": "Forge", "done": False, "code": None}]})
+        return json.dumps({"ok": True, "op": op, "output": "from forge"})
+
+
+before = [k["id"] for k in T.kinds()]
+check(not any(k.startswith("forge") for k in before), "a phone without Forge never lists it")
+check(T.api("open", {"kind": "forge"}, "Android", TMP).get("ok") is False, "and cannot open it")
+host = Host()
+T.set_host(host)
+st = T.api("status", {}, "Android", TMP)
+check(st["kinds"][0]["id"] == "forge" and st["sessions"][-1]["id"] == "f1", "Forge comes first, and its running terminals are listed")
+check(not any(k["id"].startswith("linux:") for k in st["kinds"]), "no Linux is offered for download into PyCmd's folder there")
+check(T.api("open", {"kind": "forge:net", "cols": 90, "rows": 30}, "Android", TMP).get("op") == "open"
+      and host.asked[-1] == ("open", {"kind": "forge:net", "cols": 90, "rows": 30}), "open goes to Forge")
+for op in ("read", "write", "resize", "attach", "signal", "close"):
+    check(T.api(op, {"id": "f1", "data": "x"}, "Android", TMP).get("op") == op, f"{op} of a Forge terminal goes to Forge")
+check(T.api("read", {"id": "t99"}, "Android", TMP).get("gone"), "PyCmd's own terminals do not")
+check(T.run("ls", 30).get("output") == "from forge" and host.asked[-1] == ("run", {"command": "ls", "timeout": 30}), "the agent's command runs in Forge")
+host.on = False
+check([k["id"] for k in T.kinds()] == before, "switched off: exactly the shells of any other phone")
+if os.name != "nt" and os.path.exists("/bin/sh"):
+    check("one" in T.run("echo one", 20, "", TMP)["output"], "switched off: the command runs in PyCmd's own shell")
+T.set_host(None)
 
 shutil.rmtree(TMP, ignore_errors=True)
 print(f"terminal + export: {passed} passed, {failed} failed")
