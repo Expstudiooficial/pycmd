@@ -75,12 +75,9 @@ class _Store:
         return os.path.join(folder, "tools-store.json")
 
     def read(self) -> dict:
-        try:
-            with open(self.path(), encoding="utf-8") as handle:
-                data = json.load(handle)
-            return data if isinstance(data, dict) else {}
-        except (OSError, ValueError):
-            return {}
+        import pycmd_agent
+
+        return pycmd_agent._store_load(self.path())
 
     def get(self, key, default=None):
         return _jload(self.read().get(key), default)
@@ -91,20 +88,11 @@ class _Store:
         import pycmd_agent
 
         with pycmd_agent._store_lock:
-            data = self.read()
-            for key, value in fn(data).items():
-                if value is None:
-                    data.pop(key, None)
-                else:
-                    data[key] = str(value) if isinstance(value, _Raw) else json.dumps(value, separators=(",", ":"))
-            size = sum(len(v) for v in data.values())
-            if size > pycmd_agent.STORE_MAX:
-                return {"ok": False, "error": f"The apps' storage would be {size // 1024} KB, over its limit. "
-                                              "Delete a big document or design first."}
-            path = self.path()
-            with open(path + ".tmp", "w", encoding="utf-8") as handle:
-                json.dump(data, handle, separators=(",", ":"))
-            os.replace(path + ".tmp", path)
+            items = {key: None if value is None else str(value) if isinstance(value, _Raw)
+                     else json.dumps(value, separators=(",", ":")) for key, value in fn(self.read()).items()}
+            reply = pycmd_agent._store_apply(self.path(), items)
+        if not reply.get("ok"):
+            return {"ok": False, "error": reply["error"] + " Delete a big document first."}
         return {"ok": True}
 
 
@@ -137,8 +125,10 @@ class _Creator:
             raise ValueError(str(reply.get("error") or "That game could not be opened.") + _closest(name, games))
         return reply["game"]
 
-    def save(self, game: dict) -> dict:
-        reply = self._call("game_save", game=game, name=game.get("name"), where="device")
+    def save(self, game: dict, replace=False) -> dict:
+        """A loaded game goes back into its own file; a new one replaces another only when replace says so."""
+        reply = self._call("game_save", game=game, name=game.get("name"), mine="" if replace is None else game.get("name"),
+                           where="device", replace=bool(replace))
         if not reply.get("ok"):
             raise ValueError(reply.get("error") or "The game could not be saved.")
         return reply
@@ -757,7 +747,7 @@ def register(reg, workspace) -> None:
                 "settings": {"touchControls": "auto"}, "assets": [], "globals": dict(variables or {}), "clips": [], "scenes": [scene]}
         if mode == "3d":
             scene["objects"].append(creator.new_object(game, scene, "light", "Sun", {"x": 4, "y": 8, "z": 4}))
-        saved = creator.save(game)
+        saved = creator.save(game, replace=True if overwrite else None)
         return {"ok": True, "game": saved["name"], "path": saved.get("path"), "mode": mode, "scene": scene["name"],
                 "next": "Add objects with creator_object_add, then behaviour with creator_script_add. Open it in Creator (Advanced) to play."}
 

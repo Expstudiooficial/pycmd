@@ -43,6 +43,25 @@
       var items = {}; keys.forEach(function (k) { items[k] = mem[k]; }); dirty = {};
       app('store_put', { items: items }, function (r) { if (r && r.ok === false && r.error) { PT.toast(r.error); } });
     },
+    /* Saves at once and says how it went: done(ok, error). In the app a Paint design is not also kept in the page's
+       storage, which is far too small for them. */
+    put: function (items, done) {
+      var native = !!(window.PyToolNative || window.PyTool), sent = {}, full = false;
+      Object.keys(items).forEach(function (k) {
+        var v = items[k], text = v == null ? null : JSON.stringify(v);
+        sent[k] = text; delete dirty[k];
+        if (native && k.indexOf('paint.d.') === 0) { delete mem[k]; return; }
+        mem[k] = text;
+        try { if (text == null) localStorage.removeItem('pt.' + k); else localStorage.setItem('pt.' + k, text); } catch (e) { full = true; }
+      });
+      if (!native) return done(!full, full ? 'This browser is out of room.' : '');
+      app('store_put', { items: sent }, function (r) { done(!!(r && r.ok), (r && r.error) || ''); });
+    },
+    /* One key, fresh from the app and not kept in the page: cb(text or null, whether the app answered). */
+    read: function (k, cb) {
+      if (!(window.PyToolNative || window.PyTool)) { var v = null; try { v = localStorage.getItem('pt.' + k); } catch (e) {} return cb(v, true); }
+      app('store_get', { keys: [k] }, function (r) { var ok = !!(r && r.ok); cb(ok && r.data && r.data[k] != null ? r.data[k] : null, ok); });
+    },
     /* From here on nothing new may run in this page: no <img onerror>, no added <script>, no javascript: link. The page's
        own code is already loaded and goes on working. Text that slips into HTML unescaped is then an ugly line, not a
        stranger's program with the app's powers. */

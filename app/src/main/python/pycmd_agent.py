@@ -995,10 +995,9 @@ def _store_path() -> str:
     return os.path.join(folder, "tools-store.json")
 
 
-def _store_read() -> dict:
+def _store_read(path: str) -> dict:
     """The store. One that cannot be read is put aside, never taken for an empty one: the next save would wipe every
     document in it. The copy from before the last save steps in."""
-    path = _store_path()
     broken = False
     for name in (path, path + ".bak"):
         try:
@@ -1007,7 +1006,7 @@ def _store_read() -> dict:
             if isinstance(data, dict):
                 if broken:
                     os.replace(path, f"{path}.damaged-{int(__import__('time').time())}")
-                    __import__("shutil").copyfile(name, path)
+                    __import__("shutil").copy2(name, path)   # keeps its age (see _move_designs)
                 return data
             broken = True
         except FileNotFoundError:
@@ -1022,42 +1021,142 @@ def _store_read() -> dict:
     return {}
 
 
+_store_lock = __import__("threading").RLock()
+
+# Paint designs are big: each has its own file (.pycmd/paint/<id>.json) instead of a share of the store's room.
+# To the pages they are still keys of the store, "paint.d.<id>".
+_DESIGN = re.compile(r"paint\.d\.([A-Za-z0-9_-]{1,64})")
+DESIGN_MAX = 64 * 1024 * 1024
+
+
+def _design_path(store: str, key: str) -> str:
+    """The file of a design key, or '' for any other key."""
+    found = _DESIGN.fullmatch(key)
+    if not found or re.fullmatch(r"(?i)con|prn|aux|nul|com\d|lpt\d", found.group(1)):
+        return ""
+    return os.path.join(os.path.dirname(store), "paint", found.group(1) + ".json")
+
+
+def _design_read(path: str):
+    """The design as JSON text, or None when there is none or it cannot be read."""
+    try:
+        with open(path, encoding="utf-8") as f:
+            text = f.read()
+        return text if isinstance(json.loads(text), dict) else None
+    except (OSError, ValueError):
+        return None
+
+
+def _write_json(path: str, text: str) -> None:
+    """Written beside and renamed over, so a crash never leaves half a file."""
+    os.makedirs(os.path.dirname(path), exist_ok=True)
+    with open(path + ".tmp", "w", encoding="utf-8") as f:
+        f.write(text)
+        f.flush()
+        os.fsync(f.fileno())
+    os.replace(path + ".tmp", path)
+
+
+def _store_write(path: str, data: dict) -> None:
+    with open(path + ".tmp", "w", encoding="utf-8") as f:
+        json.dump(data, f, separators=(",", ":"))
+    if os.path.exists(path):
+        os.replace(path, path + ".bak")
+    os.replace(path + ".tmp", path)
+
+
+def _move_designs(path: str, data: dict) -> None:
+    """Designs that are still in the shared store go to their own files. A design leaves the store only once its
+    file is written, so stopping halfway (or a full disk) loses nothing: the rest moves next time."""
+    moved = []
+    for key in list(data):
+        target = _design_path(path, key)
+        if not target or not isinstance(data[key], str):
+            continue
+        try:
+            there = _design_read(target)
+            # a file written after the store is the newer one; an older one was overtaken by an older PyCmd
+            if there is None or (there != data[key] and os.path.getmtime(target) < os.path.getmtime(path)):
+                if there is not None:
+                    os.replace(target, target + ".bak")
+                _write_json(target, data[key])
+            moved.append(key)
+        except OSError:
+            continue
+    if moved:
+        kept = {k: v for k, v in data.items() if k not in moved}
+        try:
+            _store_write(path, kept)
+        except OSError:
+            return
+        for key in moved:
+            del data[key]
+
+
+def _store_load(path: str) -> dict:
+    with _store_lock:
+        data = _store_read(path)
+        _move_designs(path, data)
+        return data
+
+
 def store_get(keys=None) -> dict:
     """What the tool pages keep (chats, settings, journal...), kept by the app so it survives restarts.
-    keys: only these (a page checking what the AI agent changed, without reading everything)."""
-    data = _store_read()
+    keys: only these (a page checking what the AI agent changed, without reading everything).
+    Paint designs are only given when asked for by key."""
+    path = _store_path()
+    data = _store_load(path)
     if isinstance(keys, list):
-        wanted = {str(k) for k in keys[:500]}
-        data = {k: v for k, v in data.items() if k in wanted}
-    return {"ok": True, "data": data}
-
-
-_store_lock = _threading_lock = __import__("threading").Lock()
+        out = {}
+        for key in (str(k) for k in keys[:500]):
+            target = _design_path(path, key)
+            text = _design_read(target) if target else None
+            if text is not None:
+                out[key] = text
+            elif key in data:
+                out[key] = data[key]
+    else:
+        out = {k: v for k, v in data.items() if not _design_path(path, k)}
+    return {"ok": True, "data": out}
 
 
 def store_put(items: dict) -> dict:
     with _store_lock:                # two pages saving at once must not lose one of the saves
-        return _store_put(items)
+        return _store_apply(_store_path(), items)
 
 
-def _store_put(items: dict) -> dict:
-    data = store_get()["data"]
+def _store_apply(path: str, items: dict) -> dict:
+    """Saves these keys (None removes one). Callers hold _store_lock."""
+    data = _store_load(path)
+    designs = {}
     for key, value in (items or {}).items():
         key = str(key)[:120]
-        if value is None:
+        value = None if value is None else str(value)
+        if _design_path(path, key):
+            designs[_design_path(path, key)] = value
+            data.pop(key, None)
+        elif value is None:
             data.pop(key, None)
         else:
-            data[key] = str(value)
-    size = sum(len(v) for v in data.values())
+            data[key] = value
+    size = sum(len(v) for k, v in data.items() if not _design_path(path, k))
     if size > STORE_MAX:
         return {"ok": False, "error": f"Tool data is too big ({size // 1024} KB)."}
-    path = _store_path()
-    tmp = path + ".tmp"
-    with open(tmp, "w", encoding="utf-8") as f:
-        json.dump(data, f, separators=(",", ":"))
-    if os.path.exists(path):
-        os.replace(path, path + ".bak")
-    os.replace(tmp, path)
+    try:
+        for target, value in designs.items():   # designs first: the list never names one that was not written
+            if value is None:
+                continue
+            if len(value) > DESIGN_MAX:
+                return {"ok": False, "error": "This design is too big to save."}
+            _write_json(target, value)
+        _store_write(path, data)
+        for target, value in designs.items():
+            if value is None:
+                for name in (target, target + ".bak"):
+                    if os.path.exists(name):
+                        os.remove(name)
+    except OSError as error:
+        return {"ok": False, "error": f"Could not write to storage: {error.strerror or error}"}
     return {"ok": True, "bytes": size}
 
 

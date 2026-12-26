@@ -317,23 +317,47 @@
     g.scenes.forEach(function (sc) { sc.objects.forEach(function (o) { for (var k in o) if (k[0] === '_') delete o[k]; }); });
     return g;
   };
-  /* The file name the app will give a game: letters, digits and a few marks (same rule as the Python side). */
-  ST.cleanName = function (name) { return String(name || '').replace(/[^A-Za-z0-9 _.\-]/g, '').trim().replace(/^\.+|\.+$/g, '').slice(0, 48) || 'game'; };
+  /* A name for a downloaded copy. The name of a saved game is decided by the app (game_name, game_save). */
+  ST.cleanName = function (name) { return String(name || '').replace(/[^\p{L}\p{M}\p{N} _.()\-]/gu, '').trim().replace(/^\.+|\.+$/g, '').slice(0, 48) || 'game'; };
   ST.bytes = function (text) { try { return new Blob([text]).size; } catch (e) { return text.length; } };
   ST.sizeKB = function (g) { return Math.ceil(ST.bytes(JSON.stringify(g || ST.game)) / 1024); };
   ST.showSaved = function () {
     var s = $('saved'); if (!s) return;
     s.textContent = ST.dirty ? '● not saved' : ST.savedAt && ST.fileName ? (ST.where === 'cloud' ? '☁ saved' : '✓ saved') : '';
   };
+  /* A cloud game is only saved when asked: until then its changes are kept on the device. */
+  ST.draftNow = function () {
+    if (ST.where !== 'cloud' || !ST.dirty || ST.pristine) return;
+    ST.draftName = ST.fileName;
+    PC.call('draft_save', { name: ST.fileName, game: ST.cleanGame() }).then(function (r) {
+      if (r && r.ok === false && r.error) ST.toast('Your unsaved changes could not be kept: ' + r.error, 5000);
+    });
+  };
+  ST.dropDraft = function (name) { PC.call('draft_delete', { name: name }); };
+  /* Changes that never reached the cloud: bring them back, or throw them away. Closing the question brings them back. */
+  ST.offerDraft = function (name) {
+    PC.call('draft_get', { name: name }).then(function (d) {
+      if (!d || !d.ok) return;
+      var drop = false;
+      ST.sheet('Unsaved changes', el('p', { text: 'Changes to "' + (name || d.game.name || 'your game') + '" never reached your cloud. Bring them back?' }),
+        [{ text: 'Throw them away', run: function () { drop = true; ST.dropDraft(name); } }, { text: 'Bring them back', cls: 'primary' }],
+        { sticky: true, onClose: function () {
+          if (drop) return;
+          try { ST.load(d.game, 'cloud', name); } catch (e) { return ST.toast('The kept changes are damaged: ' + e.message, 4000); }
+          ST.draftName = name; ST.markDirty(); ST.toast('Your changes are back - press Save to keep them');
+        } });
+    });
+  };
   ST.autosave = function () {
-    if (!ST.dirty || ST.where === 'cloud' || ST.settings.autosave === false) return;
+    if (ST.where === 'cloud') return ST.draftNow();
+    if (!ST.dirty || ST.settings.autosave === false) return;
     ST.save('device', true);
   };
   var saveChain = Promise.resolve();
   /* Saves go one after the other, so two saves never race over the same file name. */
-  ST.save = function (where, quiet) {
+  ST.save = function (where, quiet, replace) {
     // what is saved is the game as it is right now, even if the save has to wait for an earlier one
-    var job = { game: ST.game, rev: ST.rev, started: ST.fileName, where: where || ST.where || 'device', g: ST.cleanGame(), quiet: quiet,
+    var job = { game: ST.game, rev: ST.rev, started: ST.fileName, startedWhere: ST.where, where: where || ST.where || 'device', g: ST.cleanGame(), quiet: quiet, replace: replace,
       name: ($('gname').value || ST.game.name || '').trim() || 'My game' };
     var p = saveChain.then(function () { return saveNow(job); });
     saveChain = p.then(function () {}, function () {});
@@ -341,22 +365,25 @@
   };
   function saveNow(job) {
     var game = job.game, rev = job.rev, started = ST.game === game ? ST.fileName : job.started, where = job.where, quiet = job.quiet, g = job.g, name = job.name;
-    // A game that was never saved must not silently replace another game with the same name.
-    var pick = quiet && !started && where === 'device' ? PC.call('games', {}).then(function (info) {
-      var taken = {}; (info.games || []).forEach(function (x) { taken[String(x.name).toLowerCase()] = 1; });
-      var base = ST.cleanName(name), n = base, i = 1;
-      while (taken[n.toLowerCase()]) n = base.slice(0, 44) + ' ' + (++i);
-      return n;
-    }) : Promise.resolve(name);
-    return pick.then(function (name) {
-      g.name = name;
-      return PC.call('game_save', { game: g, name: name, where: where });
-    }).then(function (r) {
+    var startedWhere = ST.game === game ? ST.where : job.startedWhere;
+    g.name = name;
+    // mine: the file this game came from. Saving over any other one needs the person's yes; a quiet save takes a free name instead.
+    return PC.call('game_save', { game: g, name: name, where: where, mine: startedWhere === where ? started : '', unique: !!quiet, replace: job.replace }).then(function (r) {
+      if (!r.ok && r.exists && !quiet) {
+        ST.confirm('Replace "' + r.exists + '"?', 'There is already a game called "' + r.exists + '" ' + (where === 'cloud' ? 'in your cloud' : 'on this device') + '.', function () {
+          if (ST.game === game) ST.save(where, false, r.exists);
+        }, 'Replace');
+        return r;
+      }
       if (!r.ok) { ST.toast(r.error || 'That did not save.', 5000); return r; }
       if (ST.game !== game) return r;   // another game was opened meanwhile: this one is saved, but the screen shows the other
       ST.where = where; ST.game.name = r.name; ST.fileName = r.name; ST.savedAt = Date.now();
       if (ST.rev === rev) ST.dirty = false;   // edits made while it was saving are still unsaved
       else { clearTimeout(ST.autoT); ST.autoT = setTimeout(ST.autosave, 1600); }
+      if (!ST.dirty) {
+        if (ST.draftName != null) { ST.dropDraft(ST.draftName); ST.draftName = null; }
+        if (where === 'cloud') ST.dropDraft(r.name);
+      }
       $('gname').value = r.name; ST.showSaved();
       try { localStorage.setItem('pc.last', JSON.stringify({ name: r.name, where: where })); } catch (e) {}
       if (!quiet) ST.toast(where === 'cloud' ? 'Saved to your cloud (' + Math.ceil(r.bytes / 1024) + ' KB)' : 'Saved in Files › ' + (r.path || 'creator'));
@@ -371,7 +398,10 @@
   ST.guard = function (go) {
     ST.flush().then(function (ok) {
       if (ok) return go();
-      ST.confirm('Not saved', 'Your changes could not be saved. Go on and lose them?', go, 'Go on');
+      ST.confirm('Not saved', 'Your changes could not be saved. Go on and lose them?', function () {
+        if (ST.where === 'cloud') ST.dropDraft(ST.fileName);
+        go();
+      }, 'Go on');
     });
   };
   /* Save, asking where the first time (the device is the default). */
@@ -387,19 +417,25 @@
       var cl = el('button', { class: 'card', onclick: function () { if (cloud.signed_in) pick('cloud'); else ST.toast('Sign in to your PyCmd account first (Learn › Account).', 4000); } },
         el('div', { class: 'big', text: '☁️' }), el('b', { text: 'In your cloud' }),
         el('small', { text: cloud.signed_in ? 'Opens on your other devices. 2.5 MB for everything.' : 'Sign in to your PyCmd account to use it.' }));
-      var warn = el('div', {}), fits = true;
+      var warn = el('div', {}), fits = true, asked = 0, known = null;   // known: what the app answered for this name and place
       function pick(w) { where = w; show(); }
       function show() {
-        var w = where, clean = ST.cleanName(name.value);
+        var w = where, typed = name.value.trim() || 'My game', n = ++asked;
+        PC.call('game_name', { name: typed, where: w, mine: ST.where === w ? ST.fileName : '' }).then(function (r) {
+          if (n !== asked || !r || !r.ok) return;
+          known = { where: w, typed: typed, exists: r.exists }; draw(w, r);
+        });
+      }
+      function draw(w, r) {
+        var clean = r.name;
         dev.style.outline = w === 'device' ? '2px solid var(--s-accent)' : ''; cl.style.outline = w === 'cloud' ? '2px solid var(--s-accent)' : '';
         warn.innerHTML = '';
-        var mine = (w === 'cloud' ? cloud.games : info.games) || [];
-        var clash = clean !== ST.fileName || ST.where !== w ? mine.filter(function (x) { return x.name === clean; })[0] : null;
+        var clash = r.exists ? { name: r.exists, bytes: r.bytes } : null;
         if (w === 'cloud') {
           var used = cloud.used || 0, after = used - (clash ? clash.bytes : 0) + kb * 1024;
           var pct = Math.min(100, Math.round(after / limit * 100)); fits = after <= limit && kb <= 100;
           if (kb > 100) warn.appendChild(el('p', { class: 'warn', text: '⚠ One cloud file can be at most 100 KB and this game is ' + kb + ' KB. Save it on the device.' }));
-          var other = (cloud.games || []).filter(function (x) { return x.name !== clean; });
+          var other = (cloud.games || []).filter(function (x) { return x.name !== (r.exists || clean); });
           warn.appendChild(el('p', { class: 'warn', text: '⚠ Cloud storage holds 2.5 MB for all your files. This game is ' + kb + ' KB' +
             (kb > 120 ? ' - pictures and sounds make games big, so it fills up fast.' : '.') }));
           warn.appendChild(el('div', { class: 'gauge' + (fits ? '' : ' full') }, el('i', { style: 'width:' + pct + '%' })));
@@ -409,7 +445,7 @@
           fits = true;
           warn.appendChild(el('p', { class: 'note', text: 'Saved as ' + clean + '.pcgame in the creator folder of your workspace - the Files tab shows it.' }));
         }
-        if (clash) warn.appendChild(el('p', { class: 'warn', text: '⚠ A game called "' + clean + '" is already ' + (w === 'cloud' ? 'in your cloud' : 'on this device') + ' - saving replaces it.' }));
+        if (clash) warn.appendChild(el('p', { class: 'warn', text: '⚠ A game called "' + r.exists + '" is already ' + (w === 'cloud' ? 'in your cloud' : 'on this device') + ' - saving replaces it.' }));
       }
       name.addEventListener('input', show);
       var body = el('div', {}, el('div', { class: 'field' }, el('label', { text: 'Name' }), name),
@@ -418,7 +454,8 @@
       ST.sheet('Save game', body, [{ text: 'Cancel' }, { text: 'Save', cls: 'primary', run: function () {
         if (ST.game !== game) return;   // another game was opened while this form was up
         if (where === 'cloud' && !fits) { ST.toast('That is more than your cloud has room for.'); return false; }
-        $('gname').value = name.value.trim() || 'My game'; ST.save(where);
+        var typed = name.value.trim() || 'My game';
+        $('gname').value = typed; ST.save(where, false, known && known.where === where && known.typed === typed && known.exists || undefined);
         PC.call('settings', { set: { save_to: where } });
       } }], { sticky: true });
     });
@@ -428,7 +465,7 @@
     ST.game = checked; ST.where = where || 'device'; ST.sceneId = ST.game.scenes[0].id; ST.sel = [];
     ST.fileName = fileName || ''; if (fileName) ST.game.name = fileName;   // the file's name is the game's name (a renamed file keeps its old name inside)
     ST.resetHistory(); ST.dirty = false; ST.pristine = false; ST.savedAt = Date.now(); ST.clip = (ST.game.clips || [])[0] || null;
-    ST.activeLayer = ''; ST.pose = null; ST.filter = '';
+    ST.activeLayer = ''; ST.pose = null; ST.filter = ''; ST.draftName = null;
     if (fileName) { try { localStorage.setItem('pc.last', JSON.stringify({ name: fileName, where: ST.where })); } catch (e) {} }
     $('gname').value = ST.game.name || 'My game';
     if (ST.mountView) ST.mountView();
@@ -471,6 +508,7 @@
               if (!x.ok) return ST.toast(x.error);
               try { ST.load(x.game, r.where, r.name); } catch (e) { return ST.toast('That game is damaged: ' + e.message, 4000); }
               s.close(); ST.toast('Opened ' + r.name);
+              if (r.where === 'cloud') ST.offerDraft(r.name);
             });
           });
         } }, el('span', { class: 'ic', text: r.where === 'cloud' ? '☁️' : r.mode === '3d' ? '🧊' : '🎮' }),
@@ -487,11 +525,14 @@
           } }),
           el('button', { class: 'mini', text: '🗑', title: 'Delete', onclick: function (e) {
             e.stopPropagation();
-            ST.confirm('Delete ' + r.name + '?', 'It is removed from ' + (r.where === 'cloud' ? 'your cloud' : 'this device') + ' for good.', function () {
+            var after = r.where === 'cloud' ? 'It is removed from your cloud for good.' : r.bytes > 5 * 1048576 ? 'It is too big for Time Machine to keep: this is for good.' : 'It is removed from this device. Time Machine keeps a copy.';
+            ST.confirm('Delete ' + r.name + '?', after, function () {
               PC.call('game_delete', { name: r.name, where: r.where }).then(function (x) {
                 ST.toast(x.ok === false ? x.error : 'Deleted');
                 // the game on the screen lost its file: it is a new, unsaved game now (not one a later autosave quietly brings back)
-                if (x.ok !== false && ST.where === r.where && ST.fileName === r.name) { ST.fileName = ''; ST.markDirty(); }
+                // pristine: leaving must not save the deleted game again (until it is changed)
+                if (x.ok !== false && ST.where === r.where && ST.fileName === r.name) { clearTimeout(ST.autoT); ST.fileName = ''; ST.markDirty(); ST.pristine = true; }
+                if (x.ok !== false && r.where === 'cloud') ST.dropDraft(r.name);
                 s.close(); ST.openSheet();
               });
             });

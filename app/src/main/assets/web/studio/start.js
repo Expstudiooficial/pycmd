@@ -320,8 +320,13 @@
       grip.addEventListener('pointermove', move); grip.addEventListener('pointerup', up); grip.addEventListener('pointercancel', up);
     });
     document.addEventListener('keydown', keys);
-    window.addEventListener('beforeunload', function () { if (ST.dirty && ST.where !== 'cloud' && ST.fileName) ST.save('device', true); });
-    document.addEventListener('visibilitychange', function () { if (document.hidden && ST.dirty && ST.where !== 'cloud' && ST.fileName) ST.save('device', true); });
+    function leaving() {
+      if (ST.where === 'cloud') ST.draftNow();
+      else if (ST.dirty && (ST.fileName || !ST.pristine)) ST.save('device', true);
+    }
+    window.addEventListener('beforeunload', leaving);
+    window.addEventListener('pagehide', function () { ST.draftNow(); });
+    document.addEventListener('visibilitychange', function () { if (document.hidden) leaving(); });
     new ResizeObserver(function () { ST.redraw(); }).observe($('viewport'));
   }
   function typing() {
@@ -421,7 +426,11 @@
       return PC.call('games', {}).then(function (info) {
         var newest = (info.games || [])[0];
         var want = last && (last.where === 'cloud' || (info.games || []).some(function (g) { return g.name === last.name; })) ? last : newest ? { name: newest.name, where: 'device' } : null;
-        if (!want) { ST.load(first, 'device'); ST.dirty = false; ST.pristine = true; ST.showSaved(); setTimeout(ST.newSheet, 300); return; }
+        if (!want) {
+          ST.load(first, 'device'); ST.dirty = false; ST.pristine = true; ST.showSaved();
+          PC.call('draft_list', {}).then(function (r) { if (!(r && r.drafts && r.drafts.length)) setTimeout(ST.newSheet, 300); });
+          return;
+        }
         return PC.call('game_load', { name: want.name, where: want.where }).then(function (r) {
           if (r.ok) { try { ST.load(r.game, want.where, want.name); return; } catch (e) { r = { error: 'Your last game is damaged: ' + e.message }; } }
           ST.load(first, 'device'); ST.pristine = true; ST.toast(r.error || 'Could not open your last game.', 4000);
@@ -431,7 +440,15 @@
       // whatever went wrong, the editor must still come up with a game in it
       if (!ST.game) { try { ST.load(ST.TEMPLATES.empty2d.make(), 'device'); ST.pristine = true; } catch (x) {} }
       ST.toast('Start-up problem: ' + (e && e.message || e), 5000);
-    }).then(function () { if (ST.game) { ST.showDock('events'); ST.showPanel('pCenter'); } });
+    }).then(function () { if (ST.game) { ST.showDock('events'); ST.showPanel('pCenter'); } }).then(function () {
+      // changes to a cloud game that were never saved there (the app was closed, or the cloud was out of reach)
+      return PC.call('draft_list', {}).then(function (r) {
+        var drafts = (r && r.drafts) || [];
+        if (!drafts.length) return;
+        var open = drafts.filter(function (d) { return ST.where === 'cloud' && d.name === ST.fileName; })[0];
+        ST.offerDraft((open || drafts[0]).name);
+      });
+    });
   }
   if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', start); else start();
 }());

@@ -993,7 +993,8 @@ check("retire does nothing when there is no old plugin", call("retire")["result"
 
 say("\n== Creator hardening ==")
 check("a Windows device name is not a game name", creator_main._clean_name("con") != "con" and creator_main._clean_name("NUL.x").upper() != "NUL.X")
-check("accents lose the mark, not the letter", creator_main._clean_name("Čaša") == "Casa", creator_main._clean_name("Čaša"))
+check("letters of every language stay", creator_main._clean_name("Čaša игра 1 (2)?*") == "Čaša игра 1 (2)", creator_main._clean_name("Čaša игра 1 (2)?*"))
+check("the cloud only takes plain letters", creator_main._cloud_name("Čaša (2)..x") == "Casa 2.x", creator_main._cloud_name("Čaša (2)..x"))
 check("a path cannot load any file, only a game", not call("game_load", {"path": ".pycmd/creator.json"})["result"]["ok"])
 check("nor climb out", not call("game_load", {"path": "../../etc/passwd"})["result"]["ok"])
 check("a client-made project id cannot dodge the limit or the shape", not call("save_project", {"id": "../x", "project": {"name": "a", "language": "python", "blocks": []}})["result"]["ok"])
@@ -1022,6 +1023,58 @@ check("and removes the old plugin", not os.path.isdir(old))
 check("a page-chosen new project id is accepted when it is well formed",
       call("save_project", {"id": "mine1", "project": {"name": "z", "language": "python", "blocks": []}})["result"]["ok"])
 check("a Windows-reserved export name is renamed", call("game_export", {"name": "com1", "html": "<!doctype html><html></html>"})["result"]["path"] != "creator/com1.html")
+
+say("\n== Creator never takes one game for another ==")
+import json as _json
+folder = os.path.join(workspace, "creator")
+
+
+def put(file_name, mark):
+    with open(os.path.join(folder, file_name + ".pcgame"), "w", encoding="utf-8") as handle:
+        _json.dump({"format": "pycmd-studio", "name": "inside", "scenes": [{"name": mark}]}, handle)
+
+
+def mark_of(file_name):
+    with open(os.path.join(folder, file_name + ".pcgame"), encoding="utf-8") as handle:
+        return _json.load(handle)["scenes"][0]["name"]
+
+
+def mine(mark):
+    return {"format": "pycmd-studio", "scenes": [{"name": mark}]}
+
+
+put("game 1", "MINE"); put("game (1)", "DOWNLOADED"); put("My game [1]", "LONE"); put("Casa", "CASA"); put("Mario", "MARIO")
+loaded = call("game_load", {"name": "game (1)"})["result"]
+check("'game (1)' opens itself", loaded["game"]["scenes"][0]["name"] == "DOWNLOADED" and loaded["game"]["name"] == "game (1)", loaded)
+check("a file with any name opens", call("game_load", {"name": "My game [1]"})["result"]["ok"])
+check("and saves back into itself", call("game_save", {"game": mine("LONE2"), "name": "My game [1]", "mine": "My game [1]"})["result"]["name"] == "My game [1]" and mark_of("My game [1]") == "LONE2")
+check("'game (1)' deletes itself only", call("game_delete", {"name": "game (1)"})["result"]["ok"] and mark_of("game 1") == "MINE"
+      and not os.path.exists(os.path.join(folder, "game (1).pcgame")))
+check("and a lone odd name deletes", call("game_delete", {"name": "My game [1]"})["result"]["ok"])
+for bad in ("../Casa", ".hidden", "sub/x", ""):
+    check(f"delete refuses {bad!r}", not call("game_delete", {"name": bad})["result"]["ok"])
+import pycmd_history
+kept = pycmd_history.api("files", {}, workspace)
+check("Time Machine keeps what was deleted", "game (1).pcgame" in _json.dumps(kept), kept)
+r = call("game_save", {"game": mine("NEW"), "name": "Čaša"})["result"]
+check("Čaša is its own game, not Casa", r["ok"] and r["name"] == "Čaša" and mark_of("Casa") == "CASA", r)
+r = call("game_save", {"game": mine("NEW"), "name": "mario"})["result"]
+check("mario asks before it replaces Mario", not r["ok"] and r["exists"] == "Mario" and mark_of("Mario") == "MARIO"
+      and not os.path.exists(os.path.join(folder, "mario.pcgame")), r)
+r = call("game_name", {"name": "mario", "where": "device"})["result"]
+check("the page is told before anything is written", r["exists"] == "Mario", r)
+r = call("game_save", {"game": mine("NEW"), "name": "mario", "unique": True})["result"]
+check("a quiet save takes a free name", r["name"] == "mario 2" and mark_of("Mario") == "MARIO", r)
+r = call("game_save", {"game": mine("NEW"), "name": "mario", "replace": "Mario"})["result"]
+check("and replaces when told", r["name"] == "Mario" and mark_of("Mario") == "NEW", r)
+check("rename cannot land on another game", not call("game_rename", {"name": "Casa", "to": "MARIO"})["result"]["ok"])
+check("rename can change capitals", call("game_rename", {"name": "Casa", "to": "casa"})["result"]["name"] == "casa")
+
+check("a draft is kept", call("draft_save", {"name": "Cloudy", "game": mine("DRAFT")})["result"]["ok"])
+check("and listed", [d["name"] for d in call("draft_list", {})["result"]["drafts"]] == ["Cloudy"])
+check("and given back", call("draft_get", {"name": "Cloudy"})["result"]["game"]["scenes"][0]["name"] == "DRAFT")
+call("draft_delete", {"name": "Cloudy"})
+check("and dropped", call("draft_list", {})["result"]["drafts"] == [])
 check("C runs on the built-in interpreter (tempfile was never imported)", creator_main.run_builtin("#include <stdio.h>\nint main(){printf(\"hi\\n\");return 0;}", ".c")["output"] == "hi\n")
 check("workspace_files stops at 300", len(call("workspace_files")["result"]["files"]) <= 300)
 

@@ -20,6 +20,77 @@ const check = (name, ok, detail) => {
   if (!ok) failures += 1;
 };
 
+/* Creator Studio with the real Python for the device's games, and a pretend cloud. */
+async function studio(browser) {
+  console.log('== Creator Studio: games are not lost ==');
+  const ws = fs.mkdtempSync(path.join(require('os').tmpdir(), 'studio-ui-'));
+  const dir = path.join(ws, 'creator'); fs.mkdirSync(dir);
+  const game = (name, mark) => ({ format: 'pycmd-studio', mode: '2d', name, scenes: [{ id: mark, name: mark, objects: [], scripts: [] }] });
+  const file = (n) => path.join(dir, n + '.pcgame');
+  const mark = (n) => JSON.parse(fs.readFileSync(file(n), 'utf-8')).scenes[0].id;
+  fs.writeFileSync(file('Casa'), JSON.stringify(game('Casa', 'PRECIOUS')));
+  const cloud = { Cloudy: game('Cloudy', 'c1') };
+  const py = (name, payload) => JSON.parse(execFileSync(process.env.PYTHON || 'python3', [BRIDGE, ws, name], { input: payload, encoding: 'utf-8' }));
+  const ctx = await browser.newContext({ viewport: { width: 1200, height: 800 } });
+  await ctx.exposeFunction('__studioCall', (name, payload) => {
+    const p = JSON.parse(payload);
+    if (name === 'game_load' && p.where === 'cloud') return { ok: true, game: cloud[p.name] };
+    return py(name, payload);
+  });
+  await ctx.addInitScript(() => {
+    if (window.top !== window) return;
+    window.PyCreator = { call: (n, p) => window.__studioCall(n, JSON.stringify(p || {})), open: () => {} };
+  });
+  let page;
+  const open = async () => {
+    page = await ctx.newPage(); page.errors = []; page.on('pageerror', (e) => page.errors.push(e.message));
+    await page.goto('file://' + path.join(ROOT, 'app/src/main/assets/web/studio.html'));
+    await page.waitForFunction(() => window.ST && window.ST.game, null, { timeout: 20000 });
+    await page.waitForTimeout(800);
+  };
+  const press = async (text) => { await page.locator('.sheet button', { hasText: text }).last().click(); await page.waitForTimeout(700); };
+
+  await open();
+  await page.evaluate(() => ST.load(ST.TEMPLATES.empty2d.make(), 'device'));   // a new game, not the Casa that opened
+  await page.fill('#gname', 'casa'); await page.press('#gname', 'Enter');
+  await page.click('#bSave'); await page.waitForTimeout(800);
+  // whichever way the form was reached, the other game is not touched without a yes
+  if (await page.locator('.sheet', { hasText: 'Save game' }).count()) {
+    check('the save form says it would replace Casa', /"Casa" is already on this device/.test(await page.locator('.sheet').last().innerText()));
+    await press('Cancel');
+  }
+  check('and Casa is untouched', mark('Casa') === 'PRECIOUS');
+  await page.evaluate(() => ST.save('device'));
+  await page.waitForTimeout(600);
+  check('a save onto another game asks first', await page.locator('.sheet', { hasText: 'Replace "Casa"?' }).count() === 1 && mark('Casa') === 'PRECIOUS');
+  await press('Cancel');
+
+  // delete the open game, then go elsewhere: it stays deleted
+  await page.evaluate(() => { document.querySelectorAll('.shade').forEach((s) => s._close()); });
+  fs.writeFileSync(file('Gone'), JSON.stringify(game('Gone', 'g')));
+  await page.evaluate(() => PC.call('game_load', { name: 'Gone' }).then((r) => ST.load(r.game, 'device', 'Gone')));
+  await page.evaluate(() => ST.openSheet()); await page.waitForTimeout(600);
+  await page.locator('.item', { has: page.locator('.nm', { hasText: 'Gone' }) }).locator('[title=Delete]').click();
+  await press('Delete');
+  await page.locator('.item', { has: page.locator('.nm', { hasText: 'Casa' }) }).click(); await page.waitForTimeout(900);
+  check('a deleted game is not saved again on leaving', !fs.existsSync(file('Gone')), fs.readdirSync(dir));
+
+  // a cloud game: unsaved changes are kept on the device
+  await page.evaluate(() => PC.call('game_load', { name: 'Cloudy', where: 'cloud' }).then((r) => { ST.load(r.game, 'cloud', 'Cloudy'); ST.scene().name = 'CHANGED'; ST.touched(); }));
+  await page.waitForTimeout(2500);
+  check('a draft is written', py('draft_list', '{}').drafts.length === 1);
+  await page.close(); await open();
+  check('and offered when Studio opens again', await page.locator('.sheet', { hasText: 'Bring them back?' }).count() === 1);
+  await press('Bring them back');
+  check('the changes come back, still unsaved', await page.evaluate(() => ST.scene().name === 'CHANGED' && ST.dirty && ST.where === 'cloud'));
+  await page.close(); await open();
+  await press('Throw them away');
+  check('thrown away, it is not asked again', py('draft_list', '{}').drafts.length === 0);
+  check('no page errors in Studio', page.errors.length === 0, page.errors);
+  await ctx.close();
+  fs.rmSync(ws, { recursive: true, force: true });
+}
+
 (async () => {
   const browser = await chromium.launch();
   const page = await browser.newPage({ viewport: { width: 1300, height: 800 } });
@@ -112,6 +183,7 @@ const check = (name, ok, detail) => {
   await phone.evaluate(() => document.querySelector('.nav [data-v=blocks]').click());
   check('the Blocks tab shows the palette', await phone.evaluate(() => document.querySelector('.palette').offsetHeight > 200));
 
+  await studio(browser);
   await browser.close();
   fs.rmSync(STATE, { recursive: true, force: true });
   console.log(failures ? `\n${failures} creator panel checks failed` : '\nall creator panel checks passed');

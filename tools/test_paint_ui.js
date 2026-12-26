@@ -110,8 +110,52 @@ async function run(browser, name, ctxOpts) {
   ok(errs.length === 0, name + ': zero page/console errors' + (errs.length ? ' -> ' + errs.join(' | ') : ''));
   await ctx.close();
 }
+/* saving: "Saved" only once the app says so, a failed save is made again, a deleted design stays deleted */
+async function saving(browser) {
+  const ctx = await browser.newContext(), page = await ctx.newPage(), errs = [];
+  page.on('pageerror', e => errs.push(e.message));
+  await ctx.addInitScript(() => {
+    const load = () => JSON.parse(localStorage.getItem('__app') || '{}');
+    window.PyTool = { agent: (call, body) => {
+      const store = load();
+      if (call === 'store_put') {
+        if (localStorage.getItem('__full')) return Promise.resolve({ ok: false, error: 'No space left.' });
+        Object.entries(body.items).forEach(([k, v]) => { if (v === null) delete store[k]; else store[k] = v; });
+        localStorage.setItem('__app', JSON.stringify(store));
+      }
+      return Promise.resolve({ ok: true, data: store });
+    } };
+  });
+  await page.goto(URL); await page.waitForSelector('#tools button'); await page.waitForTimeout(500);
+  const app = () => page.evaluate(() => JSON.parse(localStorage.getItem('__app') || '{}'));
+  const designs = async () => Object.keys(await app()).filter(k => k.startsWith('paint.d.'));
+  const st = () => page.textContent('#st');
+  const reload = async () => { await page.reload(); await page.waitForSelector('#tools button'); await page.waitForTimeout(700); };
+  const rename = async n => { await page.fill('#name', n); await page.waitForTimeout(1300); };
+  await rename('First');
+  ok(await st() === 'Saved' && (await designs()).length === 1, 'saved once the app confirmed it');
+  ok(await page.evaluate(() => !Object.keys(localStorage).some(k => k.startsWith('pt.paint.d'))), 'no copy of the design is left in page storage');
+  await page.evaluate(() => localStorage.setItem('__full', '1')); await rename('Second');
+  ok(await st() === 'Not saved' && /Could not save/.test(await page.textContent('.toast')), 'a refused save says so: ' + await st());
+  await page.evaluate(() => localStorage.removeItem('__full')); await reload();
+  ok(await page.inputValue('#name') === 'Second' && Object.values(await app()).some(v => v.includes('"name":"Second"')), 'the refused save is made again after a restart');
+  // the only design is deleted
+  const first = await page.evaluate(() => __studio.doc().id);
+  await page.click('#gal'); await page.click('[data-g="del"]'); await page.locator('button', { hasText: /^(Delete|OK|Yes)$/ }).last().click(); await page.waitForTimeout(900);
+  const idx = JSON.parse((await app())['paint.index']);
+  ok(!idx.some(q => q.id === first) && !(await designs()).includes('paint.d.' + first), 'deleting the only design does not bring it back');
+  await reload();
+  ok(!(await designs()).includes('paint.d.' + first), 'nor after a restart');
+  // a design an older version could only keep in page storage
+  await page.evaluate(() => localStorage.setItem('pt.paint.d.old1', JSON.stringify({ v: 1, id: 'old1', name: 'Only here', w: 100, h: 100, bg: { mode: 'color', c: '#fff' }, layers: [] })));
+  await reload();
+  ok((await designs()).includes('paint.d.old1') && await page.evaluate(() => !localStorage.getItem('pt.paint.d.old1')), 'a design left in page storage moves to the app');
+  ok(errs.length === 0, 'saving: no page errors ' + errs.join(' | '));
+  await ctx.close();
+}
 (async () => {
   const browser = await chromium.launch();
+  await saving(browser);
   await run(browser, 'desktop', { viewport: { width: 1280, height: 760 } });
   await run(browser, 'phone', { viewport: { width: 400, height: 800 }, isMobile: true, hasTouch: true });
   await browser.close(); console.log(fails ? fails + ' FAILED' : 'ALL PASSED'); process.exit(fails ? 1 : 0);
