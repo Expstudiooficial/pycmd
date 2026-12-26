@@ -1069,6 +1069,8 @@ class _Checker:
             module = self.real_module(name)
             if module is None or hasattr(module, attr) or attr in given:
                 continue
+            if hasattr(module, "__path__") and importlib.util.find_spec(f"{name}.{attr}"):    # collections.abc
+                continue
             close = difflib.get_close_matches(attr, [m for m in dir(module) if m[0] != "_"], 1, 0.7)
             line, col, end = self.span(node)
             fix = None

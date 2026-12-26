@@ -80,6 +80,19 @@ function start() {
   check(await page.evaluate(() => edText()) === 'never saved <b>é', 'unsaved text is back after a crash, in front');
   check(JSON.stringify(await page.evaluate(() => Ed.open.map((f) => [f.name, f.dirty]))) === '[["a.py",true],["b.py",false],["untitled-1.py",true]]',
     'all tabs are back: ' + (await names(page)).join(' | '));
+  // an error on the console can be explained, and points back at the file
+  fs.writeFileSync(path.join(work, 'crash.py'), 'score = 5\nprint("Score: " + scor)\n');
+  await page.evaluate(() => edOpenPath('crash.py', false));
+  await page.evaluate(() => { edRun(); });
+  await page.locator('#conExplain').waitFor({ timeout: 20000 });
+  await page.locator('#conExplain').click();
+  const told = page.frameLocator('iframe[src*="explain.html"]');
+  await told.getByText("does not know the name 'scor'").first().waitFor({ timeout: 8000 }).catch(async (e) => { console.log('the page says: ' + await told.locator('body').innerText()); throw e; });
+  check(true, 'a crash is explained from the console');
+  if (process.argv[3]) await page.screenshot({ path: process.argv[3] });
+  await told.getByText('Open at line 2').click();
+  await page.waitForFunction(() => edCurrent() && edCurrent().name === 'crash.py' && PyCmd.state.tab === 'editor');
+  check(true, 'and leads back to the line');
   if (process.argv[2]) await page.screenshot({ path: process.argv[2] });
   check(errors.length === 0, 'no page errors ' + errors);
   await browser.close();

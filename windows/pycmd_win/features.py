@@ -529,16 +529,23 @@ def _h_tool_save(host, payload):
     import re
     from . import files
 
-    name = re.sub(r"[^A-Za-z0-9 ._-]", "_", str(payload.get("name") or "file.txt")).strip(". ")[:80] or "file.txt"
+    name = re.sub(r"[^\w .-]", "_", str(payload.get("name") or "file.txt")).strip(". ")[:80] or "file.txt"
     data = str(payload.get("data") or "")
     raw = base64.b64decode(data) if payload.get("base64") else data.encode("utf-8")
     if len(raw) > 30 * 1024 * 1024:
         return {"ok": False, "error": "too big"}
     folder = os.path.join(files.root(), "tools")
     os.makedirs(folder, exist_ok=True)
-    with open(os.path.join(folder, name), "wb") as handle:
-        handle.write(raw)
-    return {"ok": True, "path": "tools/" + name}
+    stem, ending = os.path.splitext(name)
+    for number in range(1, 10000):   # a second one becomes "name (2).csv": a page never replaces a file that is there
+        name = f"{stem} ({number}){ending}" if number > 1 else name
+        try:
+            with open(os.path.join(folder, name), "xb") as handle:
+                handle.write(raw)
+            return {"ok": True, "path": "tools/" + name}
+        except FileExistsError:
+            continue
+    return {"ok": False, "error": "there are too many files with that name"}
 
 
 def _h_creator_asset(host, payload):

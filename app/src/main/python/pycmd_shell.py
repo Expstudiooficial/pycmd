@@ -24,7 +24,9 @@ your namespace.
 
 from __future__ import annotations
 
+import fnmatch
 import os
+import re
 import shutil
 import sys
 import time
@@ -192,9 +194,20 @@ def _cmd_tail(args: list) -> int:
 def _partial(args: list, which: str) -> int:
     count = 10
     names = []
-    for arg in args:
-        if arg.startswith("-") and arg[1:].isdigit():
-            count = int(arg[1:])
+    rest = list(args)
+    while rest:
+        arg = rest.pop(0)
+        number = re.fullmatch(r"(?:-n|--lines=?)?(\d+)|-(\d+)", arg) if arg.startswith("-") else None
+        if arg in ("-n", "--lines"):
+            if not rest or not rest[0].isdigit():
+                _err(f"{which}: how many lines? e.g.  {which} -n 5 notes.txt")
+                return 1
+            count = int(rest.pop(0))
+        elif number:
+            count = int(number[1] or number[2])
+        elif arg.startswith("-") and len(arg) > 1:
+            _err(f"{which}: PyCmd does not know the option {arg}")
+            return 1
         elif arg.isdigit() and not names:
             count = int(arg)
         else:
@@ -425,20 +438,49 @@ def _cmd_find(args: list) -> int:
     if not args:
         _err("find: what are you looking for?")
         return 1
-    needle = args[0].lower()
-    root = _resolve(args[1]) if len(args) > 1 else os.getcwd()
+    # `find app` and the way other systems spell it: find . -name "*.py" -type f
+    kind, needle, plain, rest = "", None, [], list(args)
+    while rest:
+        arg = rest.pop(0)
+        if arg in ("-name", "-iname", "-type"):
+            if not rest:
+                _err(f"find: {arg} needs something after it")
+                return 1
+            value = rest.pop(0)
+            if arg != "-type":
+                needle = value.lower()
+            elif value in ("f", "d"):
+                kind = value
+            else:
+                _err("find: -type is f for files or d for folders")
+                return 1
+        elif arg.startswith("-") and len(arg) > 1:
+            _err(f"find: PyCmd does not know the option {arg}, so nothing was done")
+            return 1
+        else:
+            plain.append(arg)
+    exact = needle is not None
+    if exact or kind and plain and os.path.isdir(_resolve(plain[0])):
+        needle, where = needle or "*", plain[:1]
+    else:
+        needle, where = (plain[0].lower() if plain else "*"), plain[1:2]
+    root = _resolve(where[0]) if where else os.getcwd()
+    if not os.path.isdir(root):
+        _err(f"find: {where[0]} is not a folder")
+        return 1
+    glob = exact or any(c in needle for c in "*?[")
     hits = 0
     for folder, folders, files in os.walk(root):
         folders[:] = [d for d in folders if not d.startswith(".")]
-        for name in files + folders:
-            if needle in name.lower():
+        for name in ([] if kind == "d" else files) + ([] if kind == "f" else folders):
+            if fnmatch.fnmatchcase(name.lower(), needle) if glob else needle in name.lower():
                 _out("  " + _shorten(os.path.join(folder, name)))
                 hits += 1
                 if hits >= 200:
                     _out("  ... (stopping at 200)")
                     return 0
     if hits == 0:
-        _out(f"nothing matching '{args[0]}' under {_shorten(root)}")
+        _out(f"nothing matching '{needle}' under {_shorten(root)}")
     return 0
 
 
@@ -1005,10 +1047,23 @@ _SKIP_DIRS = {".git", "node_modules", "__pycache__", ".venv", "venv", "build", "
 
 
 def _cmd_grep(args: list) -> int:
-    import re
-
-    flags = re.IGNORECASE if "-i" in args else 0
-    words = [a for a in args if a != "-i"]
+    # -n and -r are what it does anyway: line numbers, and folders all the way down
+    known, words, plain = set(), [], False
+    for arg in args:
+        if plain or not arg.startswith("-") or arg == "-":
+            words.append(arg)
+        elif arg == "--":
+            plain = True
+        elif set(arg[1:]) <= set("inrRHEFwl"):
+            known |= set(arg[1:])
+        else:
+            _err(f"grep: PyCmd does not know the option {arg}")
+            return 1
+    flags = re.IGNORECASE if "i" in known else 0
+    if words and "F" in known:
+        words[0] = re.escape(words[0])
+    if words and "w" in known:
+        words[0] = rf"\b(?:{words[0]})\b"
     if not words:
         _err("grep <pattern> [file or folder] [-i]   e.g.  grep TODO   ·   grep \"def \\w+\" src -i")
         return 1
@@ -1018,6 +1073,9 @@ def _cmd_grep(args: list) -> int:
         _err(f"grep: {error}")
         return 1
     root = _resolve(words[1]) if len(words) > 1 else os.getcwd()
+    if not os.path.exists(root):
+        _err(f"grep: {words[1]}: no such file or folder")
+        return 1
     files = [root] if os.path.isfile(root) else []
     if os.path.isdir(root):
         for folder, dirs, names in os.walk(root):
@@ -1035,6 +1093,10 @@ def _cmd_grep(args: list) -> int:
             continue
         for number, line in enumerate(text.splitlines(), 1):
             if pattern.search(line):
+                if "l" in known:        # only the names of the files
+                    _out(_shorten(path))
+                    shown += 1
+                    break
                 _out(f"{_shorten(path)}:{number}: {line.strip()[:200]}")
                 shown += 1
                 if shown >= 300:

@@ -665,6 +665,7 @@ async function edRun(options) {
   if (!file) { PyCmd.toast('Nothing to run.'); return; }
   const saved = await edSave(file);
   if (!saved) return;
+  conStartsNow(file.disk ? '' : file.path);
   go('console');
   const extra = options && options.constructor === Object ? options : {};
   const reply = await PyCmd.call('run.file', Object.assign({ path: file.path }, extra));

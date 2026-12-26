@@ -261,6 +261,7 @@ async function openInEditor(path, onDisk) {
  */
 async function runPath(path, name, toolchain) {
   go('console');
+  conStartsNow(/^([A-Za-z]:|[\\/])/.test(path) ? '' : path);
   const reply = await PyCmd.call('run.file', { path, toolchain: toolchain || '' });
   if (!reply.ok) PyCmd.toast(reply.error || 'that would not run');
   else PyCmd.toast('Running ' + (name || diskName(path)));

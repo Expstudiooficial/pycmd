@@ -38,11 +38,7 @@ def _bridge(action: str, **args):
 
 
 def _path(relative: str) -> str:
-    root = os.path.realpath(_state["workspace"])
-    full = os.path.realpath(os.path.join(root, (relative or "").lstrip("/\\")))
-    if full != root and not full.startswith(root + os.sep):
-        raise ValueError("paths stay inside the PyCmd workspace")
-    return full
+    return pycmd_mcp.workspace_path(_state["workspace"], relative)
 
 
 def _teach(name, first="", second="", third=""):
@@ -57,6 +53,8 @@ def files_list(path=""):
     folder = _path(path)
     rows = []
     for name in sorted(os.listdir(folder)):
+        if pycmd_mcp.hidden(name):
+            continue
         full = os.path.join(folder, name)
         rows.append({"name": name, "folder": os.path.isdir(full),
                      "size": 0 if os.path.isdir(full) else os.path.getsize(full)})
@@ -100,8 +98,11 @@ def make_folder(path):
 
 def files_search(text, path=""):
     hits = []
-    for folder, _dirs, names in os.walk(_path(path)):
+    for folder, dirs, names in os.walk(_path(path)):
+        dirs[:] = [d for d in dirs if not d.startswith(".")]
         for name in names:
+            if name.startswith("."):
+                continue
             full = os.path.join(folder, name)
             try:
                 with open(full, encoding="utf-8") as handle:
@@ -146,8 +147,15 @@ def plugins():
     return json.loads(pycmd_plugins.listing())
 
 
+def _saved_keys() -> list:
+    import pycmd_providers
+
+    return [e.get("key") for e in pycmd_providers._load(_state["workspace"]).values() if isinstance(e, dict) and e.get("key")]
+
+
 def build(version="") -> pycmd_mcp.Registry:
     r = pycmd_mcp.Registry("pycmd-android", version or "3")
+    r.secrets = _saved_keys
     r.instructions = (
         "You are connected to PyCmd on an Android phone. Files are in its workspace (paths "
         "are relative to it). run_python runs Python on the phone. learn_* is PyCmdTeach, "

@@ -24,6 +24,8 @@ const Con = {
   queue: [],
   history: [],
   at: -1,          // where the up-arrow has walked to; -1 means "not walking"
+  error: '',       // the end of what the last program wrote, and which file it was
+  script: '',
   draft: '',       // what was typed before the walk started
   waiting: false,  // a program is asking for a line
   running: false,
@@ -72,6 +74,8 @@ function Console(screen) {
     input,
     PyCmd.el('button', { class: 'small primary', id: 'conSend', text: 'Run',
                          onclick: () => conSend() }),
+    PyCmd.el('button', { class: 'small', id: 'conExplain', text: 'Explain this error', hidden: true,
+                         onclick: conExplain }),
     PyCmd.el('button', { class: 'small bad', id: 'conStop', text: 'Stop', hidden: true,
                          onclick: conStop }),
   );
@@ -108,6 +112,7 @@ function Console(screen) {
   screen.appendChild(wrap);
 
   conDrawBar();
+  conOfferExplain();
   setTimeout(() => input.focus(), 80);
 }
 
@@ -184,6 +189,24 @@ async function conComplete() {
   conHint(items.slice(0, 24).join('   ') + (items.length > 24 ? '   …' : ''));
 }
 
+/** Something new is run: the error before it is no longer the one to explain. */
+function conStartsNow(script) {
+  Con.error = ''; Con.script = script || '';
+  conOfferExplain();
+}
+
+function conOfferExplain() {
+  const node = document.getElementById('conExplain');
+  if (node) node.hidden = !(/^\s*File ".*", line \d+/m.test(Con.error) && /^(?:[A-Za-z_][\w.]*)?(?:Error|Exception|Iteration)\b/m.test(Con.error));
+}
+
+/** Explains the error on the console in plain words: the page finds the text and the script in the store. */
+async function conExplain() {
+  await PyCmd.call('agent.step', { call: 'store_put',
+    body: { items: { 'explain.open': JSON.stringify({ text: Con.error, path: Con.script }) } } });
+  go('explain');
+}
+
 function conHint(text) {
   const node = document.getElementById('conHint');
   if (!node) return;
@@ -203,6 +226,7 @@ async function conSend() {
   input.value = '';
   conHint('');
   Con.at = -1;
+  if (!Con.waiting) conStartsNow('');
 
   // A program is blocked on input(): this line is an answer, not a command.
   if (Con.waiting) {
@@ -365,6 +389,11 @@ function conWireEvents() {
   PyCmd.on('output', (event) => {
     if ((event.channel || 'console') !== 'console') return;
     conWrite(event.stream || 'stdout', event.text || '');
+    // A program's errors arrive mixed with what it prints, so the text itself says whether it was one.
+    if (event.stream !== 'stdin') {
+      Con.error = (Con.error + (event.text || '')).slice(-40000);
+      if (/Error|Exception|Iteration/.test((event.text || '') + Con.error.slice(-300))) conOfferExplain();
+    }
   });
 
   PyCmd.on('input-wanted', () => {
