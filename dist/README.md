@@ -1,17 +1,28 @@
 # Prebuilt APK
 
-`PyCmd-11.1.1.apk` — ready to install, nothing else needed.
+`PyCmd-11.2.0.apk` — ready to install, nothing else needed.
 
 | | |
 |---|---|
 | Package | `com.expstudio.pycmd.debug` |
-| Version | 11.1.1 |
+| Version | 11.2.0 |
 | Size | 27 MB |
 | Signed with | the key in [`keystore/`](../keystore/), committed so updates can install over it |
 | Works on | Android 7.0 (API 24) and newer, **arm64-v8a and x86_64** — every phone since about 2016, and emulators |
 | SHA-256 | see [SHA256SUMS.txt](SHA256SUMS.txt) |
 
 The universal APK, as in 2.7.0: one file for a phone and for an emulator.
+
+## What is new in 11.2.0
+
+- **Word suggestions** while you type code: tap a word instead of typing it.
+- **Check my code** finds mistakes before you run it, **Explain this error** says what went wrong in plain words, **Test my program** shows whether the right thing comes out. All offline.
+- **Step Through:** watch a program run line by line. **Time Machine:** earlier versions of your files, also deleted ones.
+- **Editor tabs**, and text you did not save comes back after the app was closed.
+- **Find Everything** searches files, notes, documents and chats. **Data** opens tables and databases that are on your phone.
+- **Security, please update:** the AI agent could read the saved API keys, and a document from somebody else could run code.
+- **Fixed:** Save as, Studio, Paint and the console could replace or delete the wrong thing; the cursor drifted away from its line on sharp screens.
+- **Cloud:** files take less room on the server and come back exactly as they were.
 
 ## What is new in 11.1.1
 
