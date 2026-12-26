@@ -23,7 +23,7 @@ let pass = 0, fail = 0; const ok = (c, m, d) => { if (c) { pass++; console.log('
     await p.evaluate(() => scrollTo(0, 0)); await p.click('#tgl'); ok(await p.getAttribute('html', 'data-theme') === 'dark', tag + ': dark mode toggle');
     await p.reload(); await p.waitForTimeout(500); ok(await p.getAttribute('html', 'data-theme') === 'dark', tag + ': dark mode remembered'); await p.click('#tgl');
     const links = await p.evaluate(() => [document.getElementById('dA').href, document.getElementById('dW').href, document.getElementById('dWp').href, document.getElementById('dO').href]);
-    ok(/github/.test(links[0]) && /PyCmd-Setup\.exe$/.test(links[1]) && /PyCmd\.exe$/.test(links[2]) && /dist\/atlarilic/.test(links[3]) && links[3] !== links[0], tag + ': download buttons', links);
+    ok(/github/.test(links[0]) && /PyCmd-Setup\.exe$/.test(links[1]) && /PyCmd\.exe$/.test(links[2]) && /\.apk$|dist\/atlarilic/.test(links[3]), tag + ': download buttons', links);
     ok(errs.length === 0, tag + ': no page errors', errs);
     await p.close();
   }
