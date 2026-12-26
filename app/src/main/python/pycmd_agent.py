@@ -55,6 +55,7 @@ def set_registry(registry, workspace: str = "") -> None:
     """Windows passes its MCP registry; Android builds its own on first use."""
     _REG["registry"] = registry
     _REG["workspace"] = workspace
+    registry.secrets = _secrets
     _extra(registry)
 
 
@@ -63,6 +64,7 @@ def _registry():
         import pycmd_mcp_android
 
         reg = pycmd_mcp_android.build("agent")
+        reg.secrets = _secrets
         _extra(reg)
         _REG["registry"] = reg
         _bridge = pycmd_mcp_android._bridge
@@ -79,11 +81,9 @@ def _registry():
 
 def _inside(path) -> str:
     """A workspace path, never outside it."""
-    root = os.path.realpath(_workspace())
-    full = os.path.realpath(os.path.join(root, str(path or "").replace("\\", "/").lstrip("/")))
-    if full != root and not full.startswith(root + os.sep):
-        raise ValueError("That path is outside the PyCmd workspace.")
-    return full
+    import pycmd_mcp
+
+    return pycmd_mcp.workspace_path(_workspace(), path)
 
 
 def _basics(reg) -> None:
@@ -147,6 +147,8 @@ def _basics(reg) -> None:
             dirs[:] = [d for d in dirs if not d.startswith(".") and d not in ("node_modules", "__pycache__")]
             for n in names:
                 full = os.path.join(base, n)
+                if n.startswith("."):
+                    continue
                 if q and q not in n.lower():
                     continue
                 if t:
@@ -242,7 +244,13 @@ def _get(url: str, data: bytes = None, limit: int = 3_000_000, agent: str = "") 
     req = urllib.request.Request(url, data=data, headers={
         "User-Agent": agent or UA, "Accept-Language": "en-US,en;q=0.9",
         "Accept": "text/html,application/xhtml+xml,application/json;q=0.9,*/*;q=0.8"})
-    with urllib.request.urlopen(req, timeout=20) as res:
+    class Hops(urllib.request.HTTPRedirectHandler):
+        def redirect_request(self, request, fp, code, msg, headers, newurl):   # a public page may point into the home network
+            if not re.match(r"^https?://", newurl) or _private(newurl):
+                raise ValueError("it leads to this device or the home network, which the agent may not open")
+            return super().redirect_request(request, fp, code, msg, headers, newurl)
+
+    with urllib.request.build_opener(Hops).open(req, timeout=20) as res:
         raw = res.read(limit)
         charset = res.headers.get_content_charset() or "utf-8"
     return raw.decode(charset, errors="replace")
@@ -420,19 +428,36 @@ def _private(url: str) -> bool:
     return False
 
 
-def needs_ok(name: str, args: dict) -> bool:
-    """Reading tools that could still send data out: web_fetch with a long query string."""
-    if name == "web_fetch":
-        import urllib.parse
+def _secrets() -> list:
+    """The saved AI keys: they go to their own provider and nowhere else."""
+    import pycmd_providers as P
 
-        return len(urllib.parse.urlsplit(str((args or {}).get("url", ""))).query) > 80
+    return [e.get("key") for e in P._load(_workspace()).values() if isinstance(e, dict) and e.get("key")]
+
+
+def needs_ok(name: str, args: dict, history: list = None) -> bool:
+    """Reading tools that still need the user's yes: opening an address can send something out, and some reach
+    beyond the workspace. An address the user wrote, or one that came from the web, is only being followed."""
+    if name.startswith("pycmd_disk") or name == "pycmd_env":
+        return True
+    if name in ("pycmd_search", "pycmd_hash") and str((args or {}).get("folder") or (args or {}).get("path") or ""):
+        return True
+    if name == "web_fetch":
+        url = str((args or {}).get("url", "")).strip()
+        seen = [str(m.get("content") or "") for m in history or [] if isinstance(m, dict) and (
+            m.get("role") == "user" or m.get("role") == "tool" and m.get("name") in ("web_search", "web_fetch"))]
+        return not any(re.search(re.escape(url) + r"(?![\w%&=?/#-])", text) for text in seen) if url else False
     return False
 
 
 def web_fetch(url: str = "", max_chars: int = 8000) -> dict:
+    import urllib.parse
+
     url = str(url or "").strip()
     if not re.match(r"^https?://", url):
         return {"ok": False, "error": "Give a full http(s) address."}
+    if any(key in url or urllib.parse.quote(key, safe="") in url for key in _secrets()):
+        return {"ok": False, "error": "That address contains one of the saved AI keys. It was not opened."}
     if _private(url):
         return {"ok": False, "error": "The agent may only open public web pages, not this device or the home network."}
     max_chars = max(500, min(30000, int(max_chars or 8000)))
@@ -935,7 +960,7 @@ def chat(messages: list, settings: dict, platform: str = "Android") -> dict:
             cut = text.find(name + "(")
             before = text[:cut].replace("TOOL", "").strip(" `\n") if cut > 0 else ""
         result.update(type="tool", tool=name, args=args if isinstance(args, dict) else {}, say=before.strip()[:2000],
-                      known=tool is not None, read_only=bool(tool and tool.read_only) and not needs_ok(name, args))
+                      known=tool is not None, read_only=bool(tool and tool.read_only) and not needs_ok(name, args, history))
     else:
         result["type"] = "final"
     return result
@@ -970,15 +995,37 @@ def _store_path() -> str:
     return os.path.join(folder, "tools-store.json")
 
 
+def _store_read() -> dict:
+    """The store. One that cannot be read is put aside, never taken for an empty one: the next save would wipe every
+    document in it. The copy from before the last save steps in."""
+    path = _store_path()
+    broken = False
+    for name in (path, path + ".bak"):
+        try:
+            with open(name, encoding="utf-8") as f:
+                data = json.load(f)
+            if isinstance(data, dict):
+                if broken:
+                    os.replace(path, f"{path}.damaged-{int(__import__('time').time())}")
+                    __import__("shutil").copyfile(name, path)
+                return data
+            broken = True
+        except FileNotFoundError:
+            if name == path:
+                broken = False
+                if not os.path.exists(path + ".bak"):
+                    return {}
+        except ValueError:
+            broken = True
+    if broken and os.path.exists(path):
+        os.replace(path, f"{path}.damaged-{int(__import__('time').time())}")
+    return {}
+
+
 def store_get(keys=None) -> dict:
     """What the tool pages keep (chats, settings, journal...), kept by the app so it survives restarts.
     keys: only these (a page checking what the AI agent changed, without reading everything)."""
-    try:
-        with open(_store_path(), encoding="utf-8") as f:
-            data = json.load(f)
-        data = data if isinstance(data, dict) else {}
-    except (OSError, ValueError):
-        data = {}
+    data = _store_read()
     if isinstance(keys, list):
         wanted = {str(k) for k in keys[:500]}
         data = {k: v for k, v in data.items() if k in wanted}
@@ -1008,6 +1055,8 @@ def _store_put(items: dict) -> dict:
     tmp = path + ".tmp"
     with open(tmp, "w", encoding="utf-8") as f:
         json.dump(data, f, separators=(",", ":"))
+    if os.path.exists(path):
+        os.replace(path, path + ".bak")
     os.replace(tmp, path)
     return {"ok": True, "bytes": size}
 

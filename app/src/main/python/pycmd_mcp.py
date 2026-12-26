@@ -16,6 +16,8 @@ from __future__ import annotations
 
 import hmac
 import json
+import os
+import re
 import secrets
 import threading
 import time
@@ -25,6 +27,28 @@ from urllib.parse import parse_qs, urlparse
 
 PROTOCOL = "2025-06-18"
 SUPPORTED = ("2025-06-18", "2025-03-26", "2024-11-05")
+
+
+# Hidden files somebody may well ask an agent to write; every other name with a dot in front is the app's or private.
+PLAIN = {".gitignore", ".gitattributes", ".editorconfig"}
+_PATHS = ("path", "folder", "file", "source", "target", "to", "from", "root", "cwd", "dir", "script", "name")
+
+
+def hidden(path) -> bool:
+    """Does this path go through something hidden? `.pycmd` holds the AI keys, chats and settings."""
+    parts = [part.strip().split(":")[0].rstrip(". ") for part in str(path or "").replace("\\", "/").split("/")]
+    return any(part.startswith(".") and part.lower() not in PLAIN or re.fullmatch(r"(?i)pycmd~\d+", part) for part in parts)
+
+
+def workspace_path(root: str, path) -> str:
+    """The full path of something in the workspace: never outside it, never hidden, links followed."""
+    root = os.path.realpath(root)
+    full = os.path.realpath(os.path.join(root, str(path or "").replace("\\", "/").lstrip("/")))
+    if full != root and not full.startswith(os.path.join(root, "")):
+        raise ValueError("That path is outside the PyCmd workspace.")
+    if hidden(path) or full != root and hidden(os.path.relpath(full, root)):
+        raise ValueError("Hidden files and folders are private: tools do not read or change them.")
+    return full
 
 
 class Tool:
@@ -59,6 +83,7 @@ class Registry:
         self.read_only = False
         self.calls: list = []
         self.instructions = ""
+        self.secrets = None     # a function giving texts (saved keys) that no answer may contain
 
     def add(self, *args, **kwargs) -> Tool:
         tool = Tool(*args, **kwargs)
@@ -72,6 +97,10 @@ class Registry:
         if self.read_only and not tool.read_only:
             return _text({"ok": False, "error": "PyCmd's MCP server is in read-only mode; "
                           f"{name} changes things. Switch read-only off in the MCP tab."}, True)
+        for key, value in (arguments or {}).items():
+            if key in _PATHS and isinstance(value, str) and (
+                    hidden(value) or os.path.isabs(value) and hidden(os.path.realpath(value))):
+                return _text({"ok": False, "error": "Hidden files and folders are private: tools do not read or change them."}, True)
         started = time.time()
         try:
             result = tool.fn(**(arguments or {}))
@@ -88,9 +117,21 @@ class Registry:
                         "mimeType": result.get("mime", "image/png")}]
             extra = {k: v for k, v in result.items() if k not in ("image", "mime")}
             if extra:
-                content.append({"type": "text", "text": json.dumps(extra)})
+                content.append({"type": "text", "text": self.clean(json.dumps(extra))})
             return {"content": content, "isError": failed}
-        return _text(result, failed)
+        reply = _text(result, failed)
+        reply["content"][0]["text"] = self.clean(reply["content"][0]["text"])
+        return reply
+
+    def clean(self, text: str) -> str:
+        """An answer goes to an AI company or another program: a saved key in it is blacked out."""
+        try:
+            found = [str(s) for s in (self.secrets() if self.secrets else []) if len(str(s)) >= 8]
+        except Exception:  # noqa: BLE001
+            found = []
+        for secret in found:
+            text = text.replace(secret, "[a saved key, hidden by PyCmd]")
+        return text
 
 
 def _text(result, failed=False):
