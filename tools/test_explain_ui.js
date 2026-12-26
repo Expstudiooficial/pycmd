@@ -1,10 +1,10 @@
-/* Run: cd app/src/main/assets && python3 -m http.server 8791 & ; NODE_PATH=$(npm root -g) node tools/test_explain_ui.js
+/* Run: cd app/src/main/assets && python3 -m http.server 8765 & ; NODE_PATH=$(npm root -g) node tools/test_explain_ui.js
    The Explain this error page on a phone (sync bridge) and a PC (promise bridge), backed by the real
    pycmd_explain and pycmd_check on a temporary workspace. SHOTS=<folder> saves pictures. */
 const { chromium } = require('playwright');
 const { execFileSync, spawnSync } = require('child_process');
 const fs = require('fs'), os = require('os'), path = require('path');
-const BASE = (process.env.URL || 'http://localhost:8791').replace(/\/+$/, ''), SHOTS = process.env.SHOTS;
+const BASE = (process.env.URL || 'http://localhost:8765').replace(/\/+$/, ''), SHOTS = process.env.SHOTS;
 const URL = /\.html$/.test(BASE) ? BASE : BASE + '/web/tools/explain.html';
 const PY = path.join(__dirname, '..', 'app', 'src', 'main', 'python');
 let fails = 0; const ok = (c, m) => { console.log((c ? 'PASS ' : 'FAIL ') + m); if (!c) fails++; };

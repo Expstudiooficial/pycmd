@@ -75,6 +75,8 @@ fun ConsoleScreen(
     onWrapChanged: (Boolean) -> Unit,
     onCompletions: suspend (String) -> List<String>,
     modifier: Modifier = Modifier,
+    /** The last program stopped with an error: explains it in plain words. Null when there is nothing to explain. */
+    onExplain: (() -> Unit)? = null,
 ) {
     var field by remember { mutableStateOf(TextFieldValue("")) }
     // A pasted program, kept out of the text field entirely. See TOO_BIG_TO_EDIT.
@@ -166,6 +168,10 @@ fun ConsoleScreen(
                 .background(MaterialTheme.colorScheme.surface)
                 .padding(horizontal = 10.dp, vertical = 8.dp),
         ) {
+            if (onExplain != null) {
+                GhostButton("Explain this error", PyIcons.Info, onExplain, Modifier.padding(bottom = 6.dp))
+            }
+
             if (awaitingInput) {
                 Text(
                     text = "Waiting for input()  -  type a line and send it",

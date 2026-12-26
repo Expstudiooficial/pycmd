@@ -81,6 +81,7 @@ fun PyCmdRoot(viewModel: MainViewModel = viewModel()) {
     val status by viewModel.engineStatus.collectAsState()
     val editorTabs by viewModel.editorTabs.collectAsState()
     val editorState = editorTabs.active
+    val crashed by viewModel.crashed.collectAsState()
     val filesState by viewModel.files.collectAsState()
     val packagesState by viewModel.packages.collectAsState()
     val serversState by viewModel.servers.collectAsState()
@@ -509,6 +510,7 @@ fun PyCmdRoot(viewModel: MainViewModel = viewModel()) {
                                 onClear = { consoleHost.eval("PyConsole.clear();") },
                                 onWrapChanged = { wrap -> consoleHost.eval("PyConsole.setWrap($wrap);") },
                                 onCompletions = viewModel::completionsFor,
+                                onExplain = if (crashed && !status.running) viewModel::openExplain else null,
                             )
                         }
                     }

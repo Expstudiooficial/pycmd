@@ -148,6 +148,22 @@ versions = pycmd_history.api("versions", {"path": "gone.txt"}, workspace)["versi
 pycmd_history.api("restore", {"path": "gone.txt", "id": next(v["id"] for v in versions if v["status"] != "deleted")}, workspace)
 check(has("gone.txt", "newest words"), "what rm deleted comes back as it was", versions)
 
+put("look/one.py", "import os\n# TODO first\nx = 1\n"); put("look/sub/two.py", "todo\n"); put("look/notes.txt", "a.b\naxb\n" + "line\n" * 20)
+for line, wanted, unwanted in (
+    ("head -n 2 look/one.py", ["import os", "TODO"], ["x = 1", "no such"]), ("head -n1 look/one.py", ["import os"], ["TODO"]), ("head -1 look/one.py", ["import os"], ["TODO"]),
+    ("tail -n 1 look/one.py", ["x = 1"], ["TODO"]), ("tail 1 look/one.py", ["x = 1"], ["TODO"]),
+    ("grep -n TODO look/one.py", ["2:"], ["no matches"]), ("grep -rn TODO look", ["one.py:2"], ["two.py"]), ("grep -rin todo look", ["one.py:2", "two.py:1"], []),
+    ("grep -l import look", ["one.py"], ["import os"]), ("grep -F a.b look/notes.txt", ["a.b"], ["axb"]), ("grep -- -x look/one.py", ["no matches"], ["option"]),
+    ("grep x look/none.py", ["no such file"], ["no matches"]),
+    ('find look -name "*.py"', ["one.py", "two.py"], ["notes"]), ("find look -type d", ["sub"], ["one.py"]), ("find look -name one.py", ["one.py"], ["two.py"]),
+    ('find "*.txt" look', ["notes.txt"], ["one.py"]), ("find ONE look", ["one.py"], ["two"]), ("find two", ["two.py"], ["one"]),
+):
+    said = run(line)[1]
+    check(all(w in said for w in wanted) and not any(u in said for u in unwanted), line, said)
+for line in ("head -c 5 look/one.py", "head -n", "find look -delete", "find look -exec rm x", "find -name", "find x look/none", "grep -Z x look"):
+    status, said = run(line)
+    check(status == "error" and has("look/one.py"), line, said)
+
 os.chdir(HERE)
 shutil.rmtree(outer)
 print(f"console files: {passed} passed, {failed} failed")

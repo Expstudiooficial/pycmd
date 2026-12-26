@@ -396,6 +396,12 @@ private const val TAG_VIEW = "ui"
 /** How long typing has to stop before Autosave writes the file. */
 private const val AUTOSAVE_DELAY_MS = 2000L
 
+private val PROGRAM_OUTPUT = setOf(OutputChunk.Stream.STDOUT, OutputChunk.Stream.STDERR)
+
+/** The line of a Python error that says where, and the last one:  `NameError: name 'x' is not defined`. */
+private val ERROR_PLACE = Regex("(?m)^\\s*File \".*\", line \\d+")
+private val ERROR_LINE = Regex("(?m)^(?:[A-Za-z_][\\w.]*)?(?:Error|Exception|Iteration)\\b")
+
 /** Remembered so a fork or a moved branch stays pointed at after a restart. */
 private const val KEY_UPDATE_SOURCE = "manifest-url"
 
@@ -476,6 +482,32 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
     val editorTabs: StateFlow<EditorTabs> = _tabs.asStateFlow()
 
     private val tabsFile = File(application.filesDir, "editor-tabs.json")
+
+    // The end of what the last program wrote, for "Explain this error".
+    private val errorText = StringBuilder()
+    private var lastScript: File? = null
+    private val _crashed = MutableStateFlow(false)
+    val crashed: StateFlow<Boolean> = _crashed.asStateFlow()
+
+    /** Something new is run: the error before it is no longer the one to explain. */
+    private fun startsNow(script: File?) {
+        synchronized(errorText) { errorText.setLength(0) }
+        lastScript = script
+        _crashed.value = false
+    }
+
+    private fun noteError(chunk: OutputChunk) {
+        if (chunk.channel != CONSOLE_CHANNEL || chunk.stream !in PROGRAM_OUTPUT) return
+        synchronized(errorText) {
+            errorText.append(chunk.text)
+            if (errorText.length > 60_000) errorText.delete(0, errorText.length - 40_000)
+            if (_crashed.value) return
+            val end = errorText.takeLast(chunk.text.length + 300)
+            if (("Error" in end || "Exception" in end || "Iteration" in end) && ERROR_PLACE.containsMatchIn(errorText) && ERROR_LINE.containsMatchIn(errorText)) {
+                _crashed.value = true
+            }
+        }
+    }
 
     /** The tab on the screen. */
     private val editorNow: EditorState get() = _tabs.value.active
@@ -593,6 +625,8 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                 delay(16)
             }
         }
+
+        viewModelScope.launch(Dispatchers.Default) { engine.output.collect(::noteError) }
 
         // A plugin's toast went into a flow nobody read, so api.toast() has
         // never shown anything. It does now.
@@ -1951,6 +1985,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         val trimmed = source.trim()
         if (trimmed.isEmpty()) return
         rememberHistory(trimmed)
+        startsNow(null)
         viewModelScope.launch {
             engine.echo(trimmed + "\n", OutputChunk.Stream.INPUT)
 
@@ -2236,6 +2271,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
             }
 
             _tab.value = Tab.CONSOLE
+            startsNow(file)
             engine.echo("\n", OutputChunk.Stream.SYSTEM)
             if (file != null) {
                 engine.echo("Running ${file.name}\n", OutputChunk.Stream.SYSTEM)
@@ -2607,6 +2643,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
             return
         }
         _tab.value = Tab.CONSOLE
+        startsNow(file)
         viewModelScope.launch {
             engine.echo("\n", OutputChunk.Stream.SYSTEM)
             firePlugins(
@@ -4009,6 +4046,18 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
     }
     fun openSteps() = openSavedOn("steps")
     fun openCheck() = openSavedOn("check")
+
+    /** Explains the error on the console: the page finds the text and the script that was run in the store. */
+    fun openExplain() {
+        val text = synchronized(errorText) { errorText.toString() }
+        viewModelScope.launch {
+            val script = lastScript?.takeIf { workspace.isInsideWorkspace(it) }?.let { workspace.relativePath(it).trimStart('/') }.orEmpty()
+            val given = JSONObject().put("text", text).put("path", script).toString()
+            val items = JSONObject().put("explain.open", given)
+            withContext(Dispatchers.IO) { engine.agentCallBlocking("store_put", JSONObject().put("items", items).toString(), workspaceRootPath()) }
+            openWebTool("explain")
+        }
+    }
     fun openHistory() = openToolOn("history", editorNow.file)
 
     /** Time Machine: remembers the files as they are now. Quiet, quick, and never in the way of the save itself. */
@@ -4051,10 +4100,16 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
     }
 
     fun toolSave(name: String, data: String, base64: Boolean): String {
-        val clean = name.replace(Regex("[^A-Za-z0-9 ._-]"), "_").trim('.', ' ').take(80).ifEmpty { "file.txt" }
+        val wanted = name.replace(Regex("[^\\p{L}\\p{M}\\p{N} ._-]"), "_").trim('.', ' ').take(80).ifEmpty { "file.txt" }
         val dir = File(workspaceRootPath(), "tools").apply { mkdirs() }
         val bytes = if (base64) android.util.Base64.decode(data, android.util.Base64.DEFAULT) else data.toByteArray()
         if (bytes.size > 30 * 1024 * 1024) return "{\"ok\":false,\"error\":\"too big\"}"
+        // A second one becomes "name (2).csv": a page never replaces a file that is already there.
+        val ending = if ('.' in wanted) wanted.substring(wanted.lastIndexOf('.')) else ""
+        val stem = wanted.removeSuffix(ending)
+        val clean = synchronized(errorText) {
+            generateSequence(1) { it + 1 }.map { if (it == 1) wanted else "$stem ($it)$ending" }.first { File(dir, it).createNewFile() }
+        }
         File(dir, clean).writeBytes(bytes)
         viewModelScope.launch { refreshFiles(_files.value.directory ?: workspace.root) }
         return "{\"ok\":true,\"path\":" + org.json.JSONObject.quote("tools/$clean") + "}"

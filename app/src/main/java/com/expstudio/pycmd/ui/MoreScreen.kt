@@ -104,6 +104,7 @@ fun MoreScreen(
             DestinationRow(icon = PyIcons.Search, title = "Find Everything", subtitle = "One search over your files, notes, journal, Office, games and AI chats", badge = "new", onClick = { onWebTool("find") })
         }
         item {
+            DestinationRow(icon = PyIcons.Info, title = "Explain an error", subtitle = "What a red error means and how to fix it, without internet", badge = "new", onClick = { onWebTool("explain") })
             DestinationRow(icon = PyIcons.Description, title = "Check my code", subtitle = "Finds mistakes in a Python file before you run it, in plain words", badge = "new", onClick = { onWebTool("check") })
         }
         item {

@@ -248,7 +248,7 @@ with tempfile.TemporaryDirectory() as own:
 
 # ---------------------------------------------------------------- real working code
 # Real mistakes in Python's own library or this repository would be listed here: (file name, line).
-TRUE_ALARMS = set()
+TRUE_ALARMS = {("install_egg_info.py", 31)}     # Python 3.11 really forgot that import
 folders = [os.path.join(ROOT, "app", "src", "main", "python"), HERE, sysconfig.get_paths()["stdlib"]]
 count, tips, slowest, alarms = 0, 0, 0.0, []
 for top in folders:
