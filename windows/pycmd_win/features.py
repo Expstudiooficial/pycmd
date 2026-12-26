@@ -481,7 +481,7 @@ def _creator(call):
 
                 learn._engine()
             except Exception as error:  # noqa: BLE001
-                if call in ("game_save", "game_load", "game_delete", "cloud_usage"):
+                if call in ("game_save", "game_load", "game_delete", "game_name", "cloud_usage"):
                     return {"ok": False, "error": f"Cloud storage is not available: {error}"}
         return json.loads(pycmd_creator.api(call, json.dumps(payload), files.root()))
     handler.__doc__ = f"Creator: {call.replace('_', ' ')}."
@@ -491,7 +491,8 @@ def _creator(call):
 CREATOR_CALLS = ("languages", "catalogue", "build", "projects", "open_project", "save_project",
                  "delete_project", "save_file", "starter", "run", "from_code", "workspace_files",
                  "settings", "games", "game_load", "game_save", "game_delete", "game_rename",
-                 "game_export", "game_reveal", "cloud_usage")
+                 "game_export", "game_reveal", "cloud_usage",
+                 "game_name", "draft_save", "draft_delete", "draft_get", "draft_list")
 
 
 def _h_agent(host, payload):

@@ -676,6 +676,8 @@ const CREATOR_CALLS = {
   game_load: (p) => PyCmd.call('creator.game_load', p), game_save: (p) => PyCmd.call('creator.game_save', p),
   game_delete: (p) => PyCmd.call('creator.game_delete', p), game_rename: (p) => PyCmd.call('creator.game_rename', p),
   game_export: (p) => PyCmd.call('creator.game_export', p), game_reveal: (p) => PyCmd.call('creator.game_reveal', p), cloud_usage: (p) => PyCmd.call('creator.cloud_usage', p),
+  game_name: (p) => PyCmd.call('creator.game_name', p), draft_save: (p) => PyCmd.call('creator.draft_save', p), draft_delete: (p) => PyCmd.call('creator.draft_delete', p),
+  draft_get: (p) => PyCmd.call('creator.draft_get', p), draft_list: (p) => PyCmd.call('creator.draft_list', p),
 };
 
 async function Creator(screen) {

@@ -1052,6 +1052,21 @@ _inside = os.path.join(_files.root(), "old-text-test.txt")
 with open(_inside, "wb") as _f:
     _f.write(_old)
 _files.write("old-text-test.txt", _files.read("old-text-test.txt")["text"])
+# Every call the Creator pages make is one this app passes on.
+import glob as _glob  # noqa: E402
+import re as _re  # noqa: E402
+
+_web = os.path.join(ROOT, "app", "src", "main", "assets", "web")
+_made = set()
+for _page in [os.path.join(_web, "creator.html"), os.path.join(_web, "studio.html"), *_glob.glob(os.path.join(_web, "studio", "*.js"))]:
+    with open(_page, encoding="utf-8") as _handle:
+        _made |= set(_re.findall(r"\bPC\.call\('(\w+)'", _handle.read()))
+with open(os.path.join(ROOT, "windows", "ui", "screens-more.js"), encoding="utf-8") as _handle:
+    _passed = set(_re.findall(r"PyCmd\.call\('creator\.(\w+)'", _handle.read()))
+from pycmd_win import features as _features_calls  # noqa: E402
+_missing = {c for c in _made if c not in _passed or c not in _features_calls.CREATOR_CALLS} - {"install_apk"}
+check("the Creator pages find every call they make", len(_made) > 10 and not _missing, _missing)
+
 # Saving never silently replaces what somebody else wrote.
 from pycmd_win import features as _features, host as _host  # noqa: E402
 _files.write("mine.py", "one\n")
