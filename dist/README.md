@@ -1,17 +1,23 @@
 # Prebuilt APK
 
-`PyCmd-11.1.0.apk` — ready to install, nothing else needed.
+`PyCmd-11.1.1.apk` — ready to install, nothing else needed.
 
 | | |
 |---|---|
 | Package | `com.expstudio.pycmd.debug` |
-| Version | 11.1.0 |
+| Version | 11.1.1 |
 | Size | 27 MB |
 | Signed with | the key in [`keystore/`](../keystore/), committed so updates can install over it |
 | Works on | Android 7.0 (API 24) and newer, **arm64-v8a and x86_64** — every phone since about 2016, and emulators |
 | SHA-256 | see [SHA256SUMS.txt](SHA256SUMS.txt) |
 
 The universal APK, as in 2.7.0: one file for a phone and for an emulator.
+
+## What is new in 11.1.1
+
+- **Voice pet and Bluetooth headphones:** it listens through your headset's microphone, and tries the next one when it hears nothing.
+- **Atlarilic OS:** files you run and new terminals use Forge, the phone's own compilers and terminal (new; not tried on a phone yet). More › Run code with switches back. Other phones do not change.
+- **Fixed:** on Android 15, PyCmd closed after six hours of a server or program running in the background.
 
 ## What is new in 11.1.0
 

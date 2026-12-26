@@ -41,6 +41,18 @@ object ReleaseNotes {
 
     val ALL: List<ReleaseNote> = listOf(
         ReleaseNote(
+            versionCode = 60,
+            versionName = "11.1.1",
+            headline = "The voice pet hears you through Bluetooth headphones, and Atlarilic OS phones run code with their own engine.",
+            added = listOf(
+                "Atlarilic OS: files you run and new terminals use Forge, the phone's own compilers and terminal. More › Run code with switches back to PyCmd. Other phones do not change.",
+            ),
+            fixed = listOf(
+                "Voice pet: it listens through your headset's microphone, and tries the next one when it hears nothing. Say yes to the Bluetooth (nearby devices) question.",
+                "On Android 15, PyCmd no longer closes when a server or program has been running in the background for six hours.",
+            ),
+        ),
+        ReleaseNote(
             versionCode = 59,
             versionName = "11.1.0",
             headline = "Meet your voice pet: talk to PyCmd, it talks back, sees the app and changes things live.",
