@@ -129,11 +129,31 @@ function printHTML(html,title){var pa=$('pa');pa.innerHTML=html;var ot=document.
 function pageStyle(sz){return'<style>@page{size:'+(sz||'A4')+';margin:16mm}</style>'}
 /* ---------- documents ---------- */
 function save(){PT.set('office.docs',docs)}
+/* ---------- recently deleted: a binned file leaves office.docs (so it is not listed, not counted for the cloud,
+   not offered to the AI) while its content and versions stay under their own keys until it is purged ---------- */
+var here=null;
+function purge(id){PT.set('office.d.'+id,null);PT.set('office.v.'+id,null)}
+function loadBin(){var all=PT.get('office.bin',[]),live=all.filter(function(x){return x&&x.m&&!meta(x.m.id)}),r=PT.binTrim(live);   /* one that is a file again (the AI wrote to it) keeps its content */
+ r.gone.forEach(function(x){purge(x.m.id)});if(r.keep.length!==all.length)PT.set('office.bin',r.keep);return r.keep}
+function trash(id){var m=meta(id);if(!m)return;var size=['office.d.','office.v.'].reduce(function(a,k){var v=PT.get(k+id,null);return a+(v==null?0:bl(JSON.stringify(v)))},0);
+ var bin=loadBin();bin.unshift({at:Date.now(),size:size,m:m});docs=docs.filter(function(x){return x.id!==id});PT.set('office.bin',bin);save();
+ var inbox=PT.get('office.inbox',null);if(inbox)PT.set('office.inbox',inbox.filter(function(x){return x&&x.id!==id}));
+ loadBin();PT.undo('Deleted "'+m.name+'"',function(){restore(id)})}
+function restore(id){var bin=loadBin(),x=bin.filter(function(x){return x.m.id===id})[0];if(!x){if(!meta(id))PT.toast('That file is gone for good');return}
+ var m=x.m,note='';if(m.cloud&&docs.reduce(function(a,d){return a+(d.cloud?d.size:0)},m.size)>CLOUD_TOTAL){m.cloud=false;note=' - the cloud is full now, so it is no longer marked for it'}
+ docs.unshift(m);save();PT.set('office.bin',bin.filter(function(y){return y!==x}));PT.toast('Restored "'+m.name+'"'+note);if(here)here()}
+function binView(){unmount();here=binView;var l=loadBin();
+ var h='<div class="card"><div class="row"><h2 class="grow" style="margin:0">🗑 Recently deleted</h2><button id="fa">📁 My files</button></div><p class="mut">Kept for 30 days, at most 50 files and 3 MB - the oldest go first.</p>';
+ if(!l.length)h+='<p class="mut">Nothing here.</p>';
+ l.forEach(function(x){var m=x.m,t=TOOLS[m.type]||{icon:'📄',name:m.type};h+='<div class="fl" data-bin="'+E(m.id)+'"><span style="font-size:20px">'+t.icon+'</span><span class="nm" style="cursor:default">'+E(m.name)+'</span><span class="tag">'+E(t.name)+'</span><span class="mut">'+fsz(x.size)+' · deleted '+new Date(x.at).toLocaleString()+'</span><span class="row" style="gap:6px"><button class="rs">Restore</button><button class="bad fx">Delete forever</button></span></div>'});
+ main.innerHTML=h+'</div>';q(main,'#fa').onclick=function(){files()};
+ main.querySelectorAll('.fl[data-bin]').forEach(function(row){var id=row.dataset.bin;q(row,'.rs').onclick=function(){restore(id)};
+  q(row,'.fx').onclick=function(){if(!PT.sure(this))return;purge(id);PT.set('office.bin',loadBin().filter(function(x){return x.m.id!==id}));binView()}})}
 function meta(id){return docs.filter(function(d){return d.id===id})[0]}
 function create(type,name,data){var t=TOOLS[type],m={id:uid(),type:type,name:name||t.name+' '+(docs.filter(function(d){return d.type===type}).length+1),mod:Date.now(),size:0};data=data||t.blank();m.size=bl(JSON.stringify(data));docs.unshift(m);PT.set('office.d.'+m.id,data);save();return m}
 function persist(){clearTimeout(saveT);if(!cur)return;var s=JSON.stringify(cur.data);cur.m.mod=Date.now();cur.m.size=bl(s);PT.set('office.d.'+cur.m.id,cur.data);save();$('dsz').textContent=fsz(cur.m.size);$('sv').textContent='saved ✓'}
 var api={ch:function(){$('sv').textContent='…';clearTimeout(saveT);saveT=setTimeout(persist,500)},flush:function(){persist()}};
-function unmount(){if(cur)persist();if(curTool&&curTool.unmount)try{curTool.unmount()}catch(e){}curTool=null;cur=null;main.innerHTML='';$('dname').hidden=true;$('tbtn').innerHTML='';$('dsz').textContent='';$('sv').textContent=''}
+function unmount(){here=null;if(cur)persist();if(curTool&&curTool.unmount)try{curTool.unmount()}catch(e){}curTool=null;cur=null;main.innerHTML='';$('dname').hidden=true;$('tbtn').innerHTML='';$('dsz').textContent='';$('sv').textContent=''}
 function openDoc(id){var m=meta(id);if(!m||!TOOLS[m.type])return;unmount();var data=PT.get('office.d.'+id,null)||TOOLS[m.type].blank();cur={m:m,data:data};curTool=TOOLS[m.type];
  var dn=$('dname');dn.hidden=false;dn.value=m.name;dn.oninput=function(){m.name=dn.value;api.ch()};$('dsz').textContent=fsz(m.size);
  var tb=$('tbtn');tb.innerHTML='';addBtn(tb,'💾 Save to device',function(){saveDevice(cur)});addBtn(tb,'☁ Cloud',function(){cloud(cur)});if(curTool.html)addBtn(tb,'📄 PDF',function(){printHTML(pageStyle()+curTool.html(cur.data,cur.m),cur.m.name)});
@@ -156,7 +176,7 @@ function importText(text,file){var nm=(file.name||'file').replace(/\.[^.]+$/,'')
  PT.toast('Unknown file type: '+ext)}
 function openFromDevice(){pick('',function(t,f){var m=importText(t,f);if(m){PT.toast('Opened '+m.name);openDoc(m.id)}})}
 /* ---------- home & files ---------- */
-function home(){unmount();var h='<div class="row" style="margin-bottom:10px"><h2 class="grow" style="margin:0;font-size:20px">Office</h2><button id="hf">📁 My files</button><button id="ho">⬆ Open from device</button></div><div class="tg">';
+function home(){unmount();here=home;var h='<div class="row" style="margin-bottom:10px"><h2 class="grow" style="margin:0;font-size:20px">Office</h2><button id="hf">📁 My files</button><button id="ho">⬆ Open from device</button></div><div class="tg">';
  ORDER.forEach(function(id){var t=TOOLS[id],n=docs.filter(function(d){return d.type===id}).length;h+='<button class="tc" data-t="'+id+'"><span class="ic" style="font-size:26px;color:inherit">'+t.icon+'</span><b>'+E(t.name)+(n?' <span class="tag" style="display:inline">'+n+'</span>':'')+'</b><span>'+E(t.desc)+'</span></button>'});
  h+='</div>';var rec=docs.slice().sort(function(a,b){return b.mod-a.mod}).slice(0,5);
  if(rec.length){h+='<div class="card" style="margin-top:12px"><h2>Recent</h2>';rec.forEach(function(d){h+='<div class="fl"><span>'+TOOLS[d.type].icon+'</span><span class="nm" data-o="'+d.id+'">'+E(d.name)+'</span><span class="mut">'+fsz(d.size)+'</span></div>'});h+='</div>'}
@@ -164,18 +184,19 @@ function home(){unmount();var h='<div class="row" style="margin-bottom:10px"><h2
  main.innerHTML=h;q(main,'#hf').onclick=function(){files()};q(main,'#ho').onclick=openFromDevice;
  main.querySelectorAll('[data-t]').forEach(function(b){b.onclick=function(){openTool(b.dataset.t)}});main.querySelectorAll('[data-o]').forEach(function(b){b.onclick=function(){openDoc(b.dataset.o)}})}
 function openTool(id){var t=TOOLS[id];if(t.util)return openUtil(id);var l=docs.filter(function(d){return d.type===id});if(!l.length)openDoc(create(id).id);else files(id)}
-function files(filter){unmount();filter=filter||'';var h='<div class="card"><div class="row"><h2 class="grow" style="margin:0">'+(filter?TOOLS[filter].icon+' '+E(TOOLS[filter].name):'📁 My files')+'</h2>'+(filter?'<button class="p" id="fn">＋ New</button><button id="fa">All files</button>':'<select id="ff"><option value="">All tools</option>'+ORDER.filter(function(i){return!TOOLS[i].util}).map(function(i){return'<option value="'+i+'">'+E(TOOLS[i].name)+'</option>'}).join('')+'</select>')+'<button id="fo">⬆ Open from device</button></div>';
+function files(filter){unmount();filter=filter||'';here=function(){files(filter)};var binned=loadBin().length;var h='<div class="card"><div class="row"><h2 class="grow" style="margin:0;white-space:nowrap">'+(filter?TOOLS[filter].icon+' '+E(TOOLS[filter].name):'📁 My files')+'</h2>'+(filter?'<button class="p" id="fn">＋ New</button><button id="fa">All files</button>':'<select id="ff"><option value="">All tools</option>'+ORDER.filter(function(i){return!TOOLS[i].util}).map(function(i){return'<option value="'+i+'">'+E(TOOLS[i].name)+'</option>'}).join('')+'</select>')+'<button id="fo">⬆ Open from device</button></div>';
  var l=docs.filter(function(d){return!filter||d.type===filter}).sort(function(a,b){return b.mod-a.mod}),tot=l.reduce(function(a,d){return a+d.size},0),cl=docs.filter(function(d){return d.cloud}).reduce(function(a,d){return a+d.size},0);
  h+='<p class="mut">'+l.length+' file(s), '+fsz(tot)+' in app storage. Cloud-marked: '+fsz(cl)+' of 2.5 MB.</p>';
  if(!l.length)h+='<p class="mut">Nothing here yet.</p>';
+ var foot='<div class="row" style="margin-top:10px"><button id="fbin" style="min-height:40px">🗑 Recently deleted'+(binned?' ('+binned+')':'')+'</button></div>';
  l.forEach(function(d){h+='<div class="fl" data-id="'+d.id+'"><span style="font-size:20px">'+TOOLS[d.type].icon+'</span><span class="nm" data-a="o">'+E(d.name)+'</span><span class="tag">'+E(TOOLS[d.type].name)+'</span>'+(d.cloud?'<span class="tag" title="marked for cloud">☁</span>':'')+'<span class="mut">'+fsz(d.size)+' · '+new Date(d.mod).toLocaleString()+'</span><span class="row" style="gap:4px"><button data-a="o">Open</button><button data-a="r">Rename</button><button data-a="c">Duplicate</button><button data-a="s">💾</button><button class="bad" data-a="d">Delete</button></span></div>'});
- h+='</div>';main.innerHTML=h;
+ h+=foot+'</div>';main.innerHTML=h;q(main,'#fbin').onclick=binView;
  var sel=q(main,'#ff');if(sel)sel.onchange=function(){files(sel.value)};var fa=q(main,'#fa');if(fa)fa.onclick=function(){files()};var fn=q(main,'#fn');if(fn)fn.onclick=function(){openDoc(create(filter).id)};q(main,'#fo').onclick=openFromDevice;
  main.querySelectorAll('.fl[data-id]').forEach(function(row){var id=row.dataset.id,m=meta(id);row.querySelectorAll('[data-a]').forEach(function(b){b.onclick=function(){var a=b.dataset.a;
   if(a==='o')openDoc(id);else if(a==='r')ask('Rename',m.name,function(v){if(v.trim()){m.name=v.trim();save();files(filter)}});
   else if(a==='c'){var d=JSON.parse(JSON.stringify(PT.get('office.d.'+id,{})));create(m.type,m.name+' copy',d);files(filter)}
   else if(a==='s'){saveDevice({m:m,data:PT.get('office.d.'+id,{})})}
-  else if(a==='d')yes('Delete "'+m.name+'"? This cannot be undone.',function(){docs=docs.filter(function(x){return x.id!==id});PT.set('office.d.'+id,null);PT.set('office.v.'+id,null);save();files(filter)},'Delete')}})})}
+  else if(a==='d')yes('Delete "'+m.name+'"? You can bring it back from Recently deleted for 30 days.',function(){trash(id);files(filter)},'Delete')}})})}
 $('bHome').onclick=home;
 function fsSync(){$('bFs').classList.toggle('on',document.body.classList.contains('fsx'))}
 $('bFs').onclick=function(){if(document.body.classList.contains('fsx')){document.body.classList.remove('fsx');if(fsEl()===document.documentElement)fsExit()}else{document.body.classList.add('fsx');if(!fsEl())fsEnter(document.documentElement)}fsSync();setTimeout(function(){dispatchEvent(new Event('resize'))},150)};
@@ -1464,7 +1485,7 @@ function takeInbox(){var box=PT.get('office.inbox',null);if(!box||!box.length)re
  box.forEach(function(it){if(!it||!it.id||!TOOLS[it.type])return;var m=meta(it.id);
   if(!m){m={id:it.id,type:it.type,name:it.name,mod:it.mod,size:it.size};docs.unshift(m)}else{m.name=it.name||m.name;m.mod=it.mod||m.mod;m.size=it.size||m.size}
   names.push(m.name);if(cur&&cur.m.id===it.id)reopen=it.id});
- PT.set('office.inbox',null);save();
+ PT.set('office.inbox',null);save();loadBin();
  if(reopen){cur=null;openDoc(reopen)}   /* the open document was changed by the AI: show its version, do not save over it */
  else if(!cur&&!curTool)home();
  if(names.length)PT.toast(names.length===1?'From the AI: '+names[0]:'From the AI: '+names.length+' documents')}
@@ -1472,6 +1493,6 @@ var inboxT=0;function checkInbox(){if(Date.now()-inboxT<1500)return;inboxT=Date.
  PT.fresh(['office.inbox'],function(d){if(!d||!d['office.inbox'])return;var box=[];try{box=JSON.parse(d['office.inbox'])||[]}catch(e){}if(!box.length)return;
   PT.fresh(box.map(function(it){return'office.d.'+it.id}),takeInbox)})}
 on(document,'visibilitychange',function(){if(!document.hidden)checkInbox()});on(window,'focus',checkInbox);
-home();takeInbox();
+home();takeInbox();loadBin();
 });
 </script></body></html>
