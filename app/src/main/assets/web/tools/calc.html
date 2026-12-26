@@ -6,10 +6,20 @@
   .expr{width:100%;font:16px ui-monospace,monospace;text-align:right}
   .keys{display:grid;grid-template-columns:repeat(6,1fr);gap:6px;margin-top:8px}.keys button{padding:11px 0;font-size:15px}
   .hist div{padding:4px 0;border-bottom:1px solid var(--k-line);cursor:pointer;font-family:ui-monospace,monospace;font-size:13px}
+  .row.pbar button,.row.pbar select,.row.pbar input{min-height:40px}.pbar select,.pbar input{min-width:150px}.pbar{margin-bottom:8px}
+  /* the sheet: a textarea laid over a copy of its own lines, which carry the results - so a result stays beside its line when it wraps */
+  .sheet{--res:clamp(118px,32%,240px);position:relative;background:var(--k-bg);border:1px solid var(--k-line);border-radius:10px}
+  .sheet:focus-within{border-color:var(--k-acc)}
+  .mir,.sheet textarea{font:16px/40px ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;white-space:pre-wrap;overflow-wrap:break-word;tab-size:4;letter-spacing:0}
+  .ln{position:relative;padding:0 calc(var(--res) + 8px) 0 10px;min-height:40px;box-shadow:inset 0 -1px color-mix(in srgb,var(--k-line) 55%,transparent)}
+  .ln>span{visibility:hidden}.ln.h{background:var(--k-hi)}
+  .sheet textarea{position:absolute;inset:0;width:100%;height:100%;margin:0;padding:0 calc(var(--res) + 8px) 0 10px;border:0;background:transparent;box-shadow:none!important;resize:none;overflow:hidden}
+  .res{position:absolute;z-index:1;top:0;right:0;width:var(--res);height:40px;padding:0 10px;border:0;border-left:1px solid var(--k-line);border-radius:0;background:transparent;text-align:right;font:600 16px/40px ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;color:color-mix(in srgb,var(--k-acc) 65%,var(--k-fg));white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+  .res.err{font:12px/16px system-ui,"Segoe UI",Roboto,sans-serif;color:var(--k-bad);white-space:normal;overflow-wrap:anywhere}
   .conv{display:grid;grid-template-columns:1fr auto 1fr;gap:8px;align-items:center}
 </style></head>
 <body><div class="wrap">
-<div class="tabs" id="tabs"><button class="on" data-v="sci">Calculator</button><button data-v="conv">Converter</button><button data-v="base">Number bases</button><button data-v="more">Tip · % · dates</button></div>
+<div class="tabs" id="tabs"><button class="on" data-v="sci">Calculator</button><button data-v="pad">Notepad</button><button data-v="conv">Converter</button><button data-v="base">Number bases</button><button data-v="more">Tip · % · dates</button></div>
 
 <div id="sci" class="card">
   <input class="expr" id="expr" placeholder="type: 2^10 + sqrt(16) * pi" spellcheck="false" autocomplete="off">
@@ -17,6 +27,12 @@
   <div class="row mut"><span id="mode">DEG</span><span id="mem"></span><span class="grow"></span><button id="copy">Copy</button></div>
   <div class="keys" id="keys"></div>
   <h2 style="margin-top:12px">History</h2><div class="hist" id="hist"></div>
+</div>
+
+<div id="pad" class="card" hidden>
+  <div class="row pbar"><select id="npick" class="grow" aria-label="Notepad"></select><input id="nname" class="grow" aria-label="Notepad name" hidden><button id="nnew">＋ New</button><button id="nren">Rename</button><button id="ndel" class="bad">Delete</button><button id="nexp">Export</button></div>
+  <div class="sheet"><div class="mir" id="mir"></div><textarea id="ntext" spellcheck="false" autocomplete="off" autocapitalize="off" autocorrect="off" aria-label="Sums, one per line"></textarea></div>
+  <p class="mut">name = value · sum · average · prev · 200 + 10% · 15% of 80 · # heading · // note</p>
 </div>
 
 <div id="conv" class="card" hidden>
@@ -44,7 +60,12 @@ PT.boot(function () {
   // a small safe evaluator: numbers, + - * / ^ % ( ), functions and constants only
   var F = { sin: 1, cos: 1, tan: 1, asin: 1, acos: 1, atan: 1, sqrt: 1, cbrt: 1, log: 1, ln: 1, abs: 1, round: 1, floor: 1, ceil: 1, exp: 1, fact: 1 };
   function fact(n) { n = Math.round(n); if (n < 0 || n > 170) return NaN; var r = 1; for (var i = 2; i <= n; i++) r *= i; return r; }
-  function calc(src) {
+  /* sc (notepad only): {get(name)} for variables. It also turns on money signs, 1,200 and 12,50, "200 + 10%" and
+     "15% of 80", and reports back sc.pct, sc.money, sc.sym. Without it this is the plain calculator. */
+  function calc(src, sc) {
+    var pct = false, money = false, WORD = sc ? /^[\p{L}_][\p{L}\p{N}_]*/u : /^[a-z_]+/i, JOIN = sc ? /[(\p{L}_]/u : /[(a-z]/i, NEXT = sc ? /[0-9.(\p{L}_$€£]/u : /[0-9.(a-z]/i;
+    function isOf() { return !!sc && /^of(?![\p{L}\p{N}_])/iu.test(s.slice(at)); }
+    function unit(c, after) { if (!sc.sym) { sc.sym = c; sc.after = after; } money = true; }
     var s = String(src).replace(/×/g, '*').replace(/÷/g, '/').replace(/[−–]/g, '-').replace(/π/g, 'pi').replace(/√/g, 'sqrt'), at = 0, k = deg ? Math.PI / 180 : 1, depth = 0;
     var G = { sin: function (x) { return Math.sin(x * k); }, cos: function (x) { return Math.cos(x * k); }, tan: function (x) { return Math.tan(x * k); },
       asin: function (x) { return Math.asin(x) / k; }, acos: function (x) { return Math.acos(x) / k; }, atan: function (x) { return Math.atan(x) / k; },
@@ -52,42 +73,60 @@ PT.boot(function () {
     function bad(m) { throw new Error(m || 'That is not finished yet'); }
     function ws() { while (/\s/.test(s.charAt(at))) at++; return s.charAt(at); }
     function eat(c) { if (ws() !== c) return false; at++; return true; }
-    function sum() { var v = product(); for (;;) { if (eat('+')) v += product(); else if (eat('-')) v -= product(); else return v; } }
-    function product() {
-      var v = sign();
+    function sum() {
+      var v = product(), vp = pct, vm = money;
       for (;;) {
-        if (ws() === '*' && s.charAt(at + 1) !== '*') { at++; v *= sign(); } else if (eat('/')) v /= sign();
-        else if (/[(a-z]/i.test(ws())) v *= power();   // 2pi, 2(3+4)
-        else return v;
+        var op = eat('+') ? 1 : eat('-') ? -1 : 0; if (!op) { pct = vp; money = vm; return v; }
+        var t = product();
+        if (sc && pct && !vp) v += op * v * t; else { v += op * t; vp = vp && pct; }   // 200 + 10% is 220
+        vm = vm || money;
+      }
+    }
+    function product() {
+      var v = sign(), p = pct, m = money;
+      for (;;) {
+        if (ws() === '*' && s.charAt(at + 1) !== '*') { at++; v *= sign(); m = m || money; } else if (eat('/')) { v /= sign(); m = m && !money; }   // money / money is a plain number
+        else if (isOf()) { at += 2; v *= sign(); m = m || money; }
+        else if (JOIN.test(ws())) { v *= power(); m = m || money; }   // 2pi, 2(3+4)
+        else { pct = p; money = m; return v; }
+        p = false;
       }
     }
     function sign() { if (eat('-')) return -sign(); if (eat('+')) return sign(); return power(); }
-    function power() { var v = after(); if (eat('^') || (ws() === '*' && s.substr(at, 2) === '**' && (at += 2))) v = Math.pow(v, sign()); return v; }
+    function power() { var v = after(); if (eat('^') || (ws() === '*' && s.substr(at, 2) === '**' && (at += 2))) { var m = money; v = Math.pow(v, sign()); money = m; pct = false; } return v; }
     function after() {
       var v = atom();
       for (;;) {
-        if (eat('!')) v = fact(v);
+        if (eat('!')) { v = fact(v); pct = false; }
         else if (ws() === '%') {   // 50% is a half; 10 % 3 is what is left over
-          at++; if (/[0-9.(a-z]/i.test(ws())) v = v % power(); else v /= 100;
-        } else return v;
+          at++; ws(); if (!isOf() && NEXT.test(ws())) { v = v % power(); pct = false; } else { v /= 100; pct = true; }
+        } else if (sc && /[$€£]/.test(ws() || ' ')) { unit(s.charAt(at++), true); }
+        else return v;
       }
     }
     function atom() {
       if (++depth > 200) bad('Too many brackets');
-      ws(); var m;
-      if (eat('(')) { var v = sum(); if (ws() && !eat(')')) bad('There is something wrong near “' + s.slice(at, at + 6) + '”'); depth--; return v; }
+      ws(); var m; pct = false; money = false;
+      if (sc && /[$€£]/.test(s.charAt(at) || ' ')) { var c = s.charAt(at++), a = atom(); unit(c, false); depth--; return a; }
+      if (eat('(')) { var v = sum(); if (ws() && !eat(')')) bad('There is something wrong near “' + s.slice(at, at + 6) + '”'); depth--; pct = false; return v; }
+      if (sc && (m = /^(\d{1,3}(,\d{3})+(?!\d)(\.\d+)?|\d+,\d{1,2}(?!\d))/.exec(s.slice(at)))) { at += m[0].length; depth--; return +(m[2] ? m[0].replace(/,/g, '') : m[0].replace(',', '.')); }
       if ((m = /^(\d+\.?\d*|\.\d+)(e[+-]?\d+)?/i.exec(s.slice(at)))) { at += m[0].length; depth--; return +m[0]; }
-      if ((m = /^[a-z_]+/i.exec(s.slice(at)))) {
+      if ((m = WORD.exec(s.slice(at)))) {
         at += m[0].length; var w = m[0].toLowerCase(); depth--;
+        if (sc && !(F[w] && ws() === '(')) {
+          var h = sc.get(w, m[0]);
+          if (h) { pct = !!h.pct; money = !!h.money; if (h.money && !sc.sym) { sc.sym = h.sym; sc.after = h.after; } return h.v; }
+        }
         if (w === 'pi') return Math.PI; if (w === 'e') return Math.E; if (w === 'ans') return ans;
         if (!F[w]) bad('I do not know “' + m[0] + '”');
-        if (!eat('(')) return G[w](power());
-        var x = sum(); eat(')'); return G[w](x);
+        if (!eat('(')) { var y = G[w](power()); pct = false; return y; }
+        var x = sum(); eat(')'); pct = false; return G[w](x);
       }
       bad(ws() ? 'I do not understand “' + ws() + '”' : '');
     }
     if (!s.trim()) return 0;
     var out = sum(); if (ws()) bad('There is something wrong near “' + s.slice(at, at + 6) + '”');
+    if (sc) { sc.pct = pct; sc.money = money; }
     return out;
   }
   function fmt(v) { return typeof v !== 'number' ? String(v) : isNaN(v) ? 'not a number' : !isFinite(v) ? (v < 0 ? '-∞' : '∞') : Math.abs(v) >= 1e15 || (Math.abs(v) < 1e-9 && v !== 0) ? String(+v.toPrecision(10)).replace('+', '') : String(+v.toPrecision(14)); }
@@ -106,7 +145,7 @@ PT.boot(function () {
     var b = document.createElement('button'); b.textContent = k; if (k === '=') b.className = 'p';
     b.onclick = function () {
       if (k === '=') return equals(); if (k === 'C') { $('expr').value = ''; return live(); }
-      if (k === 'DEG') { deg = !deg; PT.set('calc.deg', deg); $('mode').textContent = deg ? 'DEG' : 'RAD'; return live(); }
+      if (k === 'DEG') { deg = !deg; PT.set('calc.deg', deg); $('mode').textContent = deg ? 'DEG' : 'RAD'; drawSheet(); return live(); }
       if (k === 'MC') mem = 0; else if (k === 'M+' || k === 'M-') { try { mem += (k === 'M+' ? 1 : -1) * calc($('expr').value || '0'); } catch (e) {} } else if (k === 'MR') return put(fmt(mem));
       else return put(k);
       PT.set('calc.mem', mem); $('mem').textContent = mem ? 'M = ' + fmt(mem) : '';
@@ -116,6 +155,108 @@ PT.boot(function () {
   $('expr').oninput = live; $('expr').onkeydown = function (e) { if (e.key === 'Enter') equals(); };
   $('copy').onclick = function () { PT.copy($('out').textContent); };
   $('mode').textContent = deg ? 'DEG' : 'RAD'; $('mem').textContent = mem ? 'M = ' + fmt(mem) : ''; drawHist(); live();
+  // notepad: the lines are worked out from the top every time, so a changed line reaches everything that uses it
+  var NAME = '[\\p{L}_][\\p{L}\\p{N}_]*', SET = new RegExp('^(' + NAME + ')\\s*=(?!=)\\s*(.*)$', 'u'),
+    MANY = new RegExp('^' + NAME + '(\\s+' + NAME + ')+\\s*=\\s*[$€£(\\-]?\\s*[\\d.]', 'u'),
+    AGG = Object.assign(Object.create(null), { sum: 1, total: 1, average: 1, avg: 1 }), KEY = Object.assign(Object.create(null), AGG, { prev: 1, ans: 1, pi: 1, e: 1 });
+  function words(t) { return (t.match(new RegExp(NAME, 'gu')) || []).map(function (w) { return w.normalize().toLowerCase(); }); }
+  function sheet(text) {
+    var lines = text.split('\n'), vars = new Map(), defs = new Map(), block = [], prev = null;
+    var code = lines.map(function (l) { l = l.trim(); return l.charAt(0) === '#' ? '' : l.split('//')[0].trim().normalize(); });
+    code.forEach(function (l) { var m = SET.exec(l); if (m && !defs.has(m[1].toLowerCase())) defs.set(m[1].toLowerCase(), words(m[2])); });
+    function circle(from, to) {
+      var seen = new Set(), todo = [from];
+      while (todo.length) { var n = todo.pop(); if (n === to) return true; if (seen.has(n)) continue; seen.add(n); (defs.get(n) || []).forEach(function (x) { if (!vars.has(x)) todo.push(x); }); }
+      return false;
+    }
+    function run(expr, name) {
+      var agg = false, sc = { sym: '', after: false, get: function (w, typed) {
+        var h = vars.get(w);
+        if (h) { if (h.bad) throw new Error('“' + typed + '” has a mistake'); return h; }
+        if (AGG[w]) {
+          agg = true;
+          var m = block.filter(function (r) { return r.money; })[0], t = block.reduce(function (a, r) { return a + r.v; }, 0);
+          if (w.charAt(0) === 'a') { if (!block.length) throw new Error('Nothing above to average'); t /= block.length; }
+          return { v: t, money: !!m, sym: m && m.sym, after: m && m.after };
+        }
+        if (w === 'prev' || w === 'ans') { if (!prev) throw new Error('No result above yet'); return prev; }
+        if (defs.has(w)) throw new Error(name && circle(w, name) ? '“' + typed + '” goes in a circle' : '“' + typed + '” is set further down');
+        if (w === 'pi' || w === 'e' || F.hasOwnProperty(w)) return null;
+        throw new Error('“' + typed + '” is not set');
+      } };
+      var v = calc(expr, sc);
+      return { v: v, pct: sc.pct, money: sc.money, sym: sc.sym, after: sc.after, agg: agg };
+    }
+    // is a line that would not work out a sum with a mistake, or just words?
+    function meant(t) {
+      var plain = t.replace(/(^|\s)of(?=\s)/gi, '$1*'), w = words(plain);
+      if (/\p{L}[\p{L}\p{N}_]*[\s,.:;!?]+\p{L}/u.test(plain)) return false;
+      if (w.every(function (x) { return defs.has(x) || KEY[x] || F.hasOwnProperty(x); })) return w.length > 0 || /\d/.test(t);
+      return /[+*\/^×÷]/.test(t) || (/[-−]/.test(t) && w.some(function (x) { return defs.has(x); }));
+    }
+    return lines.map(function (raw, i) {
+      var t = code[i], head = raw.trim().charAt(0) === '#';
+      if (head || !raw.trim()) { block = []; return { head: head }; }
+      if (!t || /^\d{4}-\d\d-\d\d$/.test(t)) return {};
+      var m = SET.exec(t), name = m && m[1].toLowerCase(), expr = (m ? m[2] : t).replace(/=\s*$/, '').trim(), r;
+      if (MANY.test(t)) return { error: 'A name is one word: join it with _' };
+      if (!expr) return {};
+      try { r = run(expr, name); } catch (e) {
+        if (name) vars.set(name, { bad: true });
+        return name || meant(expr) ? { error: e.message } : {};
+      }
+      if (name) vars.set(name, r);
+      prev = r; if (!r.agg && !r.pct) block.push(r);
+      var n = r.pct ? r.v * 100 : r.v, out;
+      if (r.money && isFinite(n)) {
+        var a = Math.abs(n) < 1e15 && Math.abs(n - Math.round(n)) > 1e-9 ? Math.abs(n).toFixed(2) : fmt(Math.abs(n));
+        out = (n < 0 && +a !== 0 ? '-' : '') + (r.after ? a + ' ' + r.sym : r.sym + a);
+      } else out = fmt(isFinite(n) ? +n.toPrecision(12) : n) + (r.pct ? '%' : '');
+      return { out: out };
+    });
+  }
+  var EXAMPLE = ['# Try changing these', '// Tap a result: copy', '', '# Home', 'rent = €450', 'food = €120 + 80', 'total', 'rent * 12', '',
+    '# Percent', 'price = 80', 'price - 25%', 'price + 10%', '15% of price', 'average'].join('\n');
+  var notes = PT.get('calc.notes', null), at = PT.get('calc.note', ''), results = [];
+  function newNote(name, text) { return { id: Date.now().toString(36) + Math.random().toString(36).slice(2, 5), name: name, text: text }; }
+  if (!notes || !notes.length) notes = [newNote('Notepad 1', EXAMPLE)];
+  function note() { return notes.filter(function (n) { return n.id === at; })[0] || notes[0]; }
+  function keepNotes() { PT.set('calc.notes', notes); PT.set('calc.note', at); }
+  function drawSheet() {
+    var lines = $('ntext').value.split('\n'), mir = $('mir'); results = sheet($('ntext').value); mir.textContent = '';
+    results.forEach(function (r, i) {
+      var d = document.createElement('div'), s = document.createElement('span'); d.className = 'ln' + (r.head ? ' h' : ''); s.textContent = lines[i] || '\u200b'; d.appendChild(s);
+      if (r.out != null || r.error) {
+        var b = document.createElement('button'); b.className = 'res' + (r.error ? ' err' : ''); b.textContent = r.error || r.out; b.title = r.error || 'Copy ' + r.out;
+        b.onclick = function () { if (r.error) PT.toast(r.error); else PT.copy(r.out); }; d.appendChild(b);
+      }
+      mir.appendChild(d);
+    });
+    $('ntext').scrollTop = 0;
+  }
+  function showNote() {
+    var n = note(); at = n.id;
+    $('npick').textContent = ''; notes.forEach(function (x) { $('npick').add(new Option(x.name, x.id)); }); $('npick').value = at;
+    $('ntext').value = n.text; $('nname').hidden = true; $('npick').hidden = false; drawSheet();
+  }
+  function renamed() { if ($('nname').hidden) return; var v = $('nname').value.trim(); if (v) note().name = v; keepNotes(); showNote(); }
+  $('ntext').oninput = function () { note().text = $('ntext').value; keepNotes(); drawSheet(); };
+  $('npick').onchange = function () { at = $('npick').value; keepNotes(); showNote(); };
+  $('nnew').onclick = function () {
+    var i = notes.length + 1; while (notes.some(function (n) { return n.name === 'Notepad ' + i; })) i++;
+    var n = newNote('Notepad ' + i, ''); notes.push(n); at = n.id; keepNotes(); showNote(); $('ntext').focus();
+  };
+  $('nren').onclick = function () { $('npick').hidden = true; $('nname').hidden = false; $('nname').value = note().name; $('nname').focus(); $('nname').select(); };
+  $('nname').onblur = renamed; $('nname').onkeydown = function (e) { if (e.key === 'Enter') renamed(); else if (e.key === 'Escape') showNote(); };
+  $('ndel').onclick = function () {
+    if (!PT.sure(this)) return;
+    var n = note(); notes = notes.filter(function (x) { return x !== n; }); if (!notes.length) notes = [newNote('Notepad 1', '')]; at = notes[0].id; keepNotes(); showNote();
+  };
+  $('nexp').onclick = function () {
+    var lines = $('ntext').value.split('\n'), wide = Math.min(40, lines.reduce(function (a, l) { return Math.max(a, l.length); }, 0));
+    PT.save((note().name.replace(/[^\p{L}\p{N}_\- ]+/gu, '_').slice(0, 60) || 'notepad') + '.txt', lines.map(function (l, i) { var r = results[i] || {}, v = r.error || r.out; return v == null ? l : l + ' '.repeat(Math.max(0, wide - l.length)) + '  = ' + v; }).join('\n'));
+  };
+  showNote();
   // converter
   var U = {
     Length: { m: 1, km: 1000, cm: .01, mm: .001, mile: 1609.344, yard: .9144, foot: .3048, inch: .0254 },
