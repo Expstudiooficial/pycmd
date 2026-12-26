@@ -232,7 +232,7 @@ const TABS = [
   { id: 'snippets', name: 'Snippets', key: '❝' },
   { id: 'notes', name: 'Notes', key: '✐' },
   { id: 'creator', name: 'Creator', key: '✦' },
-  { id: 'agent', name: 'AI agent', key: '✧' }, { id: 'find', name: 'Find Everything', key: '⌕' }, { id: 'steps', name: 'Step Through', key: '⇥' }, { id: 'history', name: 'Time Machine', key: '↺' }, { id: 'optimize', name: 'Optimize', key: '⌁' }, { id: 'office', name: 'Office', key: '▦' },
+  { id: 'agent', name: 'AI agent', key: '✧' }, { id: 'find', name: 'Find Everything', key: '⌕' }, { id: 'check', name: 'Check my code', key: '✓' }, { id: 'data', name: 'Data', key: '▤' }, { id: 'steps', name: 'Step Through', key: '⇥' }, { id: 'history', name: 'Time Machine', key: '↺' }, { id: 'optimize', name: 'Optimize', key: '⌁' }, { id: 'office', name: 'Office', key: '▦' },
   { id: 'calc', name: 'Calculator', key: '∑' },
   { id: 'timer', name: 'Timers', key: '⏱' },
   { id: 'paint', name: 'Paint', key: '✎' },

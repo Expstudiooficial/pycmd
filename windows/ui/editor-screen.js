@@ -316,6 +316,7 @@ function edDrawBar() {
   host.appendChild(group(
     b('Run', 'Save it and run it (Ctrl+Enter)', edRun, has ? ' good' : ''),
     b('Run with…', 'Arguments and input for the program', edRunWith, ''),
+    b('Check', 'Find mistakes before running it (Python)', () => edOpenIn('check')),
     b('Step', 'Run it line by line, forwards and backwards (Python)', () => edOpenIn('steps')),
     b('Versions', 'Earlier versions of this file', () => edOpenIn('history')),
   ));
@@ -597,7 +598,7 @@ async function edOpenIn(page) {
   const file = edCurrent();
   if (!file) { go(page); return; }
   if (file.disk) { PyCmd.toast('This works for files in your PyCmd folder.'); return; }
-  if (page === 'steps' && !/\.pyw?$/i.test(file.path)) { PyCmd.toast('Step Through is for Python files.'); return; }
+  if ((page === 'steps' || page === 'check') && !/\.pyw?$/i.test(file.path)) { PyCmd.toast('This is for Python files.'); return; }
   if (!await edSave(file)) return;
   await PyCmd.call('agent.step', { call: 'store_put', body: { items: { [page + '.open']: file.path } } });
   go(page);

@@ -1085,6 +1085,14 @@ def api(name: str, payload: str = "{}", platform: str = "Android", workspace: st
             import pycmd_term
 
             out = pycmd_term.api(str(body.get("op") or ""), body.get("body") or {}, platform, _workspace())
+        elif name == "data":
+            import pycmd_data
+
+            out = pycmd_data.api(str(body.get("op") or ""), body.get("body") or {}, _workspace())
+        elif name == "check":
+            import pycmd_check
+
+            out = pycmd_check.api(str(body.get("op") or ""), body.get("body") or {}, _workspace())
         elif name == "find":
             import pycmd_find
 

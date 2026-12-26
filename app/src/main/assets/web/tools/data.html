@@ -1,0 +1,394 @@
+<!doctype html>
+<html><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Data</title>
+<script src="kit.js"></script>
+<style>
+html,body{height:100%;overflow:hidden}
+body{display:flex;flex-direction:column}
+button,select,input{min-height:40px}button{min-width:40px}
+header{display:flex;gap:8px;align-items:center;padding:8px 12px;border-bottom:1px solid var(--k-line);background:var(--k-sur);flex:none}
+header h1{margin:0;font-size:17px;flex:1;min-width:0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+#home{flex:1;min-height:0;overflow-y:auto}
+.item{display:block;width:100%;text-align:left;background:var(--k-sur);border-radius:12px;padding:10px 12px;margin-bottom:8px;overflow-wrap:anywhere}
+.sub{color:var(--k-mut);font-size:12px;margin-top:2px}
+.empty{text-align:center;padding:36px 16px;color:var(--k-mut)}
+.empty .big{font-size:44px}.empty b{display:block;color:var(--k-fg);font-size:16px;margin:8px 0}
+.code{text-align:left;font:12px/1.5 ui-monospace,Consolas,monospace;background:var(--k-sur);color:var(--k-fg);border:1px solid var(--k-line);border-radius:12px;padding:12px;white-space:pre-wrap;overflow-wrap:anywhere;margin:14px 0 8px}
+#view{flex:1;min-height:0;display:flex;flex-direction:column}
+.strip{display:flex;gap:6px;overflow-x:auto;padding:8px 12px 0;flex:none}
+.strip button{flex:none;white-space:nowrap;max-width:70vw;overflow:hidden;text-overflow:ellipsis}
+.strip small{opacity:.75;margin-left:6px}
+#tools{display:flex;gap:8px;padding:8px 12px;flex:none}
+#tools input{flex:1}
+#filters:empty{display:none}
+#filters{padding:0 12px 8px}
+#sqlbox{padding:0 12px 8px;flex:none;border-bottom:1px solid var(--k-line)}
+#sql{width:100%;min-height:84px;resize:vertical;font:13px/1.45 ui-monospace,Consolas,monospace}
+#sqlbox .strip{padding:0 0 8px}
+.msg{padding:8px 12px;flex:none;overflow-wrap:anywhere}
+.msg.bad{color:var(--k-bad)}
+#grid{flex:1;min-height:0;overflow:auto;border-top:1px solid var(--k-line);overscroll-behavior:contain}
+table{border-collapse:separate;border-spacing:0;table-layout:fixed}
+th,td{border-bottom:1px solid var(--k-line);border-right:1px solid var(--k-line);padding:0;height:40px;overflow:hidden;white-space:nowrap;text-overflow:ellipsis;background:var(--k-bg);text-align:left}
+thead th{position:sticky;top:0;z-index:2;background:var(--k-hi)}
+th button{display:block;width:100%;height:40px;border:0;border-radius:0;background:none;text-align:left;font-weight:700;overflow:hidden;white-space:nowrap;text-overflow:ellipsis;padding:0 10px}
+th button:active:not(:disabled){transform:none}th button:disabled{cursor:default;opacity:1}
+td{cursor:pointer;padding:0 10px;font-variant-numeric:tabular-nums}
+tr>:first-child{position:sticky;left:0;z-index:1;box-shadow:1px 0 0 var(--k-line)}
+thead tr>:first-child{z-index:3}
+tbody tr>:first-child{background:var(--k-sur);font-weight:600}
+td.n{text-align:right}
+td.z,td.x,td.e{color:var(--k-mut);font-style:italic}
+tr.gap td{border:0;padding:0;cursor:default;box-shadow:none;background:none}
+#status{display:flex;gap:8px;padding:5px 12px;border-top:1px solid var(--k-line);background:var(--k-sur);flex:none}
+.veil{position:fixed;inset:0;background:rgba(0,0,0,.5);display:flex;align-items:flex-end;justify-content:center;z-index:5}
+.sheet{width:100%;max-width:560px;max-height:85%;overflow-y:auto;background:var(--k-sur);border:1px solid var(--k-line);border-radius:16px 16px 0 0;padding:14px}
+@media (min-width:761px){.veil{align-items:center}.sheet{border-radius:16px}}
+.sheet .head{display:flex;gap:8px;align-items:center;margin-bottom:8px}.sheet h2{flex:1;min-width:0;margin:0;overflow-wrap:anywhere}
+.value{font:13px/1.5 ui-monospace,Consolas,monospace;white-space:pre-wrap;overflow-wrap:anywhere;background:var(--k-bg);border:1px solid var(--k-line);border-radius:10px;padding:10px;max-height:45vh;overflow:auto;margin-bottom:10px}
+.fact{display:flex;gap:10px;padding:5px 0;border-bottom:1px solid var(--k-line)}.fact span{color:var(--k-mut);width:7.5em;flex:none}.fact b{min-width:0;overflow-wrap:anywhere;font-weight:500}
+.form{display:flex;gap:8px;flex-wrap:wrap;margin-bottom:10px}.form select,.form input{flex:1;min-width:120px;max-width:100%}
+.toast{bottom:56px;max-width:90vw}
+</style></head>
+<body>
+<header><button id="back" aria-label="All files" title="All files" hidden>‹</button><h1 id="title">🗄️ Data</h1><button id="refresh" title="Look again" aria-label="Refresh">↻</button><button id="save" hidden>Save as…</button></header>
+<div id="home"><div class="wrap" id="list"></div></div>
+<div id="view" hidden>
+  <div class="strip" id="tables"></div>
+  <div id="tools"><input id="find" type="search" placeholder="Find in this table" autocomplete="off" autocapitalize="off"><button id="filter">Filter</button><button id="sqlopen" hidden>SQL</button></div>
+  <div class="row" id="filters"></div>
+  <form id="sqlbox" hidden><div class="strip" id="examples"></div><textarea id="sql" spellcheck="false" autocapitalize="off" autocomplete="off" aria-label="SQL"></textarea><div class="row"><button class="p" type="submit">Run</button><span class="mut grow">Looking only: nothing in the file can be changed.</span></div></form>
+  <div class="msg" id="msg" hidden></div>
+  <div id="grid"></div>
+  <div id="status" class="mut"></div>
+</div>
+<div class="veil" id="veil" hidden><div class="sheet" id="sheet" role="dialog"></div></div>
+<script>
+PT.boot(function () {
+  var $ = function (i) { return document.getElementById(i); };
+  var ROW = 40, PAGE = 100, OPS = ['has', '=', '>', '<', 'empty', 'not empty'];
+  var OPWORD = { has: 'contains', '=': 'is', '>': 'more than', '<': 'less than', empty: 'is empty', 'not empty': 'is not empty' };
+  var S = { files: [], path: null, info: null, table: null, sort: null, find: '', filters: [], sql: null, seq: 0, pages: {}, total: 0, columns: [] };
+
+  function call(op, body) {
+    try {
+      if (window.PyToolNative) return new Promise(function (done) {   // this bridge blocks: let the page paint first
+        setTimeout(function () { try { done(JSON.parse(window.PyToolNative.agent('data', JSON.stringify({ op: op, body: body })))); } catch (e) { done({ ok: false, error: String(e) }); } }, 20);
+      });
+      if (window.PyTool) return window.PyTool.agent('data', { op: op, body: body });
+    } catch (e) { return Promise.resolve({ ok: false, error: String(e) }); }
+    return Promise.resolve({ ok: false, error: 'Open Data in the PyCmd app.' });
+  }
+  function ask(op, body) {
+    return call(op, body || {}).then(function (r) { return r || { ok: false, error: 'No answer from the app.' }; }, function (e) { return { ok: false, error: String(e) }; });
+  }
+  /* Names and values from files only ever go in as text. */
+  function el(tag, attrs, kids) {
+    var e = document.createElement(tag); attrs = attrs || {};
+    Object.keys(attrs).forEach(function (k) { if (k === 'text') e.textContent = attrs[k]; else if (k.slice(0, 2) === 'on') e.addEventListener(k.slice(2), attrs[k]); else e.setAttribute(k, attrs[k]); });
+    (kids || []).forEach(function (c) { if (c) e.appendChild(c); }); return e;
+  }
+  function put(box, kids) { box.textContent = ''; kids.forEach(function (k) { if (k) box.appendChild(k); }); }
+  function size(n) { return n < 1024 ? n + ' B' : n < 1048576 ? Math.round(n / 1024) + ' KB' : +(n / 1048576).toFixed(1) + ' MB'; }
+  function num(n) { return n.toLocaleString(); }
+  function plural(n, w) { return num(n) + ' ' + w + (n === 1 ? '' : 's'); }
+
+  /* ---------------------------------------------------------------- the list of files */
+  var EXAMPLE = 'import sqlite3\n\ndb = sqlite3.connect("scores.db")\ndb.execute("CREATE TABLE IF NOT EXISTS scores (name TEXT, points INTEGER)")\ndb.execute("INSERT INTO scores VALUES (?, ?)", ("Ann", 12))\ndb.commit()\ndb.close()\n';
+  function emptyState() {
+    var more = el('div', { hidden: '' }, [
+      el('div', { class: 'code', text: EXAMPLE }),
+      el('button', { text: 'Copy', onclick: function () { PT.copy(EXAMPLE); } }),
+      el('div', { style: 'margin-top:10px', text: 'Run it, then press ↻. CSV and JSON files (the csv and json modules) show up here too.' })]);
+    return el('div', { class: 'empty' }, [el('div', { class: 'big', text: '🗄️' }), el('b', { text: 'No data files yet' }),
+      el('div', { text: 'Your scripts can make one: a database (.db, .sqlite), a table (.csv, .tsv) or a .json file.' }),
+      el('div', { style: 'margin-top:12px' }, [el('button', { class: 'p', id: 'how', text: 'Show me how', onclick: function () { more.hidden = !more.hidden; } })]), more]);
+  }
+  function home() {
+    S.seq++; S.path = null; closeSheet();
+    $('view').hidden = true; $('home').hidden = false; $('back').hidden = true; $('save').hidden = true; $('title').textContent = '🗄️ Data';
+    var seq = S.seq;
+    ask('files').then(function (r) {
+      if (seq !== S.seq) return;
+      if (!r.ok) return put($('list'), [el('div', { class: 'empty' }, [el('div', { class: 'big', text: '⚠️' }), el('b', { text: 'Data cannot look right now' }), el('div', { text: r.error })])]);
+      if (!r.files.length) return put($('list'), [emptyState()]);
+      put($('list'), r.files.map(function (f) {
+        var folder = f.path.slice(0, -f.name.length);
+        return el('button', { class: 'item', onclick: function () { openFile(f.path); } }, [el('b', { text: f.name }),
+          el('div', { class: 'sub', text: (folder ? folder + ' · ' : '') + (f.kind === 'sqlite' ? 'database' : f.kind.toUpperCase()) + ' · ' + size(f.size) + ' · ' + new Date(f.mtime * 1000).toLocaleString([], { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' }) })]);
+      }));
+    });
+  }
+
+  /* ---------------------------------------------------------------- one file */
+  function say(text, bad) { $('msg').hidden = !text; $('msg').textContent = text || ''; $('msg').className = 'msg' + (bad ? ' bad' : ' mut'); }
+  function openFile(path, again) {
+    var seq = ++S.seq, keep = again ? S.table : null; closeSheet();
+    S.path = path; S.info = null; S.sql = null;
+    $('home').hidden = true; $('view').hidden = false; $('back').hidden = false; $('save').hidden = true;
+    $('title').textContent = path.slice(path.lastIndexOf('/') + 1); $('title').title = path;
+    put($('tables'), []); put($('grid'), []); put($('filters'), []); $('sqlbox').hidden = true; $('sqlopen').hidden = true; $('tools').hidden = true; $('status').textContent = '';
+    say('Opening…');
+    ask('open', { path: path }).then(function (r) {
+      if (seq !== S.seq) return;
+      if (!r.ok) return say(r.error, true);
+      S.info = r; $('sqlopen').hidden = r.kind !== 'sqlite';
+      if (!r.tables.length) return say(r.note || 'There is no table in this file.');
+      var t = r.tables.filter(function (x) { return x.name === keep; })[0] || r.tables[0];
+      pick(t.name, !!keep);
+    });
+  }
+  function chips() {
+    put($('tables'), S.info.tables.map(function (t) {
+      return el('button', { class: S.sql === null && t.name === S.table ? 'on' : '', onclick: function () { pick(t.name); } },
+        [document.createTextNode(t.name), el('small', { text: t.rows === null ? '?' : num(t.rows) })]);
+    }));
+  }
+  function pick(name, keep) {
+    S.table = name; S.sql = null;
+    if (!keep) { S.sort = null; S.filters = []; S.find = ''; $('find').value = ''; }
+    $('tools').hidden = false; $('sqlbox').hidden = true; sqlMode(false);
+    chips(); drawFilters(); reload();
+  }
+  function query() {
+    var q = { path: S.path };
+    if (S.sql !== null) q.sql = S.sql;
+    else { q.table = S.table; q.find = S.find; q.filters = S.filters; if (S.sort) q.sort = S.sort; }
+    return q;
+  }
+  function extend(a, b) { return Object.assign({}, a, b); }
+
+  /* ---------------------------------------------------------------- the grid: only the rows near the window are drawn */
+  var G = { body: null, from: -1, to: -1, pending: {} };
+  function reload() {
+    var seq = ++S.seq; S.pages = {}; G.pending = {}; say('Reading…'); $('save').hidden = true;
+    ask('rows', extend(query(), { offset: 0, limit: PAGE })).then(function (r) {
+      if (seq !== S.seq) return;
+      if (!r.ok) { put($('grid'), []); $('status').textContent = ''; return say(r.error, true); }
+      say(S.info.note); show(r);
+    });
+  }
+  function show(r) {
+    S.columns = r.columns; S.total = r.total; S.pages = { 0: r.rows };
+    if (S.sql !== null) for (var i = 0; i < r.rows.length; i += PAGE) S.pages[i / PAGE] = r.rows.slice(i, i + PAGE);   // a query's answer comes all at once
+    $('save').hidden = !r.columns.length;
+    var narrow = matchMedia('(max-width:760px)').matches, cols = el('colgroup'), width = 0;
+    r.columns.forEach(function (c, i) {
+      var long = c.name.length + 3;
+      r.rows.slice(0, 50).forEach(function (row) { long = Math.max(long, row[i][1].length); });
+      var w = Math.max(80, Math.min(i || !narrow ? 280 : 140, Math.round(long * 7.6) + 22)); width += w;
+      cols.appendChild(el('col', { style: 'width:' + w + 'px' }));
+    });
+    var head = el('tr', {}, r.columns.map(function (c, i) {
+      var on = S.sort && S.sort.column === c.name, b = el('button', { text: c.name + (on ? (S.sort.desc ? ' ▼' : ' ▲') : ''), title: c.name + (c.type ? ' (' + c.type + ')' : ''), 'data-col': i, onclick: function () { sortBy(c.name); } });
+      if (S.sql !== null) b.disabled = true;
+      return el('th', on ? { 'aria-sort': S.sort.desc ? 'descending' : 'ascending' } : {}, [b]);
+    }));
+    G.body = el('tbody'); G.from = G.to = -1;
+    put($('grid'), r.columns.length ? [el('table', { style: 'width:' + width + 'px' }, [cols, el('thead', {}, [head]), G.body])] : []);
+    $('grid').scrollTop = $('grid').scrollLeft = 0;
+    status(); draw();
+    if (!r.total) say(S.sql !== null ? 'The query found nothing.' : S.find || S.filters.length ? 'No row matches. Clear the find box or remove a filter.' : 'This table has no rows yet.');
+  }
+  function status() {
+    var narrowed = S.sql === null && (S.find || S.filters.length);
+    $('status').textContent = plural(S.total, narrowed ? 'matching row' : 'row') + ' · ' + plural(S.columns.length, 'column') + (S.sql === null ? ' · tap a heading to sort' : '');
+  }
+  function need(p) {
+    if (S.pages[p] || G.pending[p] || S.sql !== null) return;
+    var seq = S.seq; G.pending[p] = 1;
+    ask('rows', extend(query(), { offset: p * PAGE, limit: PAGE })).then(function (r) {
+      if (seq !== S.seq) return;
+      delete G.pending[p];
+      if (!r.ok) { S.pages[p] = []; return PT.toast(r.error); }
+      S.pages[p] = r.rows;
+      var far = Object.keys(S.pages).map(Number).sort(function (a, b) { return Math.abs(b - p) - Math.abs(a - p); });
+      while (far.length > 12) delete S.pages[far.shift()];
+      G.from = -1; draw();
+    });
+  }
+  function cellClass(c) { return c[0] === 'n' ? 'n' : c[0] === 'z' ? 'z' : c[0] === 'x' ? 'x' : c[1] === '' ? 'e' : ''; }
+  function cellText(c) { return c[0] === 'z' ? 'NULL' : c[1] === '' ? 'empty' : c[1].length > 120 ? c[1].slice(0, 120) + '…' : c[1]; }
+  function gap(rows) { return el('tr', { class: 'gap' }, [el('td', { colspan: S.columns.length, style: 'height:' + rows * ROW + 'px' })]); }
+  function draw() {
+    if (!G.body || !S.columns.length) return;
+    var grid = $('grid'), first = Math.floor(grid.scrollTop / ROW), seen = Math.ceil(grid.clientHeight / ROW) + 1;
+    var from = Math.max(0, first - 15), to = Math.min(S.total, first + seen + 15);
+    for (var p = Math.floor(from / PAGE); p * PAGE < to; p++) need(p);
+    if (from === G.from && to === G.to) return;
+    G.from = from; G.to = to;
+    var out = document.createDocumentFragment();
+    out.appendChild(gap(from));
+    for (var i = from; i < to; i++) {
+      var page = S.pages[Math.floor(i / PAGE)], row = page && page[i % PAGE];
+      var tr = el('tr', { 'data-row': i });
+      for (var c = 0; c < S.columns.length; c++) tr.appendChild(el('td', row ? { class: cellClass(row[c]), text: cellText(row[c]) } : { class: 'z', text: '…' }));
+      out.appendChild(tr);
+    }
+    out.appendChild(gap(S.total - to));
+    put(G.body, [out]);
+  }
+  var frame = 0;
+  $('grid').addEventListener('scroll', function () { if (!frame) frame = requestAnimationFrame(function () { frame = 0; draw(); }); });
+  addEventListener('resize', function () { G.from = -1; draw(); });
+  $('grid').addEventListener('click', function (e) {
+    var td = e.target.closest('tbody td'); if (!td || td.parentNode.className === 'gap') return;
+    var i = Number(td.parentNode.getAttribute('data-row')), page = S.pages[Math.floor(i / PAGE)];
+    if (page) showCell(i, td.cellIndex);
+  });
+  function sortBy(name) {
+    var s = S.sort;
+    S.sort = !s || s.column !== name ? { column: name, desc: false } : !s.desc ? { column: name, desc: true } : null;
+    var left = $('grid').scrollLeft, seq = ++S.seq; S.pages = {}; G.pending = {}; say('Sorting…');
+    ask('rows', extend(query(), { offset: 0, limit: PAGE })).then(function (r) {
+      if (seq !== S.seq) return;
+      if (!r.ok) return say(r.error, true);
+      say(S.info.note); show(r); $('grid').scrollLeft = left;
+    });
+  }
+  var typing = 0;
+  $('find').addEventListener('input', function () {
+    clearTimeout(typing);
+    typing = setTimeout(function () { if (S.find !== $('find').value) { S.find = $('find').value; reload(); } }, 300);
+  });
+
+  /* ---------------------------------------------------------------- sheets */
+  var sheetSeq = 0;
+  function closeSheet() { sheetSeq++; $('veil').hidden = true; }
+  function sheet(title, kids) {
+    sheetSeq++; $('veil').hidden = false;
+    put($('sheet'), [el('div', { class: 'head' }, [el('h2', { text: title }), el('button', { id: 'close', text: '✕', 'aria-label': 'Close', onclick: closeSheet })])].concat(kids));
+    $('sheet').scrollTop = 0;
+  }
+  $('veil').addEventListener('click', function (e) { if (e.target === $('veil')) closeSheet(); });
+  document.addEventListener('keydown', function (e) { if (e.key === 'Escape') closeSheet(); });
+
+  function showCell(row, column) {
+    var name = S.columns[column].name, title = name + ' · row ' + num(row + 1);
+    sheet(title, [el('div', { class: 'mut', text: 'Reading…' })]);
+    var mine = sheetSeq;
+    ask('cell', extend(query(), { offset: row, column: column })).then(function (r) {
+      if (mine !== sheetSeq) return;
+      if (!r.ok) return sheet(title, [el('div', { class: 'msg bad', text: r.error })]);
+      var kind = { n: 'Number', t: 'Text', z: 'NULL (nothing stored)', b: 'True or false', x: 'Binary data' }[r.type];
+      var shown = r.type === 'z' ? 'NULL' : r.text === '' ? '(empty text)' : r.text;
+      sheet(title, [el('div', { class: 'mut', text: kind + (r.type === 't' ? ' · ' + plural(r.length, 'character') : ''), style: 'margin-bottom:6px' }),
+        el('div', { class: 'value', id: 'value', text: shown }),
+        r.note ? el('div', { class: 'mut', text: r.note }) : null,
+        el('div', { class: 'row' }, [
+          el('button', { class: 'p', id: 'copy', text: 'Copy', onclick: function () { PT.copy(r.text); } }),
+          S.sql === null && r.type !== 'x' && r.text.length <= CUTOFF ? el('button', { id: 'like', text: r.text === '' ? 'Only empty ones' : 'Only rows like this', onclick: function () {
+            closeSheet(); S.filters.push(r.text === '' ? { column: name, op: 'empty', value: '' } : { column: name, op: '=', value: r.text }); drawFilters(); reload();
+          } }) : null,
+          S.sql === null ? el('button', { id: 'stats', text: 'About this column', onclick: function () { showStats(name); } }) : null])]);
+    });
+  }
+  var CUTOFF = 300;
+  function showStats(name) {
+    var title = 'Column: ' + name;
+    sheet(title, [el('div', { class: 'mut', text: 'Counting…' })]);
+    var mine = sheetSeq;
+    ask('stats', extend(query(), { column: name })).then(function (r) {
+      if (mine !== sheetSeq) return;
+      if (!r.ok) return sheet(title, [el('div', { class: 'msg bad', text: r.error })]);
+      function fact(a, b) { return b === null ? null : el('div', { class: 'fact' }, [el('span', { text: a }), el('b', { text: b })]); }
+      sheet(title, [
+        S.find || S.filters.length ? el('div', { class: 'mut', text: 'For the rows you are looking at now.' }) : null,
+        fact('Rows', num(r.count)), fact('Empty', num(r.empty)), fact('Different', num(r.different)),
+        fact('Smallest', r.min), fact('Largest', r.max), fact('Average', r.average),
+        r.common.length ? el('h2', { text: 'Most common', style: 'margin:14px 0 4px' }) : null]
+        .concat(r.common.map(function (c) { return el('div', { class: 'fact' }, [el('span', { text: num(c.count) + ' ×' }), el('b', { text: c.value === '' ? '(empty)' : c.value })]); })));
+    });
+  }
+  function drawFilters() {
+    $('filter').textContent = 'Filter' + (S.filters.length ? ' (' + S.filters.length + ')' : '');
+    put($('filters'), S.filters.map(function (f, i) {
+      var word = f.column + ' ' + OPWORD[f.op] + (f.op.indexOf('empty') < 0 ? ' ' + (f.value.length > 24 ? f.value.slice(0, 24) + '…' : f.value) : '');
+      return el('button', { class: 'chip', text: word + '  ✕', title: 'Remove this filter', onclick: function () { S.filters.splice(i, 1); drawFilters(); reload(); } });
+    }));
+  }
+  $('filter').onclick = function () {
+    var table = S.info.tables.filter(function (t) { return t.name === S.table; })[0];
+    var col = el('select', { id: 'fcol', 'aria-label': 'Column' }, table.columns.map(function (c, i) { return el('option', { value: i, text: c.name }); }));
+    var op = el('select', { id: 'fop', 'aria-label': 'How' }, OPS.map(function (o) { return el('option', { value: o, text: OPWORD[o] }); }));
+    var value = el('input', { id: 'fvalue', placeholder: 'Value', autocomplete: 'off', autocapitalize: 'off', 'aria-label': 'Value' });
+    op.addEventListener('change', function () { value.hidden = op.value.indexOf('empty') >= 0; });
+    var form = el('form', {}, [el('div', { class: 'form' }, [col, op, value]), el('div', { class: 'row' }, [
+      el('button', { class: 'p', type: 'submit', text: 'Show matching rows' }),
+      el('button', { type: 'button', id: 'fstats', text: 'About this column', onclick: function () { showStats(table.columns[col.value].name); } })])]);
+    form.addEventListener('submit', function (e) {
+      e.preventDefault(); closeSheet();
+      S.filters.push({ column: table.columns[col.value].name, op: op.value, value: value.value }); drawFilters(); reload();
+    });
+    sheet('Filter a column', [form]);
+  };
+  $('save').onclick = function () {
+    var q = query(), mine;
+    function go(format) {
+      put($('sheet'), [el('div', { class: 'mut', text: 'Saving…' })]);
+      ask('export', extend(q, { format: format })).then(function (r) {
+        if (mine !== sheetSeq) return;
+        closeSheet();
+        if (!r.ok) return PT.toast(r.error);
+        PT.save(r.name, r.text);
+      });
+    }
+    sheet('Save a copy', [el('div', { class: 'mut', style: 'margin-bottom:10px', text: S.sql !== null ? 'The result of your query.' : S.find || S.filters.length ? 'Only the rows you are looking at now.' : 'The whole table.' }),
+      el('div', { class: 'row' }, [el('button', { class: 'p', id: 'csv', text: 'CSV (spreadsheets)', onclick: function () { go('csv'); } }), el('button', { id: 'json', text: 'JSON', onclick: function () { go('json'); } })])]);
+    mine = sheetSeq;
+  };
+
+  /* ---------------------------------------------------------------- SQL */
+  function q(name) { return '"' + name.replace(/"/g, '""') + '"'; }
+  function examples() {
+    var t = S.info.tables.filter(function (x) { return x.name === S.table; })[0] || S.info.tables[0], from = ' FROM ' + q(t.name);
+    var number = t.columns.filter(function (c) { return /int|real|num|floa|doub|dec/i.test(c.type) && !/^id$/i.test(c.name); })[0];
+    var group = t.columns.filter(function (c) { return !/^id$/i.test(c.name) && c !== number; })[0] || t.columns[0];
+    var out = [['First rows', 'SELECT *' + from + ' LIMIT 50'], ['How many', 'SELECT COUNT(*)' + from]];
+    if (group) out.push(['Count by ' + group.name, 'SELECT ' + q(group.name) + ', COUNT(*) AS how_many' + from + ' GROUP BY ' + q(group.name) + ' ORDER BY how_many DESC']);
+    if (number) out.push(['Biggest ' + number.name, 'SELECT *' + from + ' ORDER BY ' + q(number.name) + ' DESC LIMIT 10'],
+      ['Totals of ' + number.name, 'SELECT SUM(' + q(number.name) + '), AVG(' + q(number.name) + ')' + from]);
+    out.push(['Columns', 'PRAGMA table_info(' + q(t.name) + ')']);
+    return out;
+  }
+  $('sqlopen').onclick = function () {
+    if (!$('sqlbox').hidden) return pick(S.table, true);
+    var list = examples();
+    put($('examples'), list.map(function (x) { return el('button', { type: 'button', text: x[0], onclick: function () { $('sql').value = x[1]; run(); } }); }));
+    $('sql').value = list[0][1];
+    $('sqlbox').hidden = false; sqlMode(true);
+    run();
+  };
+  function run() {
+    var text = $('sql').value.trim(); if (!text) return PT.toast('Type a question first.');
+    var seq = ++S.seq; S.sql = text; S.pages = {}; G.pending = {}; chips(); say('Running…'); $('save').hidden = true;
+    ask('sql', { path: S.path, sql: text }).then(function (r) {
+      if (seq !== S.seq) return;
+      if (!r.ok) { put($('grid'), []); $('status').textContent = ''; return say(r.error, true); }
+      say(r.note); show(r);
+    });
+  }
+  $('sqlbox').addEventListener('submit', function (e) { e.preventDefault(); run(); });
+  $('sql').addEventListener('keydown', function (e) { if (e.key === 'Enter' && (e.ctrlKey || e.metaKey)) { e.preventDefault(); run(); } });
+  function sqlMode(on) {
+    $('find').hidden = $('filter').hidden = $('filters').hidden = on;
+    $('sqlopen').textContent = on ? 'Back to the table' : 'SQL';
+  }
+
+  $('back').onclick = home;
+  $('refresh').onclick = function () { if (S.path) openFile(S.path, true); else home(); };
+
+  /* Another part of the app asks for one file through the store. */
+  function wanted(path) {
+    if (!path) return false;
+    PT.set('data.open', null); PT.flush();
+    openFile(String(path.path || path).replace(/\\/g, '/'));
+    return true;
+  }
+  function raw(v) { try { return JSON.parse(v); } catch (e) { return v; } }
+  document.addEventListener('visibilitychange', function () {
+    if (!document.hidden) PT.fresh(['data.open'], function (d) { if (!wanted(d && d['data.open'] && raw(d['data.open'])) && !S.path) home(); });
+  });
+  if (!wanted(PT.get('data.open', ''))) home();
+});
+</script>
+</body></html>

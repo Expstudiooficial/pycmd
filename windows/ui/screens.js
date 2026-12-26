@@ -241,6 +241,11 @@ async function Files(screen) {
  * the flag on the open file so saving goes back the way it came.
  */
 async function openInEditor(path, onDisk) {
+  if (!onDisk && /\.(db|sqlite3?)$/i.test(path)) {   // the editor could only say that it is not text
+    await PyCmd.call('agent.step', { call: 'store_put', body: { items: { 'data.open': path } } });
+    go('data');
+    return;
+  }
   const done = await edOpenPath(path, !!onDisk);
   if (done) go('editor');
 }
