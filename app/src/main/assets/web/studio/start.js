@@ -321,7 +321,7 @@
     });
     document.addEventListener('keydown', keys);
     function leaving() {
-      if (ST.where === 'cloud') ST.draftNow();
+      if (ST.where === 'cloud' || ST.settings.autosave === false) ST.draftNow();
       else if (ST.dirty && (ST.fileName || !ST.pristine)) ST.save('device', true);
     }
     window.addEventListener('beforeunload', leaving);
@@ -445,8 +445,8 @@
       return PC.call('draft_list', {}).then(function (r) {
         var drafts = (r && r.drafts) || [];
         if (!drafts.length) return;
-        var open = drafts.filter(function (d) { return ST.where === 'cloud' && d.name === ST.fileName; })[0];
-        ST.offerDraft((open || drafts[0]).name);
+        var open = drafts.filter(function (d) { return (d.where || 'cloud') === (ST.where === 'cloud' ? 'cloud' : 'device') && d.name === ST.fileName; })[0] || drafts[0];
+        ST.offerDraft(open.name, open.where);
       });
     });
   }

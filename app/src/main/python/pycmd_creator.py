@@ -359,19 +359,22 @@ def _cloud_listing(strict=False) -> dict:
     return {g["name"]: g["bytes"] for g in info.get("games", [])}
 
 
-def _draft_file(workspace: str, name: str) -> str:
+def _draft_file(workspace: str, name: str, where: str = "cloud") -> str:
+    if where == "device":
+        name = "device/" + name      # no game's name has a slash in it
     key = hashlib.sha256(name.encode("utf-8", "replace")).hexdigest()[:24]
     return os.path.join(workspace, ".pycmd", "creator-drafts", key + ".json")
 
 
 def _draft_call(name: str, body: dict, workspace: str) -> dict:
-    """A cloud game with changes the cloud does not have yet, kept on the device until it does."""
-    path = _draft_file(workspace, str(body.get("name") or ""))
+    """Changes to a game that were not saved yet: of a cloud game, or of any game while autosave is off."""
+    where = "device" if body.get("where") == "device" else "cloud"
+    path = _draft_file(workspace, str(body.get("name") or ""), where)
     if name == "draft_save":
         game = body.get("game")
         if _check_game(game):
             return {"ok": False, "error": _check_game(game)}
-        text = json.dumps({"name": str(body.get("name") or ""), "saved": time.time(), "game": game}, separators=(",", ":"))
+        text = json.dumps({"name": str(body.get("name") or ""), "where": where, "saved": time.time(), "game": game}, separators=(",", ":"))
         if len(text) > MAX_GAME_BYTES:
             return {"ok": False, "error": "Too big to keep a draft of."}
         os.makedirs(os.path.dirname(path), exist_ok=True)
@@ -397,7 +400,7 @@ def _draft_call(name: str, body: dict, workspace: str) -> dict:
         try:
             with open(os.path.join(folder, file_name), encoding="utf-8") as handle:
                 data = json.load(handle)
-            drafts.append({"name": str(data["name"]), "saved": float(data["saved"])})
+            drafts.append({"name": str(data["name"]), "where": str(data.get("where") or "cloud"), "saved": float(data["saved"])})
         except (OSError, ValueError, KeyError, TypeError):
             continue
     return {"ok": True, "drafts": sorted(drafts, key=lambda d: -d["saved"])}

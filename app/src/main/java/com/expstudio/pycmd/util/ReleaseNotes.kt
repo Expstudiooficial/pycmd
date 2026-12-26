@@ -41,6 +41,26 @@ object ReleaseNotes {
 
     val ALL: List<ReleaseNote> = listOf(
         ReleaseNote(
+            versionCode = 61,
+            versionName = "11.2.0",
+            headline = "PyCmd helps you write code that works, and no longer loses what you made.",
+            added = listOf(
+                "Word suggestions while you type code: tap a word instead of typing it.",
+                "Check my code finds mistakes before you run it, Explain this error says what went wrong, and Test my program shows whether the right thing comes out. All without internet.",
+                "Step Through: watch your program run line by line.",
+                "Editor tabs: several files open at once. Text you did not save comes back after the app was closed.",
+                "Time Machine: earlier versions of your files, also deleted ones.",
+                "Find Everything searches files, notes, documents and chats. Data opens tables and databases on your phone.",
+                "Recently deleted in Office and Journal, and a notepad in the calculator.",
+            ),
+            fixed = listOf(
+                "Important: the AI agent can no longer read your saved API keys or other hidden files, and documents from other people can no longer run code.",
+                "Save as, Studio, Paint and the console no longer replace or delete the wrong thing without asking.",
+                "The cursor and the line numbers stay next to their line on every screen.",
+                "Cloud files take less room and come back exactly as they were.",
+            ),
+        ),
+        ReleaseNote(
             versionCode = 60,
             versionName = "11.1.1",
             headline = "The voice pet hears you through Bluetooth headphones, and Atlarilic OS phones run code with their own engine.",

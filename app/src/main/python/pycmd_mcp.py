@@ -31,7 +31,7 @@ SUPPORTED = ("2025-06-18", "2025-03-26", "2024-11-05")
 
 # Hidden files somebody may well ask an agent to write; every other name with a dot in front is the app's or private.
 PLAIN = {".gitignore", ".gitattributes", ".editorconfig"}
-_PATHS = ("path", "folder", "file", "source", "target", "to", "from", "root", "cwd", "dir", "script", "name")
+_PATHS = ("path", "folder", "file", "source", "target", "to", "from", "root", "cwd", "dir", "script")     # not "name": a document may be called ".NET notes"
 
 
 def hidden(path) -> bool:

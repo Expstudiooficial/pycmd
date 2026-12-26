@@ -325,32 +325,34 @@
     var s = $('saved'); if (!s) return;
     s.textContent = ST.dirty ? '● not saved' : ST.savedAt && ST.fileName ? (ST.where === 'cloud' ? '☁ saved' : '✓ saved') : '';
   };
-  /* A cloud game is only saved when asked: until then its changes are kept on the device. */
+  /* A cloud game is only saved when asked, and with autosave off so is every other: until then its changes are kept aside. */
   ST.draftNow = function () {
-    if (ST.where !== 'cloud' || !ST.dirty || ST.pristine) return;
-    ST.draftName = ST.fileName;
-    PC.call('draft_save', { name: ST.fileName, game: ST.cleanGame() }).then(function (r) {
+    if ((ST.where !== 'cloud' && ST.settings.autosave !== false) || !ST.dirty || ST.pristine) return;
+    var where = ST.where === 'cloud' ? 'cloud' : 'device';
+    ST.draftName = ST.fileName; ST.draftWhere = where;
+    PC.call('draft_save', { name: ST.fileName, where: where, game: ST.cleanGame() }).then(function (r) {
       if (r && r.ok === false && r.error) ST.toast('Your unsaved changes could not be kept: ' + r.error, 5000);
     });
   };
-  ST.dropDraft = function (name) { PC.call('draft_delete', { name: name }); };
-  /* Changes that never reached the cloud: bring them back, or throw them away. Closing the question brings them back. */
-  ST.offerDraft = function (name) {
-    PC.call('draft_get', { name: name }).then(function (d) {
+  ST.dropDraft = function (name, where) { PC.call('draft_delete', { name: name, where: where || 'cloud' }); };
+  /* Changes that were never saved: bring them back, or throw them away. Closing the question brings them back. */
+  ST.offerDraft = function (name, where) {
+    where = where === 'device' ? 'device' : 'cloud';
+    PC.call('draft_get', { name: name, where: where }).then(function (d) {
       if (!d || !d.ok) return;
       var drop = false;
-      ST.sheet('Unsaved changes', el('p', { text: 'Changes to "' + (name || d.game.name || 'your game') + '" never reached your cloud. Bring them back?' }),
-        [{ text: 'Throw them away', run: function () { drop = true; ST.dropDraft(name); } }, { text: 'Bring them back', cls: 'primary' }],
+      ST.sheet('Unsaved changes', el('p', { text: 'Changes to "' + (name || d.game.name || 'your game') + (where === 'cloud' ? '" never reached your cloud.' : '" were not saved.') + ' Bring them back?' }),
+        [{ text: 'Throw them away', run: function () { drop = true; ST.dropDraft(name, where); } }, { text: 'Bring them back', cls: 'primary' }],
         { sticky: true, onClose: function () {
           if (drop) return;
-          try { ST.load(d.game, 'cloud', name); } catch (e) { return ST.toast('The kept changes are damaged: ' + e.message, 4000); }
-          ST.draftName = name; ST.markDirty(); ST.toast('Your changes are back - press Save to keep them');
+          try { ST.load(d.game, where, name); } catch (e) { return ST.toast('The kept changes are damaged: ' + e.message, 4000); }
+          ST.draftName = name; ST.draftWhere = where; ST.markDirty(); ST.toast('Your changes are back - press Save to keep them');
         } });
     });
   };
   ST.autosave = function () {
-    if (ST.where === 'cloud') return ST.draftNow();
-    if (!ST.dirty || ST.settings.autosave === false) return;
+    if (ST.where === 'cloud' || ST.settings.autosave === false) return ST.draftNow();
+    if (!ST.dirty) return;
     ST.save('device', true);
   };
   var saveChain = Promise.resolve();
@@ -381,8 +383,8 @@
       if (ST.rev === rev) ST.dirty = false;   // edits made while it was saving are still unsaved
       else { clearTimeout(ST.autoT); ST.autoT = setTimeout(ST.autosave, 1600); }
       if (!ST.dirty) {
-        if (ST.draftName != null) { ST.dropDraft(ST.draftName); ST.draftName = null; }
-        if (where === 'cloud') ST.dropDraft(r.name);
+        if (ST.draftName != null) { ST.dropDraft(ST.draftName, ST.draftWhere); ST.draftName = null; }
+        ST.dropDraft(r.name, where);
       }
       $('gname').value = r.name; ST.showSaved();
       try { localStorage.setItem('pc.last', JSON.stringify({ name: r.name, where: where })); } catch (e) {}
@@ -393,13 +395,14 @@
   /* Before another game replaces this one: keep what was changed (resolves true when it is safe to go on). */
   ST.flush = function () {
     if (!ST.dirty || ST.pristine) return Promise.resolve(true);
+    if (ST.where !== 'cloud' && ST.settings.autosave === false) { ST.draftNow(); return Promise.resolve(true); }
     return ST.save(ST.where, true).then(function (r) { return !!(r && r.ok); });
   };
   ST.guard = function (go) {
     ST.flush().then(function (ok) {
       if (ok) return go();
       ST.confirm('Not saved', 'Your changes could not be saved. Go on and lose them?', function () {
-        if (ST.where === 'cloud') ST.dropDraft(ST.fileName);
+        ST.dropDraft(ST.fileName, ST.where);
         go();
       }, 'Go on');
     });
@@ -508,7 +511,7 @@
               if (!x.ok) return ST.toast(x.error);
               try { ST.load(x.game, r.where, r.name); } catch (e) { return ST.toast('That game is damaged: ' + e.message, 4000); }
               s.close(); ST.toast('Opened ' + r.name);
-              if (r.where === 'cloud') ST.offerDraft(r.name);
+              ST.offerDraft(r.name, r.where);
             });
           });
         } }, el('span', { class: 'ic', text: r.where === 'cloud' ? '☁️' : r.mode === '3d' ? '🧊' : '🎮' }),
@@ -532,7 +535,7 @@
                 // the game on the screen lost its file: it is a new, unsaved game now (not one a later autosave quietly brings back)
                 // pristine: leaving must not save the deleted game again (until it is changed)
                 if (x.ok !== false && ST.where === r.where && ST.fileName === r.name) { clearTimeout(ST.autoT); ST.fileName = ''; ST.markDirty(); ST.pristine = true; }
-                if (x.ok !== false && r.where === 'cloud') ST.dropDraft(r.name);
+                if (x.ok !== false) ST.dropDraft(r.name, r.where);
                 s.close(); ST.openSheet();
               });
             });

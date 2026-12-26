@@ -1075,6 +1075,11 @@ check("and listed", [d["name"] for d in call("draft_list", {})["result"]["drafts
 check("and given back", call("draft_get", {"name": "Cloudy"})["result"]["game"]["scenes"][0]["name"] == "DRAFT")
 call("draft_delete", {"name": "Cloudy"})
 check("and dropped", call("draft_list", {})["result"]["drafts"] == [])
+call("draft_save", {"name": "Twin", "where": "device", "game": mine("ONDEVICE")}); call("draft_save", {"name": "Twin", "game": mine("INCLOUD")})
+check("a device game and a cloud game of one name keep apart", [call("draft_get", {"name": "Twin", "where": w})["result"]["game"]["scenes"][0]["name"] for w in ("device", "cloud")] == ["ONDEVICE", "INCLOUD"])
+check("and say where they belong", sorted(d["where"] for d in call("draft_list", {})["result"]["drafts"]) == ["cloud", "device"])
+call("draft_delete", {"name": "Twin", "where": "device"}); call("draft_delete", {"name": "Twin"})
+check("both are dropped", call("draft_list", {})["result"]["drafts"] == [])
 check("C runs on the built-in interpreter (tempfile was never imported)", creator_main.run_builtin("#include <stdio.h>\nint main(){printf(\"hi\\n\");return 0;}", ".c")["output"] == "hi\n")
 check("workspace_files stops at 300", len(call("workspace_files")["result"]["files"]) <= 300)
 

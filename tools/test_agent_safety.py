@@ -69,6 +69,11 @@ for args in ({"text": "sk-very"}, {"text": "abc-hidden"}):
 check(run("file_read", path="a.py") == (True, run("file_read", path="a.py")[1]) and "x = 1" in run("file_read", path="a.py")[1], "normal files still work")
 check(run("file_read", path=".gitignore")[0] and run("file_write", path="new/b.py", text="y")[0], ".gitignore and new folders too")
 
+echo = M.Registry()
+echo.add("office_new", "", lambda name="", path="": {"ok": True, "name": name})
+check("private" not in str(echo.call("office_new", {"name": ".NET notes"})), "a document may be called .NET notes")
+check("private" in str(echo.call("office_new", {"path": ".pycmd/x"})), "a path may not")
+
 # ---- a saved key never leaves in an answer
 check(KEY not in run("file_read", path="leak.txt")[1] and "hidden by PyCmd" in run("file_read", path="leak.txt")[1], "a key inside a normal file")
 ok, text = run("run_python", code="print(open('.pycmd/ai-keys.json').read())")

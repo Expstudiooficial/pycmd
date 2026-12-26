@@ -1966,6 +1966,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         _tab.value = tab
         when (tab) {
             Tab.FILES -> refreshFiles(_files.value.directory ?: workspace.root)
+            Tab.EDITOR -> viewModelScope.launch { showTab(editorNow.id) }   // Check, the AI or Time Machine may have changed the file
             Tab.PACKAGES -> refreshPackages()
             Tab.SERVERS -> refreshServers()
             Tab.DOWNLOADS -> refreshDownloads()
@@ -2157,7 +2158,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         val text = if (tab.file != null && !tab.isDirty) workspace.read(tab.file).getOrNull() else null
         val switching = editorNow.id != id
         changeTab(id) {
-            val fresh = if (text != null && !it.isDirty && text != it.content) it.copy(content = text, savedContent = text, epoch = nextEpoch()) else it
+            val fresh = if (text != null && !it.isDirty && it.savedContent == tab.savedContent && text != it.content) it.copy(content = text, savedContent = text, epoch = nextEpoch()) else it
             val goTo = if (line > 0) line else if (switching || fresh.epoch != it.epoch) it.line else it.goTo
             fresh.copy(goTo = goTo, jump = if (line > 0) nextEpoch() else it.jump, used = nextEpoch())
         }
