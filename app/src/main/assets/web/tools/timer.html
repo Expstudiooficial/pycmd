@@ -41,8 +41,8 @@ PT.boot(function () {
     tl.forEach(function (t) {
       var row = PT.el('<div class="tm"><span class="ring"></span><span class="grow">' + PT.esc(t.name) + '</span><button>' + (t.run ? 'Pause' : 'Go') + '</button><button>+1 min</button><button class="bad">✕</button></div>');
       var b = row.querySelectorAll('button');
-      b[0].onclick = function () { if (t.run) { t.left = t.end - Date.now(); t.run = false; } else { t.end = Date.now() + t.left; t.run = true; t.rang = false; } PT.set('t.list', tl); tDraw(); };
-      b[1].onclick = function () { if (t.run) t.end += 60000; else t.left += 60000; t.rang = false; PT.set('t.list', tl); };
+      b[0].onclick = function () { if (t.run) { t.left = Math.max(0, t.end - Date.now()); t.run = false; } else { t.end = Date.now() + t.left; t.run = true; t.rang = false; } PT.set('t.list', tl); tDraw(); };
+      b[1].onclick = function () { if (t.run) t.end = Math.max(t.end, Date.now()) + 60000; else t.left += 60000; t.rang = false; PT.set('t.list', tl); };
       b[2].onclick = function () { tl = tl.filter(function (x) { return x !== t; }); PT.set('t.list', tl); tDraw(); };
       t.el = row.querySelector('.ring'); $('tlist').appendChild(row);
     });
@@ -51,16 +51,28 @@ PT.boot(function () {
   document.querySelectorAll('[data-q]').forEach(function (b) { b.onclick = function () { addTimer(b.textContent, +b.dataset.q * 60000); }; });
   // pomodoro
   var po = PT.get('t.pom', { phase: 'Work', run: false, end: 0, left: 25 * 60000, done: 0 });
+  var FIELD = { Work: 'pw', Break: 'pb', 'Long break': 'pl' }, lens = PT.get('t.lens', {});
+  function newDay() { if (po.day !== PT.day()) { po.day = PT.day(); po.done = 0; PT.set('t.pom', po); } }
+  Object.keys(FIELD).forEach(function (p) {
+    var f = $(FIELD[p]); if (lens[p]) f.value = lens[p];
+    f.oninput = function () {
+      var m = +f.value; if (!(m > 0)) return;
+      // a phase that has not started takes the new length; one under way keeps its time
+      if (po.phase === p && !po.run && (po.fresh !== false)) po.left = m * 60000;
+      lens[p] = m; PT.set('t.lens', lens); PT.set('t.pom', po);
+    };
+  });
+  newDay();
   function plen(p) { return (p === 'Work' ? +$('pw').value : p === 'Long break' ? +$('pl').value : +$('pb').value) * 60000; }
-  function pnext() { if (po.phase === 'Work') { po.done++; po.phase = po.done % 4 ? 'Break' : 'Long break'; } else po.phase = 'Work'; po.left = plen(po.phase); po.end = Date.now() + po.left; PT.set('t.pom', po); }
-  $('pgo').onclick = function () { if (po.run) { po.left = po.end - Date.now(); po.run = false; } else { po.end = Date.now() + po.left; po.run = true; } PT.set('t.pom', po); };
-  $('pskip').onclick = function () { pnext(); };
-  $('prst').onclick = function () { po = { phase: 'Work', run: false, end: 0, left: plen('Work'), done: 0 }; PT.set('t.pom', po); };
+  function pnext(skipped) { newDay(); if (po.phase === 'Work') { if (!skipped) po.done++; po.phase = po.done % 4 || !po.done ? 'Break' : 'Long break'; } else po.phase = 'Work'; po.left = plen(po.phase); po.fresh = !po.run; po.end = Date.now() + po.left; PT.set('t.pom', po); }
+  $('pgo').onclick = function () { if (po.run) { po.left = po.end - Date.now(); po.run = false; } else { po.end = Date.now() + po.left; po.run = true; po.fresh = false; } PT.set('t.pom', po); };
+  $('pskip').onclick = function () { pnext(true); };
+  $('prst').onclick = function () { po = { phase: 'Work', run: false, end: 0, left: plen('Work'), done: 0, day: PT.day(), fresh: true }; PT.set('t.pom', po); };
   // the clock
   var zones = ['UTC', 'Europe/London', 'Europe/Bratislava', 'America/New_York', 'America/Los_Angeles', 'Asia/Tokyo', 'Australia/Sydney'];
   function tick() {
     if (!$('sw').hidden) $('swt').textContent = hms(swNow(), true);
-    tl.forEach(function (t) { var left = t.run ? t.end - Date.now() : t.left; if (t.el) t.el.textContent = hms(left); if (t.run && left <= 0 && !t.rang) { t.rang = true; alarm(t.name + ' is done'); } });
+    tl.forEach(function (t) { var left = t.run ? t.end - Date.now() : t.left; if (t.el) t.el.textContent = hms(left); if (t.run && left <= 0 && !t.rang) { t.rang = true; PT.set('t.list', tl); alarm(t.name + ' is done'); } });
     var pl = po.run ? po.end - Date.now() : po.left; $('pt').textContent = hms(pl); $('pstate').textContent = po.phase + (po.run ? '' : ' (paused)'); $('pgo').textContent = po.run ? 'Pause' : 'Start';
     $('pdone').textContent = po.done + ' focus sessions today';
     if (po.run && pl <= 0) { alarm(po.phase + ' is over'); pnext(); }

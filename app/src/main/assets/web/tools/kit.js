@@ -97,6 +97,8 @@
     },
     beep: function (f, s) { try { var A = window.AudioContext || window.webkitAudioContext, c = PT._a || (PT._a = new A()), o = c.createOscillator(), g = c.createGain(); o.frequency.value = f || 880; g.gain.setValueAtTime(.3, c.currentTime); g.gain.exponentialRampToValueAtTime(.001, c.currentTime + (s || .4)); o.connect(g); g.connect(c.destination); o.start(); o.stop(c.currentTime + (s || .4)); } catch (e) {} },
     el: function (h) { var d = document.createElement('div'); d.innerHTML = h.trim(); return d.firstChild; },
+    /* The day as the user's own clock has it: toISOString() is a day off in the evening or after midnight. */
+    day: function (d) { d = d || new Date(); return d.getFullYear() + '-' + ('0' + (d.getMonth() + 1)).slice(-2) + '-' + ('0' + d.getDate()).slice(-2); },
     esc: function (s) { return String(s == null ? '' : s).replace(/[&<>"]/g, function (c) { return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]; }); }
   };
 }());

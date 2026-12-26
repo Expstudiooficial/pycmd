@@ -52,8 +52,8 @@ function ok(c, m) { if (c) { pass++; console.log('PASS ' + m); } else { fail++; 
   await btn('📄 PDF').click(); await wait(100); ok(await page.evaluate(() => window.__printed) >= 1, 'Quill: PDF -> print called');
   await wait(4300);
   /* cloud limit */
-  await page.evaluate(() => { const e = document.querySelector('.paper[contenteditable]'); e.innerHTML = '<p>' + 'x'.repeat(120000) + '</p>'; e.dispatchEvent(new Event('input')); }); await wait(700);
-  await btn('☁ Cloud').click(); ok((await page.locator('.dl').innerText()).includes('Too big'), 'Quill: >95KB cloud warning shown'); await page.locator('.dl button', { hasText: 'Close' }).click();
+  await page.evaluate(() => { const e = document.querySelector('.paper[contenteditable]'); e.innerHTML = '<p>' + 'x'.repeat(520000) + '</p>'; e.dispatchEvent(new Event('input')); }); await wait(700);
+  await btn('☁ Cloud').click(); ok((await page.locator('.dl').innerText()).includes('Too big'), 'Quill: over 500 KB: cloud warning shown'); await page.locator('.dl button', { hasText: 'Close' }).click();
   await page.evaluate(() => { const e = document.querySelector('.paper[contenteditable]'); e.innerHTML = '<h1>Small</h1><p>tiny</p>'; e.dispatchEvent(new Event('input')); }); await wait(700);
   await btn('☁ Cloud').click(); await wait(100); ok(await page.locator('.toast').innerText().then(t => /Marked for cloud/.test(t)), 'Quill: small doc cloud-marked');
   await page.screenshot({ path: SHOTS + '/office-quill.png' });

@@ -16,10 +16,11 @@ textarea{width:100%;min-height:300px;resize:vertical;line-height:1.6}.moods butt
 <script>
 PT.boot(function () {
   var $ = function (i) { return document.getElementById(i); }, E = PT.get('journal', []), cur = null, MOODS = ['😀', '🙂', '😐', '😕', '😢', '😡', '😴', '🤩'];
-  function today() { return new Date().toISOString().slice(0, 10); }
+  function today() { return PT.day(); }
   function keep() { PT.set('journal', E); $('saved').textContent = 'saved'; drawList(); stats(); }
   function find(id) { return E.filter(function (e) { return e.id === id; })[0]; }
-  function open(e) { cur = e; $('date').value = e.date; $('title').value = e.title || ''; $('body').value = e.body || ''; moods(); wc(); drawList(); $('view').hidden = true; $('body').hidden = false; }
+  function unsure() { delete $('del').dataset.sure; $('del').textContent = 'Delete'; }
+  function open(e) { flush(); unsure(); cur = e; $('date').value = e.date; $('title').value = e.title || ''; $('body').value = e.body || ''; moods(); wc(); drawList(); $('view').hidden = true; $('body').hidden = false; }
   function make(date) { var e = { id: Date.now().toString(36), date: date || today(), title: '', body: '', mood: '' }; E.unshift(e); keep(); open(e); }
   function moods() { $('moods').innerHTML = ''; MOODS.forEach(function (m) { var b = document.createElement('button'); b.textContent = m; if (cur && cur.mood === m) b.className = 'on'; b.onclick = function () { cur.mood = cur.mood === m ? '' : m; keep(); moods(); }; $('moods').appendChild(b); }); }
   function wc() { var t = $('body').value.trim(); $('wc').textContent = (t ? t.split(/\s+/).length : 0) + ' words'; }
@@ -34,7 +35,7 @@ PT.boot(function () {
   }
   function stats() {
     var days = {}, streak = 0, d = new Date(); E.forEach(function (e) { days[e.date] = 1; });
-    while (days[d.toISOString().slice(0, 10)]) { streak++; d.setDate(d.getDate() - 1); }
+    while (days[PT.day(d)]) { streak++; d.setDate(d.getDate() - 1); }
     var tags = {}; E.forEach(function (e) { ((e.body || '').match(/#[\w-]+/g) || []).forEach(function (t) { tags[t] = (tags[t] || 0) + 1; }); });
     $('stats').innerHTML = E.length + ' entries · ' + streak + ' day streak · ' + Object.keys(tags).sort(function (a, b) { return tags[b] - tags[a]; }).slice(0, 8).map(function (t) { return '<a href="#" data-t="' + PT.esc(t) + '">' + PT.esc(t) + '</a>'; }).join(' ');
     $('stats').querySelectorAll('a').forEach(function (a) { a.onclick = function (ev) { ev.preventDefault(); $('q').value = a.dataset.t; drawList(); }; });
@@ -45,11 +46,14 @@ PT.boot(function () {
       .replace(/^- (.*)$/gm, '• $1').replace(/(#[\w-]+)/g, '<span style="color:var(--k-acc)">$1</span>').replace(/\n/g, '<br>');
   }
   var t = 0;
-  $('body').oninput = function () { if (!cur) make(); cur.body = $('body').value; wc(); $('saved').textContent = '…'; clearTimeout(t); t = setTimeout(keep, 700); };
-  $('title').oninput = function () { if (!cur) make(); cur.title = $('title').value; clearTimeout(t); t = setTimeout(keep, 700); };
+  /* words typed in the last moments, before the page goes away or another entry opens */
+  function flush() { if (t) { clearTimeout(t); t = 0; keep(); } }
+  addEventListener('pagehide', flush); document.addEventListener('visibilitychange', function () { if (document.hidden) flush(); });
+  $('body').oninput = function () { if (!cur) { var first = $('body').value; make(); $('body').value = first; } cur.body = $('body').value; wc(); $('saved').textContent = '…'; clearTimeout(t); t = setTimeout(flush, 700); };
+  $('title').oninput = function () { if (!cur) { var first = $('title').value; make(); $('title').value = first; } cur.title = $('title').value; clearTimeout(t); t = setTimeout(flush, 700); };
   $('date').onchange = function () { if (cur) { cur.date = $('date').value || today(); keep(); } };
   $('new').onclick = function () { var have = E.filter(function (e) { return e.date === today(); })[0]; if (have) open(have); else make(); };
-  $('del').onclick = function () { if (!cur) return; if ($('del').dataset.sure) { E = E.filter(function (e) { return e !== cur; }); cur = null; $('body').value = $('title').value = ''; keep(); delete $('del').dataset.sure; $('del').textContent = 'Delete'; } else { $('del').dataset.sure = 1; $('del').textContent = 'Sure?'; } };
+  $('del').onclick = function () { if (!cur) return; if ($('del').dataset.sure) { E = E.filter(function (e) { return e !== cur; }); cur = null; $('body').value = $('title').value = ''; clearTimeout(t); t = 0; keep(); unsure(); } else { $('del').dataset.sure = 1; $('del').textContent = 'Sure?'; } };
   $('prev').onclick = function () { var v = !$('view').hidden; $('view').hidden = v; $('body').hidden = !v; $('view').innerHTML = md($('body').value); $('prev').textContent = v ? 'Preview' : 'Edit'; };
   $('q').oninput = drawList;
   $('exp').onclick = function () { PT.save('journal.md', E.slice().sort(function (a, b) { return a.date.localeCompare(b.date); }).map(function (e) { return '## ' + e.date + ' ' + (e.mood || '') + ' ' + (e.title || '') + '\n\n' + (e.body || '') + '\n'; }).join('\n')); };
