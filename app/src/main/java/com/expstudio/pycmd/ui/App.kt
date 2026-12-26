@@ -528,6 +528,7 @@ fun PyCmdRoot(viewModel: MainViewModel = viewModel()) {
                     onRunAsServer = viewModel::runEditorAsServer,
                     onOpenDebug = { viewModel.selectTab(Tab.DEBUG) },
                     onSteps = if (editorLanguage?.id == "python") viewModel::openSteps else null,
+                    onCheck = if (editorLanguage?.id == "python") viewModel::openCheck else null,
                     onHistory = viewModel::openHistory,
                     onCopyAll = { text ->
                         copyToClipboard(context, text)

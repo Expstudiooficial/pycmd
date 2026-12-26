@@ -456,6 +456,9 @@ private val SHIPPED_GUIDES = setOf(
     "README.md", "TUTORIAL.md", "PLUGINS.md", "BUILTINS.md", "FORKING.md", "CREATOR.md", "NOTES.md", "AGENT.md",
 )
 
+/** Files that Data opens: the editor could only say that they are not text. */
+private val DATABASES = setOf(".db", ".sqlite", ".sqlite3")
+
 private const val DEFAULT_SNIPPET = """# Welcome to PyCmd.
 # Write Python here, then press Run. Output lands in the Console tab.
 
@@ -2085,6 +2088,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
     fun openAt(file: File, line: Int) {
         viewModelScope.launch {
             val extension = "." + file.name.substringAfterLast('.', "").lowercase()
+            if (extension in DATABASES) { openToolOn("data", file); return@launch }
             val isMedia = languageForName(file.name)?.mode == "media"
             if (isMedia || workspace.looksBinary(file)) {
                 when {
@@ -3956,9 +3960,11 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
             openWebTool(page)
         }
     }
-    fun openSteps() {
-        if (_editor.value.isDirty || _editor.value.file == null) saveEditor { openToolOn("steps", it) } else openToolOn("steps", _editor.value.file)
+    private fun openSavedOn(page: String) {
+        if (_editor.value.isDirty || _editor.value.file == null) saveEditor { openToolOn(page, it) } else openToolOn(page, _editor.value.file)
     }
+    fun openSteps() = openSavedOn("steps")
+    fun openCheck() = openSavedOn("check")
     fun openHistory() = openToolOn("history", _editor.value.file)
 
     /** Time Machine: remembers the files as they are now. Quiet, quick, and never in the way of the save itself. */

@@ -73,6 +73,8 @@ fun EditorScreen(
     onOpenDebug: () -> Unit = {},
     /** Runs the file and lets you walk through it line by line. Null for anything but Python. */
     onSteps: (() -> Unit)? = null,
+    /** Looks for mistakes without running it. Null for anything but Python. */
+    onCheck: (() -> Unit)? = null,
     onHistory: () -> Unit = {},
     onCopyAll: (String) -> Unit = {},
     languageId: String = "python",
@@ -206,6 +208,7 @@ fun EditorScreen(
                 DropdownMenu(expanded = menuOpen, onDismissRequest = { menuOpen = false }) {
                     EditorCommand("Run", PyIcons.PlayArrow) { menuOpen = false; onRun() }
                     EditorCommand("Run as a server", PyIcons.Dns) { menuOpen = false; onRunAsServer() }
+                    onCheck?.let { look -> EditorCommand("Check my code", PyIcons.Description) { menuOpen = false; look() } }
                     onSteps?.let { steps -> EditorCommand("Step through", PyIcons.SkipNext) { menuOpen = false; steps() } }
                     EditorCommand("Earlier versions", PyIcons.History) { menuOpen = false; onHistory() }
                     EditorCommand("Save", PyIcons.Save) { menuOpen = false; onSave() }
