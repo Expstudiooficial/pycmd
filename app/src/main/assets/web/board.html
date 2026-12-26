@@ -259,6 +259,9 @@
 <script>
 (function () {
   'use strict';
+  // Nothing new may run in this page from here on (see PT.lock in tools/kit.js).
+  var lock = document.createElement('meta'); lock.httpEquiv = 'Content-Security-Policy';
+  lock.content = "script-src 'none'; object-src 'none'; base-uri 'none'; form-action 'none'"; document.head.appendChild(lock);
   if (!window.PyBoard && window.PyBoardNative) {
     window.PyBoard = { call: function (n, p) { return Promise.resolve(JSON.parse(window.PyBoardNative.call(n, JSON.stringify(p || {})))); } };
   }

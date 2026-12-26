@@ -12,6 +12,9 @@
     'button{transition:transform .16s cubic-bezier(.3,1.5,.5,1),background-color .2s,border-color .2s,color .2s,box-shadow .2s}button:active:not(:disabled){transform:scale(.95)}' +
     'input,select,textarea{transition:border-color .2s,box-shadow .2s}input:focus,textarea:focus,select:focus{box-shadow:0 0 0 3px color-mix(in srgb,var(--k-acc) 22%,transparent)}' +
     '.toast{box-shadow:0 10px 30px -8px rgba(0,0,0,.45);animation:kt-in .34s cubic-bezier(.2,.9,.3,1.25)}@keyframes kt-in{from{opacity:0;transform:translate(-50%,14px) scale(.94)}}' +
+    /* a toast that can take it back (PT.undo) */
+    '.undo{position:fixed;left:50%;bottom:18px;transform:translateX(-50%);display:flex;gap:10px;align-items:center;width:max-content;max-width:calc(100% - 24px);background:#1d2530;color:#fff;padding:6px 6px 6px 14px;border-radius:12px;z-index:30;box-shadow:0 10px 30px -8px rgba(0,0,0,.45);animation:kt-in .34s cubic-bezier(.2,.9,.3,1.25)}' +
+    '.undo span{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.undo button{flex:none;min-height:40px;min-width:64px;background:#fff;color:#111;border-color:#fff;font-weight:700}body:has(.undo) .toast{bottom:80px}@media print{.undo{display:none!important}}' +
     '[data-pycmd-motion=reduced] *{animation:none!important;transition:none!important}@media (prefers-reduced-motion:reduce){*{animation:none!important;transition:none!important}}';
   var st = document.createElement('style'); st.textContent = css; document.head.appendChild(st);
   var t = 0, mem = {}, dirty = {}, pushT = 0;
@@ -40,6 +43,13 @@
       var items = {}; keys.forEach(function (k) { items[k] = mem[k]; }); dirty = {};
       app('store_put', { items: items }, function (r) { if (r && r.ok === false && r.error) { PT.toast(r.error); } });
     },
+    /* From here on nothing new may run in this page: no <img onerror>, no added <script>, no javascript: link. The page's
+       own code is already loaded and goes on working. Text that slips into HTML unescaped is then an ugly line, not a
+       stranger's program with the app's powers. */
+    lock: function () {
+      var m = document.createElement('meta'); m.httpEquiv = 'Content-Security-Policy';
+      m.content = "script-src 'none'; object-src 'none'; base-uri 'none'; form-action 'none'"; document.head.appendChild(m);
+    },
     /* Runs the page once the app's copy is loaded (or after 2 s outside the app). */
     boot: function (fn) {
       var done = false, t0 = Date.now();
@@ -47,6 +57,7 @@
         if (done) return; done = true;
         if (data) Object.keys(data).forEach(function (k) { mem[k] = data[k]; try { localStorage.setItem('pt.' + k, data[k]); } catch (e) {} });
         PT.inApp = !!data;
+        PT.lock();
         try { fn(); } catch (e) { console.error(e); }
       }
       (function wait() {
@@ -96,6 +107,30 @@
       window.open(url, '_blank', 'noopener');
     },
     beep: function (f, s) { try { var A = window.AudioContext || window.webkitAudioContext, c = PT._a || (PT._a = new A()), o = c.createOscillator(), g = c.createGain(); o.frequency.value = f || 880; g.gain.setValueAtTime(.3, c.currentTime); g.gain.exponentialRampToValueAtTime(.001, c.currentTime + (s || .4)); o.connect(g); g.connect(c.destination); o.start(); o.stop(c.currentTime + (s || .4)); } catch (e) {} },
+    /* A toast with an Undo button. A newer one replaces it: what was deleted earlier is still in its bin. */
+    undo: function (text, fn) {
+      var old = document.querySelector('.undo'); if (old) old.remove();
+      var e = document.createElement('div'), s = document.createElement('span'), b = document.createElement('button');
+      e.className = 'undo'; e.setAttribute('role', 'status'); s.textContent = text; b.textContent = 'Undo';
+      b.onclick = function () { e.remove(); fn(); };
+      e.appendChild(s); e.appendChild(b); document.body.appendChild(e); setTimeout(function () { e.remove(); }, 8000);
+    },
+    /* Press-again for buttons that destroy: true on the second press, within 4 s. */
+    sure: function (b) {
+      if (b.dataset.sure) { clearTimeout(b._sure); delete b.dataset.sure; b.textContent = b._label; return true; }
+      b._label = b.textContent; b.dataset.sure = 1; b.textContent = 'Press again';
+      b._sure = setTimeout(function () { delete b.dataset.sure; b.textContent = b._label; }, 4000); return false;
+    },
+    /* What a "Recently deleted" bin may still hold: 30 days, 50 items, 3 MB, oldest out first. Items are
+       {at, size}. The newest one stays however big it is, so that Undo never lies. */
+    binTrim: function (list) {
+      var keep = [], gone = [], total = 0, full = false, now = Date.now();
+      list.slice().sort(function (a, b) { return b.at - a.at; }).forEach(function (it) {
+        full = full || now - it.at > 30 * 864e5 || keep.length >= 50 || (keep.length > 0 && total + it.size > 3 * 1048576);
+        if (full) gone.push(it); else { keep.push(it); total += it.size; }
+      });
+      return { keep: keep, gone: gone };
+    },
     el: function (h) { var d = document.createElement('div'); d.innerHTML = h.trim(); return d.firstChild; },
     /* The day as the user's own clock has it: toISOString() is a day off in the evening or after midnight. */
     day: function (d) { d = d || new Date(); return d.getFullYear() + '-' + ('0' + (d.getMonth() + 1)).slice(-2) + '-' + ('0' + d.getDate()).slice(-2); },
