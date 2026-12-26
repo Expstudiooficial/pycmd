@@ -172,7 +172,7 @@ def read(relative_path: str) -> dict:
             raw = handle.read()
     except OSError as error:
         return {"ok": False, "error": str(error)}
-    text = eol.for_editor(raw.decode("utf-8", errors="replace"))
+    text = eol.for_editor(eol.decode(raw)[0])
     return {"ok": True, "path": relative(path), "text": text, "bytes": size,
             "language": language, "eol": eol.detect(raw)}
 
@@ -188,14 +188,14 @@ def write(relative_path: str, text: str) -> dict:
         # file rather than half of the new one. Same reasoning as the plugin
         # installer, and the same fix.
         temporary = path + f".pycmd-{int(time.time() * 1000)}"
-        text = eol.keep(path, text)
-        with open(temporary, "w", encoding="utf-8", newline="") as handle:
-            handle.write(text)
+        data = eol.encode(path, text)
+        with open(temporary, "wb") as handle:
+            handle.write(data)
         os.replace(temporary, path)
     except OSError as error:
         return {"ok": False, "error": str(error)}
     keep_version("save")
-    return {"ok": True, "path": relative(path), "bytes": len(text.encode("utf-8"))}
+    return {"ok": True, "path": relative(path), "bytes": len(data)}
 
 
 def create(relative_path: str, language_id: str = "", folder: bool = False) -> dict:

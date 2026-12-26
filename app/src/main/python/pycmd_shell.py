@@ -250,32 +250,89 @@ def _cmd_touch(args: list) -> int:
     return 0
 
 
+def _flags(command: str, args: list, known: str):
+    """(flags, names), or None after saying which flag PyCmd does not know. A flag that is quietly ignored can cost
+    a file: `cp -n` promises not to overwrite, `rm -i` promises to ask."""
+    flags, names, plain = set(), [], False
+    for arg in args:
+        if plain or not arg.startswith("-") or arg == "-":
+            names.append(arg)
+        elif arg == "--":
+            plain = True
+        else:
+            letters = {"--recursive": "r", "--force": "f", "--no-clobber": "n", "--verbose": "v"}.get(arg, arg[1:])
+            for letter in letters:
+                if letter not in known:
+                    _err(f"{command}: PyCmd does not know the option {arg}, so nothing was done")
+                    return None
+            flags.update(letters.lower())
+    return flags, names
+
+
+def _inside(path: str, folder: str) -> bool:
+    return path == folder or path.startswith(folder.rstrip(os.sep) + os.sep)
+
+
+def _guarded(path: str) -> str:
+    """Why a path may not be deleted or moved away, or ""."""
+    real, root = os.path.realpath(path), os.path.realpath(_workspace())
+    if _inside(root, real):
+        return "that is your whole PyCmd folder" if real == root else "your PyCmd folder is inside it"
+    if _inside(os.path.realpath(os.path.expanduser("~")), real) or os.path.dirname(real) == real:
+        return "everything on this device that is yours is in there"
+    if _inside(real, os.path.join(root, ".pycmd")):
+        return "PyCmd keeps your settings, AI keys and earlier versions there"
+    if _inside(os.path.realpath(os.getcwd()), real):
+        return "you are inside it - go out first with cd .."
+    return ""
+
+
+def _keep_version() -> None:
+    """Time Machine: what is about to be deleted or replaced can be brought back."""
+    try:
+        import pycmd_history
+
+        pycmd_history.checkpoint(_workspace(), "before deleting")
+    except Exception:  # noqa: BLE001 - keeping versions never stops the work
+        pass
+
+
 def _cmd_rm(args: list) -> int:
-    names = [a for a in args if not a.startswith("-")]
-    recursive = any(a in ("-r", "-rf", "-fr") for a in args)
+    parsed = _flags("rm", args, "rRfv")
+    if parsed is None:
+        return 1
+    flags, names = parsed
     if not names:
         _err("rm: which file? (rm -r for a folder)")
         return 1
+    # everything is looked at before anything is deleted
+    paths = []
     for name in names:
         path = _resolve(name)
-        if not os.path.exists(path):
-            _err(f"rm: {name}: no such file or folder")
+        if not os.path.lexists(path):
+            if "f" in flags:
+                continue
+            _err(f"rm: {name}: no such file or folder" + (" (nothing was deleted)" if len(names) > 1 else ""))
             return 1
-        if os.path.isdir(path):
-            if not recursive:
-                _err(f"rm: {name} is a folder - use rm -r {name}")
-                return 1
-            try:
+        why = _guarded(path)
+        if why:
+            _err(f"rm: {name} stays: {why}")
+            return 1
+        if os.path.isdir(path) and not os.path.islink(path) and "r" not in flags:
+            _err(f"rm: {name} is a folder - use rm -r {name}")
+            return 1
+        paths.append(path)
+    if paths:
+        _keep_version()
+    for path in paths:
+        try:
+            if os.path.isdir(path) and not os.path.islink(path):
                 shutil.rmtree(path)
-            except OSError as error:
-                _err(f"rm: {error}")
-                return 1
-        else:
-            try:
+            elif os.path.lexists(path):   # not already gone with a folder named before it
                 os.remove(path)
-            except OSError as error:
-                _err(f"rm: {error}")
-                return 1
+        except OSError as error:
+            _err(f"rm: {error}")
+            return 1
         _out(f"removed {_shorten(path)}")
     return 0
 
@@ -289,34 +346,78 @@ def _cmd_cp(args: list) -> int:
 
 
 def _move_or_copy(args: list, which: str) -> int:
-    names = [a for a in args if not a.startswith("-")]
+    parsed = _flags(which, args, "rRfnva" if which == "cp" else "fnv")
+    if parsed is None:
+        return 1
+    flags, names = parsed
     if len(names) < 2:
         _err(f"{which}: needs a source and a destination")
         return 1
-    source = _resolve(names[0])
-    target = _resolve(names[1])
-    if not os.path.exists(source):
-        _err(f"{which}: {names[0]}: no such file or folder")
+    last = names.pop()
+    folder = _resolve(last)
+    into = os.path.isdir(folder)
+    if not into and (len(names) > 1 or last.endswith(("/", os.sep))):
+        _err(f"{which}: there is no folder called {last.rstrip('/' + os.sep)}, so nothing was done"
+             + (' (a name with spaces needs quotes: "my file.txt")' if len(names) > 1 else f" - make it with mkdir {last}"))
         return 1
-    if os.path.isdir(target):
-        target = os.path.join(target, os.path.basename(source))
-    real_source, real_target = os.path.realpath(source), os.path.realpath(target)
-    if which == "cp" and os.path.isdir(source) and (
-            real_target == real_source or real_target.startswith(real_source + os.sep)):
-        _err("cp: a folder cannot be copied into itself")
-        return 1
-    try:
-        if which == "mv":
-            shutil.move(source, target)
-        elif os.path.isdir(source):
-            shutil.copytree(source, target, dirs_exist_ok=True)
-        else:
-            os.makedirs(os.path.dirname(target), exist_ok=True)
-            shutil.copy2(source, target)
-    except (OSError, shutil.Error) as error:
-        _err(f"{which}: {error}")
-        return 1
-    _out(f"{_shorten(source)}  ->  {_shorten(target)}")
+
+    jobs, replaces = [], False
+    for name in names:
+        source = _resolve(name)
+        if not os.path.lexists(source):
+            _err(f"{which}: {name}: no such file or folder")
+            return 1
+        why = _guarded(source) if which == "mv" else ""
+        if why:
+            _err(f"mv: {name} stays: {why}")
+            return 1
+        target = os.path.join(folder, os.path.basename(source)) if into else folder
+        real_source, real_target = os.path.realpath(source), os.path.realpath(target)
+        same = os.path.exists(target) and os.path.exists(source) and os.path.samefile(source, target)
+        if same and os.path.basename(source) == os.path.basename(target):
+            _err(f"{which}: {name} is already there")
+            return 1
+        if os.path.isdir(source) and not same and _inside(real_target, real_source):
+            _err(f"{which}: a folder cannot be {'copied' if which == 'cp' else 'moved'} into itself")
+            return 1
+        if os.path.lexists(target) and not same:   # the same file under other capitals is only a rename
+            if "n" in flags:
+                _out(f"{_shorten(target)} is already there - left as it is")
+                continue
+            if "f" not in flags:
+                _err(f"{which}: {_shorten(target)} is already there. To replace it: {which} -f"
+                     + (' (a name with spaces needs quotes: "my file.txt")' if not into else ""))
+                return 1
+            if os.path.isdir(target) != os.path.isdir(source):
+                _err(f"{which}: {_shorten(target)} is a {'folder' if os.path.isdir(target) else 'file'}, {name} is not")
+                return 1
+            if which == "mv" and os.path.isdir(target):
+                _err(f"mv: there is already a folder {_shorten(target)} - move or delete it first")
+                return 1
+            replaces = True
+        if target in [t for _s, t in jobs]:
+            _err(f"{which}: two of these have the same name, {os.path.basename(target)}")
+            return 1
+        jobs.append((source, target))
+
+    if replaces:
+        _keep_version()
+    for source, target in jobs:
+        try:
+            if which == "mv":
+                if os.path.isfile(target) and not os.path.samefile(source, target):
+                    os.replace(source, target) if os.stat(source).st_dev == os.stat(target).st_dev else shutil.move(source, target)
+                else:
+                    shutil.move(source, target)
+            elif os.path.isdir(source):
+                shutil.copytree(source, target, dirs_exist_ok=True)
+            else:
+                os.makedirs(os.path.dirname(target), exist_ok=True)
+                shutil.copy2(source, target)
+        except (OSError, shutil.Error) as error:
+            _err(f"{which}: {error}")
+            return 1
+        _out(f"{_shorten(source)}  ->  {_shorten(target)}")
     return 0
 
 
@@ -1342,28 +1443,43 @@ def _split(line: str) -> list:
     """Splits a command line, respecting quotes, without shlex's strictness.
 
     shlex raises on an unbalanced quote, and a console that answers a typo
-    with ValueError has not helped anybody.
+    with ValueError has not helped anybody. A quote only opens at the start of
+    a word, so `cat it's.txt` is about it's.txt and not about its.txt.
     """
+    return _words(line)[0]
+
+
+def _words(line: str) -> tuple:
+    """(the words, whether a quote was left open)."""
     parts = []
     current = []
     quote = ""
-    for char in line:
+    started = False
+    index = 0
+    while index < len(line):
+        char = line[index]
         if quote:
             if char == quote:
                 quote = ""
             else:
                 current.append(char)
-        elif char in "\"'":
-            quote = char
+        elif char in "\"'" and not started:
+            quote, started = char, True
+        elif char == "\\" and os.name != "nt" and line[index + 1:index + 2] in (" ", "'", '"'):
+            current.append(line[index + 1])      # my\ notes.txt
+            started = True
+            index += 1
         elif char.isspace():
-            if current:
+            if started:
                 parts.append("".join(current))
-                current = []
+                current, started = [], False
         else:
             current.append(char)
-    if current:
+            started = True
+        index += 1
+    if started:
         parts.append("".join(current))
-    return parts
+    return parts, bool(quote)
 
 
 # What can follow a name in Python but never follows a command word.
@@ -1435,6 +1551,9 @@ def handle(line: str, taken_names=()) -> dict:
 
         name, implied = ALIASES.get(head, (head, []))
         function = COMMANDS[name][0]
+        if name in ("rm", "mv", "cp") and _words(text)[1]:
+            _err(f"{name}: a quote is not closed, so nothing was done")
+            return {"handled": True, "status": "error"}
         started = time.monotonic()
         code = function(implied + parts[1:])
         result["handled"] = True

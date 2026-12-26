@@ -44,3 +44,24 @@ def for_file(text: str, style: str) -> str:
 def keep(path: str, text: str) -> str:
     """The text as it should be written over `path`, in that file's own style."""
     return for_file(text, of_file(path) if os.path.exists(path) else LF)
+
+
+def decode(raw: bytes) -> tuple:
+    """(text, encoding). An old file that is not UTF-8 is read as what it most likely is; every byte of it
+    comes back the same when it is saved, which "replace" could not promise."""
+    for encoding in ("utf-8", "cp1252"):
+        try:
+            return raw.decode(encoding), encoding
+        except UnicodeDecodeError:
+            continue
+    return raw.decode("latin-1"), "latin-1"
+
+
+def encode(path: str, text: str) -> bytes:
+    """The bytes to write over `path`: its own line endings, and its own encoding when the text fits in it."""
+    text = keep(path, text)
+    try:
+        with open(path, "rb") as handle:
+            return text.encode(decode(handle.read())[1])
+    except (OSError, UnicodeEncodeError):
+        return text.encode("utf-8")

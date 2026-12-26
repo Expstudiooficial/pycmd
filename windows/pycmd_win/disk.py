@@ -356,14 +356,9 @@ def read(path: str) -> dict:
                 "error": "That looks like a binary file, not text. PyCmd will "
                          "not open it in the editor - saving would corrupt it."}
 
-    for encoding in ("utf-8", "utf-8-sig", "cp1252", "latin-1"):
-        try:
-            return {"ok": True, "path": target, "text": eol.for_editor(raw.decode(encoding)),
-                    "bytes": size, "encoding": encoding, "eol": eol.detect(raw)}
-        except UnicodeDecodeError:
-            continue
-    return {"ok": False, "reason": "encoding",
-            "error": "PyCmd could not work out this file's text encoding."}
+    text, encoding = eol.decode(raw)
+    return {"ok": True, "path": target, "text": eol.for_editor(text),
+            "bytes": size, "encoding": encoding, "eol": eol.detect(raw)}
 
 
 def write(path: str, text: str) -> dict:
@@ -381,10 +376,10 @@ def write(path: str, text: str) -> dict:
         return {"ok": False, "error": f"{folder} is not a folder"}
 
     temporary = target + f".pycmd-{int(time.time() * 1000)}"
-    text = eol.keep(target, text)
     try:
-        with open(temporary, "w", encoding="utf-8", newline="") as handle:
-            handle.write(text)
+        data = eol.encode(target, text)
+        with open(temporary, "wb") as handle:
+            handle.write(data)
         os.replace(temporary, target)
     except PermissionError:
         _drop(temporary)
@@ -395,7 +390,7 @@ def write(path: str, text: str) -> dict:
     except OSError as error:
         _drop(temporary)
         return {"ok": False, "error": f"could not save: {error}"}
-    return {"ok": True, "path": target, "bytes": len(text.encode("utf-8"))}
+    return {"ok": True, "path": target, "bytes": len(data)}
 
 
 def _drop(path: str) -> None:

@@ -1041,6 +1041,19 @@ check("a CRLF file reaches the editor without stray \\r", _r["text"] == "one\ntw
 disk.write(_crlf, "one\ntwo\nthree\n")
 check("and is saved back with CRLF", open(_crlf, "rb").read() == b"one\r\ntwo\r\nthree\r\n",
       open(_crlf, "rb").read())
+# an old file that is not UTF-8 is written back as it was, by both editors
+_old = "caf\u00e9 na\u00efve\r\n".encode("cp1252")
+with open(_crlf, "wb") as _f:
+    _f.write(_old)
+disk.write(_crlf, disk.read(_crlf)["text"])
+check("an old Windows text survives a save", open(_crlf, "rb").read() == _old, open(_crlf, "rb").read())
+from pycmd_win import files as _files  # noqa: E402
+_inside = os.path.join(_files.root(), "old-text-test.txt")
+with open(_inside, "wb") as _f:
+    _f.write(_old)
+_files.write("old-text-test.txt", _files.read("old-text-test.txt")["text"])
+check("and one in the workspace", open(_inside, "rb").read() == _old, open(_inside, "rb").read())
+os.remove(_inside)
 _lf = os.path.join(_sand, "project", "unix.txt")
 with open(_lf, "wb") as _f:
     _f.write(b"a\nb\n")
