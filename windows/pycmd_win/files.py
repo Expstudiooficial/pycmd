@@ -191,7 +191,7 @@ def write(relative_path: str, text: str) -> dict:
         data = eol.encode(path, text)
         with open(temporary, "wb") as handle:
             handle.write(data)
-        os.replace(temporary, path)
+        eol.put_in_place(temporary, path)
     except OSError as error:
         return {"ok": False, "error": str(error)}
     keep_version("save")

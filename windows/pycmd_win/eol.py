@@ -11,6 +11,7 @@ file written on Linux or a Mac keeps its "\n".
 from __future__ import annotations
 
 import os
+import time
 
 CRLF = "crlf"
 LF = "lf"
@@ -55,6 +56,19 @@ def decode(raw: bytes) -> tuple:
         except UnicodeDecodeError:
             continue
     return raw.decode("latin-1"), "latin-1"
+
+
+def put_in_place(temporary: str, path: str, tries: int = 25) -> None:
+    """os.replace, patiently: Windows refuses while anything reads the file - Time Machine, a virus scanner, a
+    program that is just closing it. That is over in a moment, and no reason to tell anybody a save failed."""
+    for left in range(tries, 0, -1):
+        try:
+            os.replace(temporary, path)
+            return
+        except PermissionError:
+            if left == 1:
+                raise
+            time.sleep(0.04)
 
 
 def in_the_way(path: str, payload: dict) -> dict | None:

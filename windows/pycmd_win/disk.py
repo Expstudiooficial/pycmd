@@ -380,7 +380,7 @@ def write(path: str, text: str) -> dict:
         data = eol.encode(target, text)
         with open(temporary, "wb") as handle:
             handle.write(data)
-        os.replace(temporary, target)
+        eol.put_in_place(temporary, target)
     except PermissionError:
         _drop(temporary)
         return {"ok": False, "reason": "denied",

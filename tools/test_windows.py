@@ -1079,6 +1079,24 @@ for _way, _at in (("_h_file_write", "mine.py"), ("_h_disk_write", os.path.join(s
     check(f"{_way}: an unchanged one is saved", _save(None, {"path": _at, "text": "two\n", "was": "one\n"})["ok"] and _files.read("mine.py")["text"] == "two\n")
     check(f"{_way}: also when asked to", _save(None, {"path": _at, "text": "three\n"})["ok"])
 check("save outside the workspace is still refused", not _host._h_file_write(None, {"path": "../x.py", "text": "x", "new": True})["ok"])
+# Something else reads the file at that moment (Time Machine, a virus scanner): Windows says no, a little later yes.
+_real, _said_no = os.replace, []
+
+
+def _busy(a, b):
+    if len(_said_no) < 3:
+        _said_no.append(b)
+        raise PermissionError(13, "in use")
+    return _real(a, b)
+
+
+os.replace = _busy
+try:
+    check("a save waits for a file that is being read", _files.write("mine.py", "four\n")["ok"] and _files.read("mine.py")["text"] == "four\n" and len(_said_no) == 3)
+    _said_no.clear()
+    check("on the disk too", disk.write(os.path.join(store.folder("workspace"), "mine.py"), "five\n")["ok"])
+finally:
+    os.replace = _real
 _kept = [{"path": "", "name": "untitled-1.py", "text": "é \ud83d <b>", "saved": ""}, {"path": "mine.py", "name": "mine.py", "active": True}]
 check("open tabs are remembered", _features._h_editor_keep(None, {"tabs": _kept + [3]})["ok"] and _features._h_editor_kept(None, {})["tabs"] == _kept)
 with open(_features._tabs_file(), "w") as _broken:
