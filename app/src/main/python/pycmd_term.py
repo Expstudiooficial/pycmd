@@ -644,6 +644,33 @@ def _ctrl_c_works():
         pass
 
 
+def _open_pty() -> tuple:
+    """(our end, the shell's end) of a new pseudo-terminal. Android's Python has no os.openpty, only its parts."""
+    if hasattr(os, "openpty"):
+        return os.openpty()
+    flags = os.O_RDWR | getattr(os, "O_NOCTTY", 0) | getattr(os, "O_CLOEXEC", 0)
+    if hasattr(os, "posix_openpt"):
+        master = os.posix_openpt(flags)
+    else:
+        master = os.open("/dev/ptmx", flags)
+    try:
+        os.set_inheritable(master, False)
+        if hasattr(os, "ptsname"):
+            os.grantpt(master)
+            os.unlockpt(master)
+            name = os.ptsname(master)
+        else:                      # older Pythons: ask the kernel (TIOCSPTLCK, TIOCGPTN)
+            import fcntl
+            import struct
+
+            fcntl.ioctl(master, 0x40045431, struct.pack("i", 0))
+            name = "/dev/pts/%d" % struct.unpack("I", fcntl.ioctl(master, 0x80045430, struct.pack("I", 0)))
+        return master, os.open(name, flags)
+    except BaseException:
+        os.close(master)
+        raise
+
+
 class Session:
     """One shell in one pseudo-terminal. A thread reads it into a buffer the page drains."""
 
@@ -666,7 +693,7 @@ class Session:
     # -- POSIX: a pty pair; the shell gets the far end as its terminal
     def _start_posix(self, argv, env, cwd):
         _ctrl_c_works()
-        master, slave = os.openpty()
+        master, slave = _open_pty()
         self._winsize(slave)
         try:
             self.proc = subprocess.Popen(argv, stdin=slave, stdout=slave, stderr=slave, env=env, cwd=cwd,

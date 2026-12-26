@@ -41,6 +41,13 @@ object ReleaseNotes {
 
     val ALL: List<ReleaseNote> = listOf(
         ReleaseNote(
+            versionCode = 62,
+            versionName = "11.2.1",
+            headline = "The Terminal opens on Android.",
+            added = emptyList(),
+            fixed = listOf("Terminal: the Android shell and Linux did not open (\"module 'os' has no attribute 'openpty'\")."),
+        ),
+        ReleaseNote(
             versionCode = 61,
             versionName = "11.2.0",
             headline = "PyCmd helps you write code that works, and no longer loses what you made.",
