@@ -1,0 +1,401 @@
+<!doctype html>
+<html><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,interactive-widget=resizes-content"><title>Step Through</title>
+<script src="kit.js"></script>
+<script src="../highlight.js"></script>
+<style>
+html,body{height:100%}
+.mono,.code,.val,#out,textarea{font-family:ui-monospace,"Cascadia Mono",Consolas,"DejaVu Sans Mono","Roboto Mono",monospace}
+.tok-kw{color:var(--kw,#c792ea)}.tok-builtin{color:var(--builtin,#82aaff)}.tok-str{color:var(--str,#c3e88d)}.tok-num{color:var(--num,#f78c6c)}
+.tok-comment{color:var(--comment,#6f8076);font-style:italic}.tok-decorator{color:var(--decorator,#ffcb6b)}.tok-def{color:var(--def,#ffcb6b)}.tok-self{color:var(--self,#f07178)}
+button{min-height:40px}
+select{min-height:40px}
+#setup{max-width:720px;margin:0 auto;padding:14px 12px 30px}
+#setup h1{margin:4px 0;font-size:22px}
+#code{width:100%;min-height:170px;resize:vertical;font-size:13px;line-height:1.5;white-space:pre;tab-size:4}
+.ex{display:grid;grid-template-columns:repeat(auto-fit,minmax(180px,1fr));gap:8px}
+.ex button{text-align:left;padding:10px 12px}.ex button b{display:block}
+#play{height:100%;height:100dvh;display:flex;flex-direction:column}
+.head{display:flex;gap:6px;align-items:center;padding:6px 8px;border-bottom:1px solid var(--k-line);background:var(--k-sur);flex:none}
+.head .name{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-weight:600}
+#banner{flex:none;padding:6px 10px;display:flex;gap:8px;align-items:center;font-size:13px;border-bottom:1px solid var(--k-line)}
+#banner span{flex:1;min-width:0;overflow-wrap:anywhere;max-height:3.9em;overflow:auto}
+#banner.err{background:var(--k-bad);color:#fff}#banner.err button{background:#fff;color:#7d1512;border-color:#fff;font-weight:600}
+#banner.note{background:color-mix(in srgb,var(--warning,#e3b341) 24%,var(--k-bg))}
+#main{flex:1;min-height:0;display:flex;flex-direction:column}
+#codebox{flex:1 1 46%;min-height:90px;overflow:auto;position:relative;border-bottom:1px solid var(--k-line)}
+.code{min-width:max-content;padding:4px 0;font-size:13px}
+.ln{display:flex;align-items:center;min-height:28px;cursor:pointer;border-left:3px solid transparent}
+.ln .n{flex:none;width:40px;padding-right:10px;text-align:right;color:var(--k-mut);user-select:none;position:sticky;left:0;background:var(--k-bg);align-self:stretch;display:flex;align-items:center;justify-content:flex-end}
+.ln .t{white-space:pre;tab-size:4;padding:0 14px 0 6px}
+.ln.cur{background:color-mix(in srgb,var(--k-acc) 22%,transparent);border-left-color:var(--k-acc)}
+.ln.cur .n{background:color-mix(in srgb,var(--k-acc) 34%,var(--k-bg));color:var(--k-fg);font-weight:700}
+.ln.boom{background:color-mix(in srgb,var(--k-bad) 24%,transparent);border-left-color:var(--k-bad)}
+.ln.boom .n{background:color-mix(in srgb,var(--k-bad) 36%,var(--k-bg));color:var(--k-fg)}
+#side{flex:1 1 54%;min-height:0;overflow:auto;padding:8px}
+#side .card{padding:8px 10px;margin-bottom:8px}
+#side h2{font-size:11px;text-transform:uppercase;letter-spacing:.07em;color:var(--k-mut);margin:0 0 4px}
+.var{display:flex;gap:8px;align-items:flex-start;padding:3px 4px;border-radius:8px}
+.var .k{flex:none;max-width:38%;overflow-wrap:anywhere;font-weight:600;padding-top:2px}
+.var.new{background:color-mix(in srgb,var(--warning,#e3b341) 28%,transparent)}
+.var.new .k:after{content:" ●";color:var(--warning,#e3b341);font-size:9px}
+.val{font-size:13px;min-width:0;flex:1;overflow-wrap:anywhere;padding-top:2px}
+.seq{display:flex;flex-wrap:wrap;gap:3px;align-items:flex-end}
+.cell{border:1px solid var(--k-line);border-radius:6px;background:var(--k-bg);padding:1px 6px;min-width:26px;text-align:center}
+.cell i{display:block;font-size:9px;font-style:normal;color:var(--k-mut)}
+table.map{border-collapse:collapse;background:var(--k-bg)}
+table.map td{border:1px solid var(--k-line);padding:2px 7px;vertical-align:top}
+table.map td:first-child{color:var(--k-mut)}
+.type{font-size:11px;color:var(--k-mut);display:block}
+.frame{padding:3px 6px;border-left:3px solid var(--k-line)}
+.frame.top{border-left-color:var(--k-acc);font-weight:600}
+#out{margin:0;white-space:pre-wrap;overflow-wrap:anywhere;max-height:150px;overflow:auto;font-size:13px}
+#bar{flex:none;background:var(--k-sur);border-top:1px solid var(--k-line);padding:4px 8px calc(6px + env(safe-area-inset-bottom))}
+#where{display:flex;gap:6px;align-items:center;font-size:13px;min-height:40px}
+#what{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+#where button{min-width:40px;padding:4px 8px}
+#slider{width:100%;height:40px;margin:0;padding:0;accent-color:var(--k-acc);background:transparent;border:0;touch-action:none}
+.ctl{display:flex;gap:6px}
+.ctl button{flex:1;min-height:48px;font-size:20px;padding:4px}
+.ctl #playbtn{font-size:14px;font-weight:600}
+.ctl select{flex:none;width:68px;min-height:48px}
+.veil{position:fixed;inset:0;background:rgba(0,0,0,.45);display:flex;align-items:flex-end;justify-content:center;z-index:8}
+.veil .card{width:min(560px,100%);margin:0;border-radius:18px 18px 0 0;background:var(--k-sur)}
+#busy{align-items:center}#busy .card{width:auto;border-radius:14px}
+@media (min-width:800px){
+  #main{display:grid;grid-template-columns:minmax(0,1.15fr) minmax(0,1fr);grid-template-rows:minmax(0,1fr)}
+  #codebox{border-bottom:0;border-right:1px solid var(--k-line)}
+  .code{font-size:14px}
+  #bar{display:grid;grid-template-columns:minmax(0,1fr) 360px;column-gap:14px;align-items:center}
+  #where{grid-column:1}#slider{grid-column:1}.ctl{grid-column:2;grid-row:1/3}
+  .veil{align-items:center}.veil .card{border-radius:16px}
+}
+</style></head>
+<body>
+<div id="setup">
+  <h1>Step Through</h1>
+  <p class="mut">Run a script once, then walk through it forwards and backwards: every line, every variable, everything it printed.</p>
+  <div class="card">
+    <h2>One of your files</h2>
+    <div class="row"><select id="file" class="grow" aria-label="Python file"></select><button class="p" id="recfile">Record</button></div>
+  </div>
+  <div class="card">
+    <h2>Or type or paste code</h2>
+    <textarea id="code" spellcheck="false" autocapitalize="off" autocomplete="off" placeholder="print('hello')"></textarea>
+    <div class="row" style="margin-top:8px"><button class="p grow" id="reccode">Record</button><button id="clear">Clear</button></div>
+  </div>
+  <div class="card"><h2>New here? Try one</h2><div class="ex" id="examples"></div></div>
+  <button id="backrec" hidden>Back to the recording</button>
+</div>
+
+<div id="play" hidden>
+  <div class="head"><button id="new">‹ New</button><span class="name" id="name"></span><button id="again" title="Record it again">↻ Again</button></div>
+  <div id="banner" hidden><span id="btext"></span><button id="bjump">Jump to the error</button></div>
+  <div id="main">
+    <div id="codebox"></div>
+    <div id="side">
+      <div class="card"><h2 id="ltitle">Variables</h2><div id="locals"></div><div id="gwrap"><h2 style="margin-top:6px">Outside the function</h2><div id="globals"></div></div></div>
+      <div class="card" id="stackcard"><h2>Call stack</h2><div id="stack"></div></div>
+      <div class="card"><h2>Output so far</h2><pre id="out"></pre></div>
+    </div>
+  </div>
+  <div id="bar">
+    <div id="where"><span id="what"></span><span class="mut" id="runs"></span><button id="prevhere" title="Previous time this line runs">‹</button><button id="nexthere" title="Next time this line runs">›</button></div>
+    <input type="range" id="slider" min="0" max="0" value="0" aria-label="Step">
+    <div class="ctl"><button id="first" title="First step (Home)">⏮&#xFE0E;</button><button id="back" title="Back (←)">◀&#xFE0E;</button><button id="playbtn" title="Play (space)">Play</button><button id="fwd" class="p" title="Forward (→)">▶&#xFE0E;</button><button id="last" title="Last step (End)">⏭&#xFE0E;</button>
+      <select id="speed" aria-label="Play speed"><option value="1000">0.5×</option><option value="500" selected>1×</option><option value="200">3×</option><option value="60">8×</option></select></div>
+  </div>
+</div>
+
+<div class="veil" id="ask" hidden><div class="card">
+  <h2>The program asks for input</h2>
+  <p class="mono" id="prompt" style="white-space:pre-wrap;overflow-wrap:anywhere"></p>
+  <form id="askform" class="row"><input id="answer" class="grow" autocomplete="off" autocapitalize="off"><button class="p">Answer</button><button type="button" id="askstop">Stop here</button></form>
+</div></div>
+<div class="veil" id="busy" hidden><div class="card">Recording… (at most about 10 seconds)</div></div>
+
+<script>
+PT.boot(function () {
+  var $ = function (i) { return document.getElementById(i); };
+  var has = Object.prototype.hasOwnProperty;
+  var R = null;          // the recording being shown
+  var at = 0, timer = 0, what = null;       // what: the last thing recorded, to record it again
+
+  var EXAMPLES = [
+    ['A loop', 'adding up numbers', 'total = 0\nfor n in [3, 8, 2]:\n    total = total + n\n    print("added", n)\nprint("total", total)\n'],
+    ['A function that calls itself', 'recursion', 'def factorial(n):\n    if n <= 1:\n        return 1\n    smaller = factorial(n - 1)\n    return n * smaller\n\nprint(factorial(4))\n'],
+    ['Find the bug', 'why does it crash?', 'def average(numbers):\n    total = 0\n    for n in numbers:\n        total += n\n    return total / len(numbers)\n\nscores = {"ann": [7, 9], "bo": []}\nfor name in scores:\n    print(name, average(scores[name]))\n']
+  ];
+
+  function call(op, body) {
+    try {
+      if (window.PyToolNative) return Promise.resolve(JSON.parse(window.PyToolNative.agent('steps', JSON.stringify({ op: op, body: body || {} }))));
+      if (window.PyTool) return Promise.resolve(window.PyTool.agent('steps', { op: op, body: body || {} }));
+    } catch (e) { return Promise.resolve({ ok: false, error: String(e) }); }
+    return Promise.resolve({ ok: false, error: 'Open Step Through in the PyCmd app.' });
+  }
+  function el(tag, cls, text) { var e = document.createElement(tag); if (cls) e.className = cls; if (text != null) e.textContent = text; return e; }
+
+  /* ---------------------------------------------------------------- choosing what to run */
+  function files() {
+    call('files').then(function (r) {
+      var sel = $('file'), keep = sel.value || PT.get('steps.file', ''); sel.textContent = '';
+      var list = r && r.ok ? r.files : [];
+      list.forEach(function (f) { var o = el('option', '', f); o.value = f; sel.appendChild(o); });
+      if (list.indexOf(keep) >= 0) sel.value = keep;
+      if (!list.length) sel.appendChild(el('option', '', r && r.ok ? 'No Python files yet' : (r && r.error) || 'Files are not available'));
+      $('recfile').disabled = sel.disabled = !list.length;
+    });
+  }
+  function setup() {
+    pause(); $('play').hidden = true; $('ask').hidden = true; $('setup').hidden = false; $('backrec').hidden = !R; files();
+  }
+  function recordCode(code, name) {
+    if (!code.trim()) return PT.toast('Type or paste some code first.');
+    record({ code: code, name: name || 'script.py' });
+  }
+  $('recfile').onclick = function () { PT.set('steps.file', $('file').value); record({ path: $('file').value }); };
+  $('reccode').onclick = function () { PT.set('steps.code', $('code').value); recordCode($('code').value); };
+  $('clear').onclick = function () { $('code').value = ''; PT.set('steps.code', ''); $('code').focus(); };
+  $('code').addEventListener('keydown', function (e) {
+    if (e.key === 'Tab' && !e.shiftKey) { e.preventDefault(); this.setRangeText('    ', this.selectionStart, this.selectionEnd, 'end'); }
+  });
+  EXAMPLES.forEach(function (x) {
+    var b = el('button'); b.appendChild(el('b', '', x[0])); b.appendChild(el('span', 'mut', x[1]));
+    b.onclick = function () { $('code').value = x[2]; recordCode(x[2], 'example.py'); };
+    $('examples').appendChild(b);
+  });
+  $('new').onclick = setup;
+  $('backrec').onclick = function () { $('setup').hidden = true; $('play').hidden = false; go(at); };
+
+  var recording = false;
+  function record(spec, inputs) {
+    if (recording) return;
+    recording = true; pause(); inputs = inputs || []; what = { spec: spec, inputs: inputs };
+    $('ask').hidden = true; $('busy').hidden = false;
+    var body = { inputs: inputs }; Object.keys(spec).forEach(function (k) { body[k] = spec[k]; });
+    // the phone's call blocks the page, so let "Recording" be drawn first
+    setTimeout(function () {
+      call('record', body).then(done, function (e) { done({ ok: false, error: String(e) }); });
+    }, 60);
+    function done(r) {
+      recording = false; $('busy').hidden = true;
+      if (!r || !r.ok) return PT.toast((r && r.error) || 'Could not record that.');
+      load(r, inputs.length > 0);
+      if (r.stopped === 'needs_input') { $('prompt').textContent = r.prompt || '(no question shown)'; $('answer').value = ''; $('ask').hidden = false; $('answer').focus(); }
+    }
+  }
+  $('askform').onsubmit = function (e) { e.preventDefault(); record(what.spec, what.inputs.concat($('answer').value)); };
+  $('askstop').onclick = function () { $('ask').hidden = true; };
+  $('again').onclick = function () { record(what.spec); };
+
+  /* ---------------------------------------------------------------- the recording */
+  function merge(old, changed, gone) {
+    if (!changed && !gone) return old;
+    var now = {}; Object.keys(old).forEach(function (k) { now[k] = old[k]; });
+    if (changed) Object.keys(changed).forEach(function (k) { now[k] = changed[k]; });
+    (gone || []).forEach(function (k) { delete now[k]; });
+    return now;
+  }
+  function load(r, atEnd) {
+    var g = {}, frames = {}, stack = [], states = [], runs = {};
+    r.steps.forEach(function (s, i) {
+      g = merge(g, s.g, s.gdel);
+      var l = null;
+      if (s.frame) l = frames[s.frame] = merge(frames[s.frame] || {}, s.l, s.ldel);
+      if (s.stack) stack = s.stack;
+      states.push({ g: g, l: l, stack: stack });
+      if (s.event === 'line' || s.event === 'call') { var key = s.file + ':' + s.line; (runs[key] || (runs[key] = [])).push(i); }
+    });
+    R = { r: r, states: states, runs: runs, views: [], file: -1, row: null, boom: -1, rows: { locals: {}, globals: {} }, out: -1 };
+    if (r.error) {
+      for (var i = r.steps.length - 1; i >= 0; i--) {
+        var s = r.steps[i];
+        if (s.line === r.error_line && s.file === r.error_file) { if (R.boom < 0) R.boom = i; if (s.event === 'exception') { R.boom = i; break; } }
+      }
+      if (R.boom < 0) R.boom = r.steps.length - 1;
+    }
+    $('setup').hidden = true; $('play').hidden = false;
+    $('codebox').textContent = ''; $('locals').textContent = ''; $('globals').textContent = '';
+    $('slider').max = Math.max(0, r.steps.length - 1);
+    var note = { max_steps: 'Stopped after ' + r.steps.length + ' steps: it was still running. An endless loop?', time: 'Stopped: it ran for too long (about 10 seconds).',
+      size: 'Stopped here: there was too much to remember.', needs_input: 'Waiting for input. Press ↻ Again to answer it afresh.' }[r.stopped];
+    var b = $('banner'); b.hidden = !(r.error || note); b.className = r.error ? 'err' : 'note';
+    $('btext').textContent = r.error ? r.error + (r.error_line ? ' (line ' + r.error_line + ')' : '') : note || '';
+    $('bjump').hidden = !(r.error && r.steps.length);
+    ['first', 'back', 'playbtn', 'fwd', 'last', 'slider', 'prevhere', 'nexthere'].forEach(function (id) { $(id).disabled = !r.steps.length; });
+    go(atEnd ? r.steps.length - 1 : 0);
+  }
+  $('bjump').onclick = function () { pause(); go(R.boom); };
+
+  /* Highlighted once for the whole file, then cut into lines: a string over several lines keeps its colour. */
+  function colouredLines(text) {
+    var open = '';
+    return PyHighlight.python(text).split('\n').map(function (line) {
+      var html = open + line, re = /<span class="[\w-]+">|<\/span>/g, m;
+      while ((m = re.exec(line))) open = m[0] === '</span>' ? '' : m[0];
+      return html + (open ? '</span>' : '');
+    });
+  }
+  function view(index) {
+    if (R.views[index]) return R.views[index];
+    var box = el('div', 'code'), rows = [], text = R.r.files[index].text.replace(/\r\n?/g, '\n').replace(/\n$/, '');
+    colouredLines(text).forEach(function (html, i) {
+      var row = el('div', 'ln'), t = el('span', 't');
+      t.innerHTML = html;                       // PyHighlight escapes the source
+      row.appendChild(el('span', 'n', i + 1)); row.appendChild(t);
+      row.onclick = function () { jumpToLine(index, i + 1); };
+      box.appendChild(row); rows.push(row);
+    });
+    return (R.views[index] = { box: box, rows: rows });
+  }
+  function showFile(index) {
+    if (R.file === index) return view(index);
+    var v = view(index); R.file = index; $('codebox').textContent = ''; $('codebox').appendChild(v.box);
+    $('name').textContent = R.r.files[index].name;
+    return v;
+  }
+  function mark(index, line, boom) {
+    var v = showFile(index);
+    if (R.row) R.row.classList.remove('cur', 'boom');
+    var row = R.row = v.rows[line - 1];
+    if (!row) return;
+    row.classList.add(boom ? 'boom' : 'cur');
+    var box = $('codebox'), top = row.offsetTop, h = box.clientHeight;
+    if (top < box.scrollTop + 20 || top + row.offsetHeight > box.scrollTop + h - 20) box.scrollTop = top - h / 2 + row.offsetHeight;
+  }
+
+  /* ---------------------------------------------------------------- values as pictures */
+  function draw(v) {
+    if (typeof v === 'string') return document.createTextNode(v);
+    var box = el('div');
+    var head = v.k === 'obj' ? v.t + ' object' : v.t + ' · ' + v.n + (v.n === 1 ? ' item' : ' items');
+    box.appendChild(el('span', 'type', head));
+    if (v.r) box.appendChild(el('div', '', v.r));
+    if (v.k === 'dict' || v.k === 'obj') {
+      if (v.i.length) {
+        var table = el('table', 'map');
+        v.i.forEach(function (pair) {
+          var tr = el('tr'), a = el('td', '', pair[0]), b = el('td'); b.appendChild(draw(pair[1])); tr.appendChild(a); tr.appendChild(b); table.appendChild(tr);
+        });
+        box.appendChild(table);
+      }
+    } else if (v.i.length) {
+      var seq = el('div', 'seq');
+      v.i.forEach(function (item, n) {
+        var cell = el('div', 'cell'); if (v.k !== 'set') cell.appendChild(el('i', '', n)); cell.appendChild(draw(item)); seq.appendChild(cell);
+      });
+      box.appendChild(seq);
+    }
+    if (v.cut) box.appendChild(el('span', 'mut', '…'));
+    else if (v.n > v.i.length) box.appendChild(el('span', 'mut', '+' + (v.n - v.i.length) + ' more'));
+    return box;
+  }
+  /* Only the rows whose value changed are built again. */
+  function variables(id, values, changed) {
+    var box = $(id), rows = R.rows[id], names = Object.keys(values);
+    if (!box.firstChild) rows = R.rows[id] = {};
+    Object.keys(rows).forEach(function (k) { if (!has.call(values, k)) { rows[k].remove(); delete rows[k]; } });
+    var none = box.querySelector('.none'); if (none) none.remove();
+    names.forEach(function (name) {
+      var row = has.call(rows, name) ? rows[name] : null, v = values[name];
+      if (!row) { row = rows[name] = el('div', 'var'); row.appendChild(el('span', 'k mono', name)); row.appendChild(el('div', 'val')); box.appendChild(row); }
+      if (row._v !== v) { row._v = v; row.lastChild.textContent = ''; row.lastChild.appendChild(draw(v)); }
+      row.classList.toggle('new', !!(changed && has.call(changed, name)));
+    });
+    if (!names.length) box.appendChild(el('div', 'mut none', 'none yet'));
+  }
+  function fn(name) { return name === '<module>' ? 'main program' : name.charAt(0) === '<' ? name : name + '()'; }
+
+  /* ---------------------------------------------------------------- moving */
+  function go(i) {
+    if (!R) return;
+    var steps = R.r.steps;
+    if (!steps.length) {                       // a syntax error: only the code to show
+      mark(R.r.error_file || 0, R.r.error_line || 1, true);
+      $('what').textContent = 'It could not start'; $('runs').textContent = ''; variables('locals', {}); $('gwrap').hidden = true; $('stackcard').hidden = true; $('out').textContent = '';
+      return;
+    }
+    at = Math.max(0, Math.min(steps.length - 1, i));
+    var s = steps[at], st = R.states[at];
+    mark(s.file, s.line, s.event === 'exception');
+    $('slider').value = at;
+    $('ltitle').textContent = st.l ? 'Inside ' + fn(s.func) : 'Variables';
+    variables('locals', st.l || st.g, st.l ? s.l : s.g);
+    $('gwrap').hidden = !st.l;
+    if (st.l) variables('globals', st.g, s.g);
+    var stack = $('stack'); stack.textContent = '';
+    $('stackcard').hidden = !st.stack.length;
+    [[s.func, s.line]].concat(st.stack.slice().reverse()).forEach(function (f, n) {
+      stack.appendChild(el('div', 'frame' + (n ? '' : ' top'), fn(f[0]) + '  ·  line ' + f[1]));
+    });
+    if (R.out !== s.out) {
+      R.out = s.out;
+      var out = $('out'); out.textContent = R.r.output.slice(0, s.out) || 'nothing printed yet'; out.classList.toggle('mut', !s.out); out.scrollTop = out.scrollHeight;
+    }
+    var finished = at === steps.length - 1 && !R.r.stopped && !R.r.error && s.event === 'return' && s.func === '<module>';
+    var text = finished ? 'Finished' : s.event === 'call' ? 'Calling ' + fn(s.func) : s.event === 'return' ? fn(s.func) + ' returns' + (s.ret !== undefined ? ' ' + short(s.ret) : '')
+      : s.event === 'exception' ? s.exc : 'Next: line ' + s.line;
+    $('what').textContent = (at + 1) + '/' + steps.length + ' · ' + text;
+    $('what').title = text;
+    var here = R.runs[s.file + ':' + s.line] || [], n = here.indexOf(at);
+    $('runs').textContent = here.length > 1 && n >= 0 ? 'run ' + (n + 1) + ' of ' + here.length : '';
+    $('prevhere').disabled = !here.some(function (x) { return x < at; });
+    $('nexthere').disabled = !here.some(function (x) { return x > at; });
+    if (at === steps.length - 1) pause();
+  }
+  function short(v) { return typeof v === 'string' ? v : v.r || v.t + ' of ' + v.n; }
+  function here(file, line, dir) {
+    var list = R.runs[file + ':' + line] || [];
+    if (dir > 0) { for (var i = 0; i < list.length; i++) if (list[i] > at) return list[i]; return -1; }
+    for (var j = list.length - 1; j >= 0; j--) if (list[j] < at) return list[j];
+    return -1;
+  }
+  function jumpToLine(file, line) {
+    var list = R.runs[file + ':' + line];
+    if (!list) return PT.toast('Line ' + line + ' never ran.');
+    var next = here(file, line, 1);
+    pause(); go(next >= 0 ? next : list[0]);
+    if (next < 0) PT.toast(list.length > 1 ? 'Back to the first time line ' + line + ' ran' : 'Line ' + line + ' runs only here');
+  }
+  function jumpHere(dir) { var s = R.r.steps[at], to = here(s.file, s.line, dir); if (to >= 0) { pause(); go(to); } }
+
+  function pause() { clearInterval(timer); timer = 0; $('playbtn').textContent = 'Play'; }
+  function play() {
+    if (timer) return pause();
+    if (!R || !R.r.steps.length) return;
+    if (at === R.r.steps.length - 1) go(0);
+    $('playbtn').textContent = 'Pause';
+    timer = setInterval(function () { go(at + 1); }, +$('speed').value);
+  }
+  $('speed').onchange = function () { if (timer) { pause(); play(); } };
+  $('playbtn').onclick = play;
+  $('first').onclick = function () { pause(); go(0); };
+  $('back').onclick = function () { pause(); go(at - 1); };
+  $('fwd').onclick = function () { pause(); go(at + 1); };
+  $('last').onclick = function () { pause(); go(Infinity); };
+  $('slider').oninput = function () { pause(); go(+this.value); };
+  $('prevhere').onclick = function () { jumpHere(-1); };
+  $('nexthere').onclick = function () { jumpHere(1); };
+  document.addEventListener('keydown', function (e) {
+    if ($('play').hidden || !$('ask').hidden || !R || e.ctrlKey || e.metaKey || e.altKey) return;
+    var tag = e.target.tagName, k = e.key;
+    if (tag === 'TEXTAREA' || tag === 'SELECT' || (tag === 'INPUT' && e.target.type !== 'range') || (tag === 'BUTTON' && k === ' ')) return;
+    var to = k === 'ArrowLeft' ? at - 1 : k === 'ArrowRight' ? at + 1 : k === 'Home' ? 0 : k === 'End' ? Infinity : null;
+    if (to !== null) { e.preventDefault(); pause(); go(to); } else if (k === ' ') { e.preventDefault(); play(); }
+  });
+
+  /* Another part of the app (the editor) leaves a path in `steps.open` to have it recorded. */
+  function opened() {
+    PT.fresh(['steps.open'], function (d) {
+      var raw = d ? d['steps.open'] : null, path = raw;
+      if (!raw) return;
+      try { path = JSON.parse(raw); } catch (e) {}
+      PT.set('steps.open', null); PT.flush();
+      if (typeof path === 'string' && path) record({ path: path });
+    });
+  }
+  document.addEventListener('visibilitychange', function () { if (!document.hidden) opened(); });
+  $('code').value = PT.get('steps.code', '');
+  files(); opened();
+});
+</script></body></html>
